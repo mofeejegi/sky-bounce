@@ -1,0 +1,281 @@
+package app.skybounce.render
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import app.skybounce.core.BedType
+import app.skybounce.core.PickupKind
+import app.skybounce.game.Pose
+import org.jetbrains.compose.resources.imageResource
+import skybounce.shared.generated.resources.Res
+import skybounce.shared.generated.resources.*
+
+/**
+ * All bitmap art. Files live in shared/src/commonMain/composeResources/drawable and are produced by
+ * `node art/build.mjs` from the raw sheets in art/raw (see art/README.md). Every sprite is cut so
+ * that its anchor is the centre of the image:
+ *  - poses: the character's body centre (the 13-unit collision circle),
+ *  - beds: the centre of the jumping mat's surface line,
+ *  - pickups and clouds: the visual centre.
+ */
+class GameArt(
+    val poses: Map<Pose, ImageBitmap>,
+    /** One set per world (index = world): Earth, the Moon, Mars, Jupiter (files named "storm"), Europa ("frost"). */
+    val beds: List<Map<BedType, ImageBitmap>>,
+    /** A crumbling trampoline in pieces, per world: drawn as it falls away after its one bounce. */
+    val brokenBeds: List<ImageBitmap>,
+    val pickups: Map<PickupKind, ImageBitmap>,
+    val clouds: List<ImageBitmap>,
+    /** One per zone id: Earth's seven, then three each for the Moon, Mars, Jupiter and Europa. */
+    val backgrounds: List<ImageBitmap>,
+    /** The separate body pieces of the jointed character (see Rig.kt). */
+    val parts: RigParts,
+    /** Grey masks of the scarf and jacket on the painted turn-around frames, for recolouring. */
+    val poseScarf: Map<Pose, ImageBitmap>,
+    val poseJacket: Map<Pose, ImageBitmap>,
+    val star: ImageBitmap,
+    val bigStar: ImageBitmap,
+    val rankIcon: ImageBitmap,
+    val journalIcon: ImageBitmap,
+    /** World-select globes (index = world) and journal keepsakes (index = zone id). */
+    val planets: List<ImageBitmap>,
+    val keepsakes: List<ImageBitmap>,
+    val gate: ImageBitmap,
+    /** Hot air balloons of the balloon fields; the envelope is the same circle in each (see art/build.mjs). */
+    val hotAir: List<ImageBitmap>,
+    /** The hoop of the hoop runs: the middle of its ring is the middle of the image (see art/build.mjs). */
+    val hoop: ImageBitmap,
+    /** The tutorial's gesture hints: a hand with its thumb out (it presses, slides and flicks), and a phone held in a hand (it tilts). */
+    val thumb: ImageBitmap,
+    val tiltPhone: ImageBitmap,
+    /** Background life, in the order of Sights.all (see Sights.kt and art/build.mjs). */
+    val sights: List<ImageBitmap>,
+    /**
+     * The flying sights, each as three pictures of one size that lie over one another: the body, the
+     * raised wings and the lowered wings (swallow, goose, hawk). The game beats the wings itself.
+     */
+    val birds: List<List<ImageBitmap>>,
+    /** The round bodies of the slingshot runs, one per world and a golden spare. */
+    val slings: List<ImageBitmap>,
+    /** Falling rocks with a trampoline on top: the middle of the image is the mat's surface line. */
+    val meteors: List<ImageBitmap>,
+    /** The fiend of the chase: the painted parts of his jointed rig. */
+    val keeper: KeeperParts,
+    /** The spring launcher of the launcher puzzle, made of cloud, in pieces: the cushion she lands on, its coil, and the mound it stands on. */
+    val launcher: List<ImageBitmap>,
+    /** The lightning of a charged bounce: painted electric arcs, each bending round the middle of its picture. */
+    val chargeArcs: List<ImageBitmap>,
+    /** The seesaw puzzle: its plank (lying level, cushions at both ends) and its rock. */
+    val seesaw: List<ImageBitmap>,
+) {
+    /** Every bitmap, for the texture warm-up and for [ready]. */
+    val all: List<ImageBitmap> by lazy {
+        poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + poseScarf.values + poseJacket.values +
+            parts.heads + listOf(parts.torso, parts.upperArm, parts.forearm, parts.thigh, parts.shin, parts.torsoScarf, parts.torsoJacket,
+                parts.upperArmJacket, parts.forearmJacket, star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
+    }
+
+    /**
+     * True once every picture has been decoded. On the web a picture is an empty 1x1 bitmap until
+     * its file has arrived; everywhere else pictures load at once and this is true from the start.
+     */
+    val ready: Boolean by lazy { all.all { it.width > 1 } }
+}
+
+/**
+ * The Keeper's body in pieces, for his jointed rig (KeeperRig.kt; cut by art/build.mjs from `keeper_parts`
+ * and `keeper_faces`). [faces] are his whole head in its helmet with each face, all on one canvas:
+ * scowling, shouting, gleeful, dazed. Both arms are the same two pieces, and both legs the same three.
+ */
+class KeeperParts(
+    val faces: List<ImageBitmap>, val torso: ImageBitmap, val upperArm: ImageBitmap,
+    val forearm: ImageBitmap, val thigh: ImageBitmap, val shin: ImageBitmap, val boot: ImageBitmap,
+    /** His net in three pieces: the frame (handle and hoop), its bag hanging limp, and the bag full. */
+    val hoop: ImageBitmap, val bag: ImageBitmap, val sack: ImageBitmap,
+) {
+    val all: List<ImageBitmap> get() = faces + listOf(torso, upperArm, forearm, thigh, shin, boot, hoop, bag, sack)
+}
+
+class RigParts(
+    /**
+     * Her head with each face, indexed by [app.skybounce.game.Expression]. The first is her everyday
+     * head (the same one as in the turn-around paintings); the rest are the reaction faces, which
+     * share a canvas and pivot of their own (see RigShape).
+     */
+    val heads: List<ImageBitmap>, val torso: ImageBitmap, val upperArm: ImageBitmap,
+    val forearm: ImageBitmap, val thigh: ImageBitmap, val shin: ImageBitmap,
+    /** Grey masks, the same size as the piece they cover, drawn tinted over it to change its colour. */
+    val torsoScarf: ImageBitmap, val torsoJacket: ImageBitmap, val upperArmJacket: ImageBitmap, val forearmJacket: ImageBitmap,
+)
+
+@Composable
+fun rememberGameArt(): GameArt {
+    val poses = mapOf(
+        Pose.Sink to imageResource(Res.drawable.pose_sink),
+        Pose.Land to imageResource(Res.drawable.pose_land),
+        Pose.Coil to imageResource(Res.drawable.pose_coil),
+        Pose.PushOff to imageResource(Res.drawable.pose_pushoff),
+        Pose.Drive to imageResource(Res.drawable.pose_drive),
+        Pose.Extend to imageResource(Res.drawable.pose_extend),
+        Pose.Launch to imageResource(Res.drawable.pose_launch),
+        Pose.WideV to imageResource(Res.drawable.pose_widev),
+        Pose.Sweep to imageResource(Res.drawable.pose_sweep),
+        Pose.Lower to imageResource(Res.drawable.pose_lower),
+        Pose.Settle to imageResource(Res.drawable.pose_settle),
+        Pose.Ease to imageResource(Res.drawable.pose_ease),
+        Pose.Float to imageResource(Res.drawable.pose_float),
+        Pose.Weightless to imageResource(Res.drawable.pose_weightless),
+        Pose.Lean to imageResource(Res.drawable.pose_lean),
+        Pose.Tip to imageResource(Res.drawable.pose_tip),
+        Pose.Tilt to imageResource(Res.drawable.pose_tilt),
+        Pose.Drop to imageResource(Res.drawable.pose_drop),
+        Pose.Dive to imageResource(Res.drawable.pose_dive),
+        Pose.Fall to imageResource(Res.drawable.pose_fall),
+        Pose.Recover to imageResource(Res.drawable.pose_recover),
+        Pose.Straighten to imageResource(Res.drawable.pose_straighten),
+        Pose.Pullout to imageResource(Res.drawable.pose_pullout),
+        Pose.Upright to imageResource(Res.drawable.pose_upright),
+        Pose.Reach to imageResource(Res.drawable.pose_reach),
+        Pose.Brace to imageResource(Res.drawable.pose_brace),
+        Pose.Touchdown to imageResource(Res.drawable.pose_touchdown),
+        Pose.Rise to imageResource(Res.drawable.pose_rise),
+        Pose.TurnQuarterRise to imageResource(Res.drawable.pose_turn_q_rise),
+        Pose.TurnFrontRise to imageResource(Res.drawable.pose_turn_f_rise),
+        Pose.TurnQuarterFall to imageResource(Res.drawable.pose_turn_q_fall),
+        Pose.TurnFrontFall to imageResource(Res.drawable.pose_turn_f_fall),
+    )
+    val beds = listOf(
+        mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_normal), BedType.Power to imageResource(Res.drawable.bed_power),
+            BedType.Drift to imageResource(Res.drawable.bed_drift), BedType.Rotate to imageResource(Res.drawable.bed_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_crumble), BedType.Blink to imageResource(Res.drawable.bed_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_bumper),
+        ),
+        mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_luna_normal), BedType.Power to imageResource(Res.drawable.bed_luna_power),
+            BedType.Drift to imageResource(Res.drawable.bed_luna_drift), BedType.Rotate to imageResource(Res.drawable.bed_luna_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_luna_crumble), BedType.Blink to imageResource(Res.drawable.bed_luna_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_luna_bumper),
+        ),
+        mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_mars_normal), BedType.Power to imageResource(Res.drawable.bed_mars_power),
+            BedType.Drift to imageResource(Res.drawable.bed_mars_drift), BedType.Rotate to imageResource(Res.drawable.bed_mars_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_mars_crumble), BedType.Blink to imageResource(Res.drawable.bed_mars_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_mars_bumper),
+        ),
+        mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_storm_normal), BedType.Power to imageResource(Res.drawable.bed_storm_power),
+            BedType.Drift to imageResource(Res.drawable.bed_storm_drift), BedType.Rotate to imageResource(Res.drawable.bed_storm_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_storm_crumble), BedType.Blink to imageResource(Res.drawable.bed_storm_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_storm_bumper),
+        ),
+        mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_frost_normal), BedType.Power to imageResource(Res.drawable.bed_frost_power),
+            BedType.Drift to imageResource(Res.drawable.bed_frost_drift), BedType.Rotate to imageResource(Res.drawable.bed_frost_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_frost_crumble), BedType.Blink to imageResource(Res.drawable.bed_frost_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_frost_bumper),
+        ),
+    )
+    val brokenBeds = listOf(
+        imageResource(Res.drawable.bed_crumble_broken), imageResource(Res.drawable.bed_luna_crumble_broken),
+        imageResource(Res.drawable.bed_mars_crumble_broken), imageResource(Res.drawable.bed_storm_crumble_broken), imageResource(Res.drawable.bed_frost_crumble_broken),
+    )
+    val pickups = mapOf(
+        PickupKind.Spring to imageResource(Res.drawable.pickup_spring),
+        PickupKind.Dash to imageResource(Res.drawable.pickup_dash),
+        PickupKind.Bubble to imageResource(Res.drawable.pickup_bubble),
+        PickupKind.Balloon to imageResource(Res.drawable.pickup_balloon),
+    )
+    val clouds = listOf(
+        imageResource(Res.drawable.cloud_1), imageResource(Res.drawable.cloud_2), imageResource(Res.drawable.cloud_3),
+        imageResource(Res.drawable.cloud_4), imageResource(Res.drawable.cloud_5), imageResource(Res.drawable.cloud_6),
+    )
+    val backgrounds = listOf(
+        imageResource(Res.drawable.bg_lowlands), imageResource(Res.drawable.bg_canopy),
+        imageResource(Res.drawable.bg_gardens), imageResource(Res.drawable.bg_wildblue),
+        imageResource(Res.drawable.bg_aurora), imageResource(Res.drawable.bg_moon), imageResource(Res.drawable.bg_cosmos),
+        imageResource(Res.drawable.bg_luna1), imageResource(Res.drawable.bg_luna2), imageResource(Res.drawable.bg_luna3),
+        imageResource(Res.drawable.bg_mars1), imageResource(Res.drawable.bg_mars2), imageResource(Res.drawable.bg_mars3),
+        imageResource(Res.drawable.bg_storm1), imageResource(Res.drawable.bg_storm2), imageResource(Res.drawable.bg_storm3),
+        imageResource(Res.drawable.bg_frost1), imageResource(Res.drawable.bg_frost2), imageResource(Res.drawable.bg_frost3),
+    )
+    val parts = RigParts(
+        listOf(
+            imageResource(Res.drawable.part_head), imageResource(Res.drawable.part_head_joy), imageResource(Res.drawable.part_head_worried),
+            imageResource(Res.drawable.part_head_grit),
+        ),
+        imageResource(Res.drawable.part_torso), imageResource(Res.drawable.part_upperarm),
+        imageResource(Res.drawable.part_forearm), imageResource(Res.drawable.part_thigh), imageResource(Res.drawable.part_shin),
+        imageResource(Res.drawable.part_torso_scarf), imageResource(Res.drawable.part_torso_jacket),
+        imageResource(Res.drawable.part_upperarm_jacket), imageResource(Res.drawable.part_forearm_jacket),
+    )
+    val poseScarf = mapOf(
+        Pose.TurnQuarterRise to imageResource(Res.drawable.pose_turn_q_rise_scarf), Pose.TurnFrontRise to imageResource(Res.drawable.pose_turn_f_rise_scarf),
+        Pose.TurnQuarterFall to imageResource(Res.drawable.pose_turn_q_fall_scarf), Pose.TurnFrontFall to imageResource(Res.drawable.pose_turn_f_fall_scarf),
+    )
+    val poseJacket = mapOf(
+        Pose.TurnQuarterRise to imageResource(Res.drawable.pose_turn_q_rise_jacket), Pose.TurnFrontRise to imageResource(Res.drawable.pose_turn_f_rise_jacket),
+        Pose.TurnQuarterFall to imageResource(Res.drawable.pose_turn_q_fall_jacket), Pose.TurnFrontFall to imageResource(Res.drawable.pose_turn_f_fall_jacket),
+    )
+    val star = imageResource(Res.drawable.icon_star)
+    val bigStar = imageResource(Res.drawable.icon_bigstar)
+    val rankIcon = imageResource(Res.drawable.icon_rank)
+    val journalIcon = imageResource(Res.drawable.icon_journal)
+    val planets = listOf(
+        imageResource(Res.drawable.planet_earth), imageResource(Res.drawable.planet_moon), imageResource(Res.drawable.planet_mars),
+        imageResource(Res.drawable.planet_storm), imageResource(Res.drawable.planet_frost),
+    )
+    val keepsakes = listOf(
+        imageResource(Res.drawable.keepsake_0), imageResource(Res.drawable.keepsake_1), imageResource(Res.drawable.keepsake_2), imageResource(Res.drawable.keepsake_3),
+        imageResource(Res.drawable.keepsake_4), imageResource(Res.drawable.keepsake_5), imageResource(Res.drawable.keepsake_6), imageResource(Res.drawable.keepsake_7),
+        imageResource(Res.drawable.keepsake_8), imageResource(Res.drawable.keepsake_9), imageResource(Res.drawable.keepsake_10), imageResource(Res.drawable.keepsake_11),
+        imageResource(Res.drawable.keepsake_12), imageResource(Res.drawable.keepsake_13), imageResource(Res.drawable.keepsake_14), imageResource(Res.drawable.keepsake_15),
+        imageResource(Res.drawable.keepsake_16), imageResource(Res.drawable.keepsake_17), imageResource(Res.drawable.keepsake_18),
+    )
+    val gate = imageResource(Res.drawable.gate)
+    val hotAir = listOf(
+        imageResource(Res.drawable.hotair_1), imageResource(Res.drawable.hotair_2),
+        imageResource(Res.drawable.hotair_3), imageResource(Res.drawable.hotair_4),
+    )
+    val hoop = imageResource(Res.drawable.hoop)
+    val thumb = imageResource(Res.drawable.icon_thumb)
+    val tiltPhone = imageResource(Res.drawable.icon_tilt)
+    val sights = listOf(
+        imageResource(Res.drawable.sight_0), imageResource(Res.drawable.sight_1), imageResource(Res.drawable.sight_2), imageResource(Res.drawable.sight_3),
+        imageResource(Res.drawable.sight_4), imageResource(Res.drawable.sight_5), imageResource(Res.drawable.sight_6), imageResource(Res.drawable.sight_7),
+        imageResource(Res.drawable.sight_8), imageResource(Res.drawable.sight_9), imageResource(Res.drawable.sight_10), imageResource(Res.drawable.sight_11),
+        imageResource(Res.drawable.sight_12), imageResource(Res.drawable.sight_13), imageResource(Res.drawable.sight_14), imageResource(Res.drawable.sight_15),
+        imageResource(Res.drawable.sight_16), imageResource(Res.drawable.sight_17), imageResource(Res.drawable.sight_18), imageResource(Res.drawable.sight_19),
+        imageResource(Res.drawable.sight_20), imageResource(Res.drawable.sight_21), imageResource(Res.drawable.sight_22), imageResource(Res.drawable.sight_23),
+        imageResource(Res.drawable.sight_24), imageResource(Res.drawable.sight_25), imageResource(Res.drawable.sight_26), imageResource(Res.drawable.sight_27),
+        imageResource(Res.drawable.sight_28), imageResource(Res.drawable.sight_29), imageResource(Res.drawable.sight_30), imageResource(Res.drawable.sight_31),
+    )
+    val birds = listOf(
+        listOf(imageResource(Res.drawable.fly_swallow_body), imageResource(Res.drawable.fly_swallow_up), imageResource(Res.drawable.fly_swallow_down)),
+        listOf(imageResource(Res.drawable.fly_goose_body), imageResource(Res.drawable.fly_goose_up), imageResource(Res.drawable.fly_goose_down)),
+        listOf(imageResource(Res.drawable.fly_hawk_body), imageResource(Res.drawable.fly_hawk_up), imageResource(Res.drawable.fly_hawk_down)),
+    )
+    val slings = listOf(
+        imageResource(Res.drawable.sling_0), imageResource(Res.drawable.sling_1), imageResource(Res.drawable.sling_2),
+        imageResource(Res.drawable.sling_3), imageResource(Res.drawable.sling_4), imageResource(Res.drawable.sling_5),
+    )
+    val meteors = listOf(
+        imageResource(Res.drawable.meteor_0), imageResource(Res.drawable.meteor_1), imageResource(Res.drawable.meteor_2), imageResource(Res.drawable.meteor_3),
+    )
+    val keeper = KeeperParts(
+        listOf(imageResource(Res.drawable.keeper_face_0), imageResource(Res.drawable.keeper_face_1), imageResource(Res.drawable.keeper_face_2), imageResource(Res.drawable.keeper_face_3)),
+        imageResource(Res.drawable.keeper_torso), imageResource(Res.drawable.keeper_upperarm),
+        imageResource(Res.drawable.keeper_forearm), imageResource(Res.drawable.keeper_thigh), imageResource(Res.drawable.keeper_shin), imageResource(Res.drawable.keeper_boot),
+        imageResource(Res.drawable.keeper_hoop), imageResource(Res.drawable.keeper_bag), imageResource(Res.drawable.keeper_sack),
+    )
+    val launcher = listOf(imageResource(Res.drawable.launcher_plate), imageResource(Res.drawable.launcher_spring), imageResource(Res.drawable.launcher_base))
+    val seesaw = listOf(imageResource(Res.drawable.seesaw_plank), imageResource(Res.drawable.seesaw_rock))
+    val chargeArcs = listOf(
+        imageResource(Res.drawable.charge_arc_0), imageResource(Res.drawable.charge_arc_1), imageResource(Res.drawable.charge_arc_2), imageResource(Res.drawable.charge_arc_3),
+        imageResource(Res.drawable.charge_arc_4), imageResource(Res.drawable.charge_arc_5), imageResource(Res.drawable.charge_arc_6), imageResource(Res.drawable.charge_arc_7),
+    )
+    // imageResource returns the same bitmap once loaded, so the art is built once and then reused
+    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.heads, parts.forearmJacket, poseScarf, poseJacket, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, keeper.all, launcher, chargeArcs, seesaw) {
+        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, poseScarf, poseJacket, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, keeper, launcher, chargeArcs, seesaw)
+    }
+}

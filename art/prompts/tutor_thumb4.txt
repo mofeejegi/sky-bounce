@@ -1,0 +1,9 @@
+A single game interface sprite, square 1024x1024: one painted hand whose THUMB shows a press on a phone screen, for a game's tutorial. Centred, with empty space all around it. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground.
+
+The attached picture shows the painting style to keep EXACTLY: the slender elegant build, the smooth light warm skin, the soft lighting and thin cream rim light, the plain cream cuff and the plain teal-green sleeve. Paint the same person's right hand in a new pose.
+
+New pose: the right hand as its owner sees it, looking down, while holding the right-hand edge of a phone and playing with the thumb. The phone is NOT drawn. The forearm comes in from the bottom right of the picture. The THUMB lies stretched out toward the upper left at about 45 degrees, seen from above: long, slender and gently curved, thumbnail facing the viewer, tip softly rounded, its pad pressing down as if on glass. Behind the thumb's base is the smooth fleshy heel of the thumb, then the wrist, the cuff and a short length of sleeve, ending cleanly toward the bottom right. The four fingers are tucked away underneath, where the back of the phone would be: only the side of the curled index finger shows, just below the thumb. The thumb is by far the most prominent thing, and its tip is the highest and leftmost point.
+
+Smooth skin with only the faintest creases. Natural proportions, graceful, friendly. It must NOT look like a thumbs-up sign or emoji, a cartoon glove, a fist held up, or an extreme close-up.
+
+Do not use magenta or hot pink anywhere on the hand. One hand only. No phone, no screen, no text, no arrows, no motion lines.

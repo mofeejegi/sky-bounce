@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small separate subjects arranged in a grid of 2 rows and 4 columns of equal cells, each subject centred in its cell with generous empty space around it so no subject touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds, no ground.
+
+Each subject is a finely painted spacecraft or moon for the sky around the planet Jupiter in a game, with a clear silhouette that still reads when small. Machines are friendly storybook versions of real ones: accurate overall shapes, simplified detail.
+Top row, left to right:
+1. A spinning space probe seen from above: a small six-sided body with a dish antenna at its centre and three very long rectangular blue-teal solar panel arms radiating out evenly like a three-bladed propeller.
+2. A deep-space probe: one large white dish antenna on a small ten-sided body, with a long thin lattice boom out to one side and a shorter boom with instruments out to the other.
+3. The moon Io: a round moon in mottled sulphur yellow, orange and cream with dark volcanic spots and one small pale umbrella-shaped volcanic plume on its edge.
+4. The moon Ganymede: a round moon in grey-brown with paler grooved patches and a few bright white impact marks.
+Bottom row, left to right:
+5. A small cone-shaped atmospheric probe hanging on thin lines beneath a round cream parachute, with a discarded heat shield falling away below it.
+6. A large orbiter spacecraft: a tall body with one big white dish antenna and two enormous wide solar panel wings, each made of five panels, stretching far out on either side.
+7. A tall, soft fan-shaped plume of sparkling ice crystals and water vapour spraying upward from a small shard of cracked blue-white ice at its base.
+8. The moon Callisto: a round dark brown-grey moon densely speckled all over with small bright craters.
+
+Soft light from the upper left. No people in close-up, no flags, no logos, no lettering or markings of any kind. Do not use magenta or hot pink anywhere on the subjects.

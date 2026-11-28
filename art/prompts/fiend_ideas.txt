@@ -1,0 +1,10 @@
+A character design sheet, landscape 1536x1024, showing exactly 3 DIFFERENT candidate designs for the same role, arranged in a single horizontal row of 3 equal columns, each character centred in its column with generous empty space around it so no character touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props.
+
+The role: the recurring villain of a serene sky-climbing game. He is a grumpy creature from between the planets who cannot stand the heroine bouncing up through his sky, and he bounds up after her to grab her. He is mischievous and bad-tempered, never gory or frightening: a villain a child can enjoy and an adult finds stylish. Each candidate is shown full body, in the middle of a leap upward, both arms stretched up above his head to grab, looking up, seen from the front in a slight three-quarter view. Each has a strong, instantly readable silhouette that still reads when drawn very small, and glowing amber eyes.
+
+Left to right:
+1. A storm imp: a plump round body like a dark indigo thundercloud with a soft cloudy outline, two small curved horns, a wide grumpy mouth, long thin arms with big mitten hands, short springy legs, a few tiny sparks of lightning about him.
+2. A shadow of the void: a tall, sleek, long-limbed creature the colour of the night sky, deep violet-black and sprinkled with tiny stars, with long swept-back ears like antennae, a thin crescent grin, slender grasping fingers and a long curling tail.
+3. A cross little alien sky-keeper: a small stout creature with deep teal skin in a dented brass-and-cream space suit with a cracked glass bubble helmet, big scowling brows, stubby legs with spring-loaded boots, holding a long-handled butterfly net high above his head.
+
+All three painted in the same style and at the same scale. Do not use magenta or hot pink anywhere on the characters.

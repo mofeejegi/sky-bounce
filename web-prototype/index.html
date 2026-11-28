@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#eef3ea">
+  <title>Sky Bounce — a little higher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700;9..40,800&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="logo" aria-hidden="true">↗</span> Sky Bounce <span class="version">v0.3</span></a>
+    <nav>
+      <button id="guide" type="button">How to play</button>
+      <button id="sound" type="button" aria-pressed="false">Sound off</button>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="Game">
+      <div class="stage-bar">
+        <span class="zone"><i aria-hidden="true"></i> <b id="zone">THE LOWLANDS</b></span>
+        <div class="stage-actions">
+          <button id="guide2" type="button" class="icon mobile-only" aria-label="How to play">?</button>
+          <button id="sound2" type="button" class="icon mobile-only" aria-label="Toggle sound" aria-pressed="false">♪</button>
+          <button id="trajectory" type="button" class="chip active" aria-pressed="true" title="Toggle predicted path">Path</button>
+          <button id="pause" type="button" class="icon" aria-label="Pause">Ⅱ</button>
+          <button id="restart" type="button" class="icon" aria-label="Restart">↻</button>
+        </div>
+      </div>
+
+      <div class="game">
+        <canvas id="game" tabindex="0" aria-label="Sky Bounce playfield. Arrows steer, Space boosts, Shift dashes."></canvas>
+
+        <div class="hud-top">
+          <div class="altitude"><span class="label">ALTITUDE</span><strong id="height">0<small>m</small></strong><span id="peak" class="peak">PEAK 0 m</span></div>
+          <div id="combo" class="combo" hidden>PERFECT ×2</div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="left">
+            <div id="rescue" class="pill rescue ready"><span class="dot"></span><span id="rescuelabel">BOOST READY</span></div>
+            <div id="powers" class="powers" aria-live="polite"></div>
+          </div>
+          <div class="fall" title="Levels fallen below your best landing">
+            <span class="label">FALL</span>
+            <div id="fallpips" class="pips"><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+
+        <div id="notice" class="notice" role="status"></div>
+
+        <div id="overlay" class="overlay">
+          <div class="card">
+            <div class="pill-label" id="overlaykicker">AN ENDLESS SKY</div>
+            <h1 id="overlaytitle">Good things<br>come in bounces.</h1>
+            <p id="overlaytext">Climb the floating trampolines. A missed landing is just another way up.</p>
+            <button id="start" type="button" class="primary">Let's bounce <span aria-hidden="true">↗</span></button>
+            <small>← → STEER · SPACE BOOST · SHIFT DASH · P PAUSE</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="touch" aria-label="Touch controls">
+        <button type="button" data-steer="-1" aria-label="Steer left">←</button>
+        <button type="button" id="touchboost" class="boost">BOOST</button>
+        <button type="button" id="touchdash" class="dash" disabled>DASH</button>
+        <button type="button" data-steer="1" aria-label="Steer right">→</button>
+      </div>
+    </section>
+
+    <aside>
+      <article class="card-lite best-card">
+        <span class="label">PERSONAL BEST</span>
+        <strong id="best">0<small>m</small></strong>
+      </article>
+      <article class="card-lite">
+        <h2>It's all in the angle.</h2>
+        <ul class="controls">
+          <li><kbd>←</kbd><kbd>→</kbd><span><b>Steer</b> Momentum and trampoline tilt shape every bounce.</span></li>
+          <li><kbd class="wide">SPACE</kbd><span><b>Rescue boost</b> Once per landing. Land anywhere to recharge.</span></li>
+          <li><kbd class="wide">SHIFT</kbd><span><b>Air dash</b> Spend a collected dash to cut across the sky.</span></li>
+        </ul>
+      </article>
+      <article class="card-lite powers-guide">
+        <h2>Good things float.</h2>
+        <div><span class="badge spring">↑↑</span><p><b>Charged springs</b> Next three bounces launch harder (holds up to six).</p></div>
+        <div><span class="badge dash">➜</span><p><b>Air dash</b> Stored until you press Shift.</p></div>
+        <div><span class="badge balloon">♧</span><p><b>Safety balloon</b> One automatic save near the recovery limit.</p></div>
+      </article>
+      <article class="card-lite safety">
+        <b>Room to recover.</b>
+        <p>Fall back, bounce again. A run only ends <strong>five levels below your highest landing</strong>. Your score is the highest altitude you reach, even mid-air.</p>
+      </article>
+    </aside>
+  </main>
+
+  <dialog id="help">
+    <button id="closehelp" type="button" class="close" aria-label="Close">×</button>
+    <h2>Make the sky your playground.</h2>
+    <p>You bounce automatically. Steer with ← → or drag across the sky. Incoming momentum and each trampoline's tilt decide where the next bounce goes. There is no lean control.</p>
+    <p>Land inside the glowing centre band for a perfect bounce; chain them for extra lift. Amber beds are extra springy, blue beds drift, violet beds rock back and forth.</p>
+    <p>Collect floating powers: charged springs, a stored air dash (Shift), and a safety balloon that saves one fall. Space gives one rescue boost per landing.</p>
+    <p>The dotted path predicts your flight if you keep steering the same way. Press P to pause, R to restart. A gamepad works too (stick to steer, A to boost, B/X to dash).</p>
+    <button id="helpplay" type="button" class="primary">Got it</button>
+  </dialog>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

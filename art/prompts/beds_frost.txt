@@ -1,0 +1,11 @@
+Use the attached image as the exact design reference: the same four floating trampolines, in the same 2x2 layout, at the same size, from the same viewpoint, with the same shapes and proportions. Repaint them as a new set for a frozen ice world.
+
+A game sprite sheet, landscape 1536x1024, containing exactly 4 floating trampolines arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+Each trampoline is seen from the side at a low viewing angle, so the dark woven jumping mat appears as a wide, thin, flat ellipse, level and perfectly horizontal, with a slim padded rim, a row of small steel springs, and a short frame underneath tapering to a softly glowing crystal tip. Nothing sticks out wider than the rim and nothing rises above the rim. Each is about three times wider than it is tall. Keep the dark mat and the overall silhouette identical to the reference; change only materials, colours and small details:
+- Top left: frosty pale aqua rim dusted with snow, frame of pale wood and translucent blue ice, with small icicles hanging from the frame and an icy white-blue crystal glow.
+- Top right: the power trampoline: warm gold rim and golden springs with frost on the frame, golden crystal glow, small icicles.
+- Bottom left: the drifting trampoline: glacier-blue rim, bright cyan ice crystal, two small ice-blade fin stabilisers under the frame.
+- Bottom right: the tilting trampoline: frosted lavender rim with a round silver pivot joint under the mat, lilac ice crystal, small icicles.
+
+Do not paint cloud wisps under the trampolines. Do not use magenta or hot pink anywhere on the trampolines.

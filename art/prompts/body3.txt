@@ -1,0 +1,5 @@
+Recreate the attached sprite sheet as exactly as you can: the same 4 poses, each in the same position and at the same size, the same character, outfit, colours and painting style, and the same perfectly flat solid pure magenta (#FF00FF) background. Landscape 1536x1024.
+
+Make only ONE change: remove the long loose trailing ends of the orange scarf. The scarf stays wrapped snugly around her neck as a short cowl, with no loose ends hanging, trailing or flying anywhere. Where the scarf tails used to be, show the magenta background, or the parts of her body, arms and clothing that they were covering.
+
+Do not change the poses, the limb positions, the faces, the proportions or the layout. Do not use magenta or pink anywhere on the character.

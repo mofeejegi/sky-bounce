@@ -1,0 +1,11 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours, same proportions, same painting style and the same scale as in those sheets.
+
+Create a NEW game sprite sheet, landscape 1536x1024, showing that same character in exactly 4 NEW poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props. Full body visible in every pose, drawn at the same size as in the reference sheets.
+
+These are turn-around frames: the character is in mid-air turning from facing right toward facing the viewer. Poses, left to right:
+1. Rising, three-quarter front view: body rotated about 45 degrees toward the viewer (between a side view facing right and a front view), upright, legs together, arms out to the sides slightly above shoulder height, head turned toward the right, scarf trailing down behind.
+2. Rising, full front view: facing the viewer directly, symmetrical, upright, legs together with toes pointed, arms out to both sides slightly above shoulder height, scarf hanging down behind one shoulder.
+3. Falling, three-quarter front view: body rotated about 45 degrees toward the viewer, arms spread wide, knees softly bent, looking down, scarf streaming upward.
+4. Falling, full front view: facing the viewer directly, symmetrical, arms spread wide, knees softly bent and slightly apart, looking down, scarf streaming straight up behind the head.
+
+Do not use magenta or pink anywhere on the character.

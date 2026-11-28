@@ -1,0 +1,17 @@
+Use the attached images as the exact character reference: the same little alien sky-keeper, same suit, same colours and the same painting style.
+
+Create a "cut-out animation parts sheet" of this character for skeletal 2D animation (the kind used for Spine or Rive rigs): his body separated into exactly 8 individual pieces, with generous empty magenta space between pieces so that no piece touches or overlaps another or the edge of the image. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground. Landscape 1536x1024. All pieces are painted at the same scale as each other (the scale at which the whole character would stand about 700 pixels tall), in a slight three-quarter view turned a little to the right, matching the references.
+
+TOP ROW, three large pieces, left to right:
+1. HEAD: his head only, inside the round glass bubble helmet with its small crack, sitting on the brass neck ring: deep teal skin, big scowling dark brows, glowing amber eyes, pointed ears, a wide grumpy closed mouth with two small fangs. Nothing below the brass neck ring.
+2. TORSO: his stout body only, from the top of the shoulders down to the hips: the dented cream space suit with the round brass chest lamp, the leather straps, the brass star buckle and brass waist ring, the brass jetpack with its round amber porthole strapped to his back (showing behind his left side), and the ragged teal scarf tail hanging at the back. No head and no neck ring (the top is a smooth rounded collar opening), no arms (each shoulder ends as a smooth rounded cream sleeve stump), no legs (the bottom is a smooth rounded cream hip).
+3. BUTTERFLY NET: his long-handled butterfly net alone, standing perfectly vertical: a straight thin brass-and-wood handle at the bottom, the round brass hoop at the top, and the bag trailing off to the left of the hoop. No hand on it. The bag is woven from pale cream cord with open gaps: it is NOT a translucent film, and through its gaps the flat magenta background shows plainly, untinted.
+
+BOTTOM ROW, five small pieces, left to right:
+4. UPPER ARM: one upper arm in its cream suit sleeve, hanging straight down vertically, shoulder end at the top and elbow end at the bottom, both ends rounded.
+5. FOREARM AND FIST: one forearm in its cream sleeve with the brass wrist ring, and the dark teal gloved hand closed in a fist as if gripping a pole, hanging straight down vertically, elbow end at the top (rounded) and fist at the bottom.
+6. THIGH: one short thick thigh in the cream suit, hanging straight down vertically, hip end at the top and knee end at the bottom, both ends rounded.
+7. LOWER LEG: one short lower leg in the cream suit ending in a brass ankle ring at the bottom, hanging straight down vertically, knee end at the top (rounded). No spring and no boot.
+8. SPRING BOOT: one coiled copper spring standing perfectly vertical and fully extended, with a small brass cap on top and the brass boot at the bottom, toe pointing to the right.
+
+Each limb piece is a single clean, straight shape with no bend in it. No text, labels, numbers, arrows or guide lines. Do not use magenta or hot pink on any piece.

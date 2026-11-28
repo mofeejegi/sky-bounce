@@ -1,0 +1,3 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. No characters, no buildings, no trampolines, no spacecraft.
+
+Scene: high above Mars. In the lower third, one enormous, gently sloping shield volcano rises from a rust-red plain far below, its broad summit catching warm cream light, with thin ribbons of pale dust drifting around its flanks at the left and right edges. The thin sky fades from dusty apricot near the horizon to a deep slate blue at the top, where a few faint stars show. Immense and still. Keep the centre of the image simple and low in contrast, because game objects are drawn over it.

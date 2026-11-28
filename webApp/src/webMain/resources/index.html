@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#BFE3F2">
+    <meta name="description" content="Sky Bounce: an endless trampoline climb.">
+    <title>Sky Bounce</title>
+    <link type="text/css" rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Shown while the game's code downloads; the game replaces it with its own loading screen. -->
+    <div class="boot">
+        <div class="boot-title">SKY BOUNCE</div>
+        <div class="boot-sub">AN ENDLESS CLIMB</div>
+        <div class="boot-bar"><div></div></div>
+        <div class="boot-note">LOADING THE SKY</div>
+        <noscript><div class="boot-note">Sky Bounce needs JavaScript to run.</div></noscript>
+    </div>
+    <script>
+        // The game draws with WebGL. Without it, or if the browser takes it away mid-game (low memory
+        // on some phones), the game would run and make its sounds on a blank page: say so instead.
+        (function () {
+            function tell(text) {
+                var box = document.createElement("div");
+                box.className = "boot-fail";
+                box.innerHTML = '<div class="boot-title">SKY BOUNCE</div><p></p><button>RELOAD</button>';
+                box.querySelector("p").textContent = text;
+                box.querySelector("button").onclick = function () { location.reload(); };
+                document.body.appendChild(box);
+            }
+            var debug = /[?&]debug\b/.test(location.search);
+
+            // What this device and browser are, for a tester to send back.
+            function details(gl) {
+                var out = [navigator.userAgent];
+                out.push("screen " + screen.width + "x" + screen.height + ", window " + innerWidth + "x" + innerHeight + ", pixel ratio " + devicePixelRatio);
+                if (navigator.deviceMemory) out.push("memory " + navigator.deviceMemory + " GB");
+                try {
+                    var two = typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
+                    var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+                    out.push("WebGL" + (two ? "2" : "1") + ", max texture " + gl.getParameter(gl.MAX_TEXTURE_SIZE) +
+                        (dbg ? ", " + gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ""));
+                } catch (e) { out.push("WebGL: none"); }
+                return out.join("\n");
+            }
+
+            // The graphics engine keeps every decoded picture in its own block of memory, which grows as
+            // pictures load. A phone's browser can refuse to let it grow; after that nothing can be drawn.
+            // This notes how large the block is and whether growth was ever refused.
+            var memories = [], growRefused = "";
+            try {
+                ["instantiate", "instantiateStreaming"].forEach(function (name) {
+                    var was = WebAssembly[name];
+                    if (!was) return;
+                    WebAssembly[name] = function () {
+                        return was.apply(WebAssembly, arguments).then(function (r) {
+                            try {
+                                var ex = (r.instance || r).exports;
+                                for (var k in ex) if (ex[k] instanceof WebAssembly.Memory) memories.push(ex[k]);
+                            } catch (e) {}
+                            return r;
+                        });
+                    };
+                });
+                var grow = WebAssembly.Memory.prototype.grow;
+                // ?memcap=120 refuses growth past 120 MB, to see on a desktop what a strict phone does
+                var cap = (/[?&]memcap=(\d+)/.exec(location.search) || [])[1];
+                WebAssembly.Memory.prototype.grow = function (pages) {
+                    try {
+                        if (cap && this.buffer.byteLength / 1048576 + pages / 16 > +cap) throw new RangeError("memcap");
+                        return grow.call(this, pages);
+                    } catch (e) {
+                        growRefused = "refused at " + Math.round(this.buffer.byteLength / 1048576) + " MB (+" + Math.round(pages / 16) + " MB)";
+                        throw e;
+                    }
+                };
+            } catch (e) {}
+            window.__skyMemory = function () {
+                var sizes = memories.map(function (m) { return Math.round(m.buffer.byteLength / 1048576) + " MB"; });
+                return "engine memory " + (sizes.join(", ") || "not seen") + ", growth " + (growRefused || "never refused");
+            };
+
+            // A failure in the game's code: a strip along the bottom that says what broke. Tap to hide.
+            // The game replaces the page's content when it starts, so the strip is put back if it has gone.
+            var strip = null, lines = [], quiet = [];
+            function showStrip() {
+                if (!strip) {
+                    strip = document.createElement("div");
+                    strip.className = "boot-problem";
+                    strip.onclick = function () { strip.remove(); strip = null; lines = []; };
+                }
+                if (!strip.isConnected) document.body.appendChild(strip);
+                strip.textContent = "Something went wrong. Please send a picture of this.\n" + window.__skyDetails + "\n" + window.__skyBuild + ", " + window.__skyMemory() + "\n" +
+                    lines.concat(quiet).join("\n");
+            }
+            window.__skyProblem = function (text) {
+                if (/ResizeObserver/.test(text)) return;
+                if (lines.length < 4 && lines.indexOf(text) < 0) lines.push(text);
+                showStrip();
+            };
+            // An uncaught error in the game's own files stops the game, so it is shown. Errors from elsewhere
+            // (browser extensions, rejected promises) can be harmless: the debug view lists those (debug.js).
+            window.addEventListener("error", function (e) {
+                var ours = e.filename && e.filename.indexOf(location.origin) === 0;
+                if (ours && !debug) window.__skyProblem((e.message || "error") + (e.filename ? " @ " + e.filename.split("/").pop() + ":" + e.lineno : ""));
+                else note("error: " + (e.message || e.type));
+            });
+            // Quieter trouble (errors with no file named, and what the game's own code logs as an error)
+            // does not open the strip by itself, but is listed in it once something else has.
+            function note(text) {
+                text = String(text).slice(0, 300);
+                if (/ResizeObserver|wasmExports/.test(text)) return;
+                if (quiet.length < 4 && quiet.indexOf(text) < 0) quiet.push(text);
+                if (strip) showStrip();
+            }
+            if (!debug) {
+                var logged = console.error;
+                console.error = function () {
+                    try { note("logged: " + Array.prototype.slice.call(arguments).join(" ")); } catch (e) {}
+                    return logged.apply(console, arguments);
+                };
+            }
+
+            var probe = document.createElement("canvas");
+            var gl = null;
+            try { gl = probe.getContext("webgl2") || probe.getContext("webgl"); } catch (e) {}
+            window.__skyDetails = details(gl);
+            if (!gl) {
+                document.querySelector(".boot").remove();
+                tell("This browser has graphics acceleration (WebGL) turned off or unavailable, and Sky Bounce needs it. Try another browser, or turn hardware acceleration on in the browser's settings.");
+                return;
+            }
+            try { gl.getExtension("WEBGL_lose_context").loseContext(); } catch (e) {}
+
+            // No long-press menu, no pinch or double-tap zoom: on a touch screen those interrupt a held touch.
+            document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+            ["gesturestart", "gesturechange", "gestureend"].forEach(function (kind) {
+                document.addEventListener(kind, function (e) { e.preventDefault(); });
+            });
+
+            function findCanvas(node) {
+                if (node.tagName === "CANVAS") return node;
+                var kids = Array.prototype.slice.call(node.children || []);
+                if (node.shadowRoot) kids = kids.concat(Array.prototype.slice.call(node.shadowRoot.children));
+                for (var i = 0; i < kids.length; i++) { var c = findCanvas(kids[i]); if (c) return c; }
+                return null;
+            }
+            var watch = setInterval(function () {
+                var canvas = findCanvas(document.body);
+                if (!canvas) return;
+                clearInterval(watch);
+                // Every touch on the game belongs to the game. The canvas comes with "pan-x pan-y", which lets
+                // the browser take a moving finger for a gesture of its own (back and forward on a sideways
+                // swipe, pull-to-refresh on a downward drag) and cancel the touch the game was following:
+                // swipes to dash never arrived and steering touches were dropped.
+                canvas.style.touchAction = "none";
+                canvas.addEventListener("webglcontextlost", function () {
+                    tell("The browser stopped the game's graphics, usually because the device ran low on memory. Your progress is saved. Close other tabs and reload.");
+                });
+            }, 500);
+
+            // sky-bounce.../?debug plays the game with a panel of what this browser is doing (debug.js)
+            if (debug) {
+                var extra = document.createElement("script");
+                extra.src = "debug.js";
+                extra.async = false;
+                document.body.appendChild(extra);
+            }
+
+            // The game is built twice: for WebAssembly (faster) and as JavaScript. webApp.js picks the
+            // WebAssembly build where the browser can run it, else the JavaScript one.
+            // sky-bounce.../?js runs the JavaScript build regardless, to tell the two apart on a phone.
+            // Which one runs is noted as its script is added (the game clears the page's content later).
+            window.__skyBuild = "build not chosen yet";
+            try {
+                new MutationObserver(function (changes) {
+                    changes.forEach(function (c) {
+                        Array.prototype.forEach.call(c.addedNodes, function (n) {
+                            var src = n.tagName === "SCRIPT" ? n.src : "";
+                            if (/originJs/.test(src)) window.__skyBuild = "JavaScript build";
+                            else if (/originWasm/.test(src)) window.__skyBuild = "WebAssembly build";
+                        });
+                    });
+                }).observe(document.body, { childList: true });
+            } catch (e) {}
+            // Steering by tilt (a setting): the device's lean to the right, in degrees, across the screen as it
+            // is held. An iPhone or iPad only gives a page this after the player allows it, and only lets the
+            // page ask from a tap, so ask() is called from the setting's switch and from PLAY.
+            window.__skyTilt = (function () {
+                var value = 0, on = false, allowed = typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission !== "function";
+                function read(e) {
+                    if (e.gamma == null || e.beta == null) return;
+                    var turned = (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0);
+                    var lean = turned === 90 ? e.beta : (turned === 270 || turned === -90) ? -e.beta : turned === 180 ? -e.gamma : e.gamma;
+                    value += (Math.max(-90, Math.min(90, lean)) - value) * 0.35;
+                }
+                return {
+                    available: function () { return (typeof DeviceOrientationEvent !== "undefined" && (navigator.maxTouchPoints || 0) > 0) ? 1 : 0; },
+                    ask: function () {
+                        if (allowed || typeof DeviceOrientationEvent === "undefined" || typeof DeviceOrientationEvent.requestPermission !== "function") return;
+                        try { DeviceOrientationEvent.requestPermission().then(function (answer) { allowed = answer === "granted"; if (allowed && on) window.addEventListener("deviceorientation", read); }).catch(function () {}); } catch (e) {}
+                    },
+                    listen: function (want) {
+                        if (want === on) return;
+                        on = want; value = 0;
+                        if (on) { if (allowed) window.addEventListener("deviceorientation", read); } else window.removeEventListener("deviceorientation", read);
+                    },
+                    degrees: function () { return on ? value : 0; }
+                };
+            })();
+            // A try-out run for testing a set piece: ?try=hoops, ?try=meteors, ?try=chase, ?try=springs (the launcher puzzle), ?try=seesaw, or ?try=<trampoline level>.
+            // PLAY then starts on the trampoline just under it, and nothing from that run is saved.
+            var tryAt = /[?&]try=(\w+)/.exec(location.search);
+            if (tryAt) window.__skyStart = tryAt[1] === "hoops" ? 95 : tryAt[1] === "meteors" ? 125 : tryAt[1] === "chase" ? 377 : tryAt[1] === "springs" ? 113 : tryAt[1] === "seesaw" ? 287 : (parseInt(tryAt[1], 10) >= 0 ? parseInt(tryAt[1], 10) : -1);
+            var script = document.createElement("script");
+            script.src = /[?&]js\b/.test(location.search) ? "originJsWebApp.js" : "webApp.js";
+            document.body.appendChild(script);
+        })();
+    </script>
+</body>
+</html>

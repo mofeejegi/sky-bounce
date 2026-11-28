@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small collectible keepsake objects arranged in a grid of 2 rows and 4 columns of equal cells, each object centred in its cell with generous empty space around it so no object touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows.
+
+Each object is a charming, finely painted treasure of about the same size, with soft highlights and a clear silhouette, like premium game collectibles.
+Top row, left to right:
+1. A small red-and-cream paper kite with a short bow-tied tail.
+2. A little carved wooden birdhouse with a round door and a sage-green roof.
+3. A glowing amber paper lantern with a brass cap and tassel.
+4. A brass spyglass telescope, slightly extended, with teal leather wrap.
+Bottom row, left to right:
+5. A snow globe on a wooden base with tiny teal and green aurora light swirling inside.
+6. A tin toy rocket in cream and teal with a round porthole and small fins.
+7. A small ornate music box with an open lid and a tiny golden star rising from it.
+8. A glass jar with a cork lid holding a softly glowing pale moon rock.
+
+Do not use magenta or hot pink anywhere on the objects.

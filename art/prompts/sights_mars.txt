@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small separate subjects arranged in a grid of 2 rows and 4 columns of equal cells, each subject centred in its cell with generous empty space around it so no subject touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds, no ground.
+
+Each subject is a finely painted piece of distant scenery for the sky of the planet Mars in a game, with a clear silhouette that still reads when small. Machines are friendly storybook versions of real ones: accurate overall shapes, simplified detail.
+Top row, left to right:
+1. A tall, thin, twisting dust devil: a pale ochre whirlwind column of dust, wider and wispier at the top, with a small skirt of dust at its foot.
+2. A six-wheeled Mars rover with a tall camera mast and a robotic arm, driving along the flat top of a little floating slab of rust-red rock.
+3. A tiny Mars helicopter in flight: a small box body on four thin legs with two long stacked rotor blades and a small solar panel on top.
+4. The moon Phobos: a lumpy, potato-shaped grey-brown rock with one very large crater at one end and fine grooves across it.
+Bottom row, left to right:
+5. The moon Deimos: a smaller, smoother, rounded pale tan rock with only a few soft shallow craters.
+6. A Mars orbiter spacecraft: a boxy gold-foil body with two long blue-teal solar panel wings and one large white dish antenna.
+7. A cone-shaped cream landing capsule hanging on thin lines beneath a big round parachute striped in cream and amber.
+8. A shorter, wider dust devil leaning to one side, pale ochre and wispy.
+
+Soft light from the upper left. No people in close-up, no flags, no logos, no lettering or markings of any kind. Do not use magenta or hot pink anywhere on the subjects.

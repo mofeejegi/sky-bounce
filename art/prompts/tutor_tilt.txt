@@ -1,0 +1,7 @@
+A single game interface sprite, square 1024x1024: a hand holding a smartphone, used in a phone game's tutorial to show "tilt the phone to steer", centred, with empty space all around it. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground.
+
+The phone is upright in portrait, seen exactly front-on, perfectly vertical and symmetrical, with a slim dark teal-grey body, rounded corners and a thin bezel. Its screen shows only a soft painted sky: pale green-blue at the top melting to warm peach at the bottom, with two small cream clouds and one tiny green floating trampoline. Nothing else on the screen: no interface, no icons, no text.
+
+A friendly, softly shaded right hand with a warm light skin tone holds the phone from below and behind: the thumb rests on the front along the lower right edge of the screen, the fingertips of the other fingers just show round the left edge, and the palm is behind the phone. At the bottom the wrist ends in the cream cuff of a teal-green jacket sleeve, and the sleeve ends cleanly a short way below the cuff. The phone takes about two thirds of the picture's height. Crisp readable silhouette with a thin soft cream rim light.
+
+Do not use magenta or hot pink anywhere on the phone or the hand. No text, no arrows, no motion lines.

@@ -1,0 +1,3 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. No characters, no buildings, no trampolines.
+
+Scene: the edge of the atmosphere at night, far above the world. The bottom fifth is a moonlit sea of clouds with a faint curved glow of the horizon. Above it a vast deep indigo-to-midnight-blue sky filled with fine stars, a luminous crescent moon to one side, a pale ringed planet small in the distance, and soft ribbons of teal and violet aurora drifting across the upper sky. Serene and majestic. Keep the centre of the sky fairly simple and low in contrast, because game objects are drawn over it.

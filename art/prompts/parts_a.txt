@@ -1,0 +1,13 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours and the same painting style.
+
+Create a "cut-out animation parts sheet" of this character for skeletal 2D animation (the kind used for Spine or Rive rigs): her body separated into exactly 6 individual pieces, laid out in a single horizontal row, left to right, with generous empty magenta space between pieces so that no piece touches or overlaps another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024. All pieces are painted at the same scale as each other, in a slight three-quarter side view facing right, matching the references.
+
+Pieces, left to right:
+1. HEAD: her head only, with the grey knit beanie and curly brown hair, face in three-quarter view facing right. No neck, no scarf.
+2. TORSO: her torso only, from the base of the neck down to the hips: the teal-green jacket with cream trim, the brown belt and the flared hem of the jacket, plus the orange scarf wrapped snugly around the neck as a short cowl. No head, no arms (each shoulder ends as a smooth rounded sleeve stump), no legs.
+3. UPPER ARM: one upper arm in its teal-green sleeve, hanging straight down vertically, shoulder end at the top and elbow end at the bottom, both ends rounded.
+4. FOREARM AND HAND: one forearm in its teal-green sleeve with the cream cuff, and the hand with relaxed, slightly spread fingers, hanging straight down vertically, elbow end at the top (rounded) and fingertips at the bottom.
+5. THIGH: one thigh in the baggy charcoal-brown trousers, hanging straight down vertically, hip end at the top and knee end at the bottom, both ends rounded.
+6. LOWER LEG AND BOOT: one lower leg with the gathered trouser cuff and the cream ankle boot, hanging straight down vertically, knee end at the top (rounded), boot at the bottom with the toe pointing down and slightly to the right.
+
+Each limb piece is a single clean, straight shape with no bend in it. No loose scarf ends anywhere. No text, labels, numbers, arrows or guide lines. Do not use magenta or pink on any piece.

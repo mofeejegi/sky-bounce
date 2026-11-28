@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small collectible keepsake objects arranged in a grid of 2 rows and 4 columns of equal cells, each object centred in its cell with generous empty space around it so no object touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows.
+
+Each object is a charming, finely painted treasure of about the same size, with soft highlights and a clear silhouette, like premium game collectibles.
+Top row, left to right:
+1. A tiny wind-up toy moon rover in silver and cream with six little wheels.
+2. A vintage portable radio in teal with a brass dial and a short antenna.
+3. A brass weather vane with an arrow and a small rooster on a short stand.
+4. A corked glass bottle with a tiny storm cloud and a small golden lightning bolt inside.
+Bottom row, left to right:
+5. An old copper key with an ornate bow, glowing faintly gold at the tip.
+6. A pair of knitted mittens in cream and teal joined by a string.
+7. A delicate flower made of clear blue ice crystal.
+8. A brass pocket compass with an open lid and a teal dial.
+
+Do not use magenta or hot pink anywhere on the objects.

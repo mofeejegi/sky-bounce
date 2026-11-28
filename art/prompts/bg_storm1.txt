@@ -1,0 +1,3 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. No characters, no buildings, no trampolines, no spacecraft.
+
+Scene: the upper cloud tops of a giant gas planet at golden hour. Vast rolling bands of amber, cream and soft terracotta cloud stretch away like an ocean in the lower half, with towering soft cloud columns at the left and right edges. The sky above fades from warm apricot to dusky teal. Grand and calm before a storm. Keep the centre of the image simple and low in contrast, because game objects are drawn over it.

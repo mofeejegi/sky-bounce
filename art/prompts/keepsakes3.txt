@@ -1,0 +1,9 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 3 small collectible keepsake objects arranged in a single row of 3 equal columns, each object centred in its column with generous empty space around it so no object touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows.
+
+Each object is a charming, finely painted treasure of about the same size, with soft highlights and a clear silhouette, like premium game collectibles.
+Left to right:
+1. A small brass hourglass on a stand, filled with rust-brown sand.
+2. A paper pinwheel on a short wooden stick, its four sails in terracotta and cream.
+3. A glass dome on a dark wooden base holding a tiny scene: a small pale-blue sun setting over rust-brown dunes.
+
+Do not use magenta, pink or rose anywhere on the objects: every red is a brownish rust or terracotta.

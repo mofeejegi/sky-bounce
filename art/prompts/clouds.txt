@@ -1,0 +1,3 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 6 separate cumulus clouds arranged in a 3-column by 2-row grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no sky.
+
+Each cloud is a different shape and size: two long flat drifting clouds, two plump rounded clouds, two small wispy clouds. Painterly, soft and voluminous, bright warm-white tops with cream highlights and gentle pale blue-grey shading underneath, softly feathered edges. Do not use magenta or pink on the clouds.

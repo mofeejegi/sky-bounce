@@ -1,0 +1,11 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 4 drawings of the SAME single bird arranged in one row of 4 equal columns, each drawing centred in its column with generous empty space around it so no drawing touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+The bird is a hawk soaring seen from the side and slightly below, flying to the right: a compact bird of prey with broad wings ending in spread finger feathers, warm brown back, cream and brown barred underside, short fanned tail, hooked beak. It is graceful and well proportioned, not menacing.
+
+The four drawings are parts for a cut-out animation in which the game moves the wings itself: the body, head, tail, size, colours and position are IDENTICAL in all four, drawn at exactly the same scale and at the same height in each column; ONLY the wings change. Left to right:
+1. Both wings raised high above the body in a steep V, joined to the body at the shoulder.
+2. NO WINGS AT ALL: the same body, head and tail exactly as in the other drawings, but with both wings completely removed, as if they had been unclipped. Where the wings joined there is only the smooth feathered side of the body. Nothing sticks out above, below, in front of or behind the body in this drawing: no wing, no wing tip, no feather fan, no thin line of an edge-on wing. Just a neat, streamlined wingless bird body with its head and its tail.
+3. Both wings swept fully down below the body, joined to the body at the shoulder.
+4. Both wings half-way up, slightly bent, between drawings 3 and 1.
+In drawings 1, 3 and 4 the wings stay clear of the head and the beak and of the tail: they rise and fall from the middle of the back.
+Soft light from the upper left, a clear silhouette that still reads when very small. No ground, no branches, no motion lines. Do not use magenta or hot pink anywhere on the bird.

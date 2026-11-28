@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small separate subjects arranged in a grid of 2 rows and 4 columns of equal cells, each subject centred in its cell with generous empty space around it so no subject touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds, no ground.
+
+Each subject is a finely painted piece of distant scenery for the sky of a game, seen from the side and travelling to the right, with a clear silhouette that still reads when small.
+Top row, left to right:
+1. A loose flock of seven swallows in flight, small dark teal birds with cream bellies and forked tails, wings in different positions.
+2. A diamond-shaped paper kite in amber and cream with a long ribbon tail of small bows, and a short length of string trailing down.
+3. A single hawk soaring with wings spread wide, seen from slightly below, warm brown and cream feathers.
+4. A paraglider: a curved sage green and cream fabric wing with thin lines down to a tiny seated pilot silhouette.
+Bottom row, left to right:
+5. A plump old-fashioned airship (blimp) in warm cream with an amber stripe, a small gondola underneath and tail fins.
+6. A slim passenger jet airliner in cream and teal, seen from the side, with two soft white contrails streaming out behind it to the left.
+7. A V formation of nine wild geese in flight, grey-brown with pale bellies, long necks stretched forward.
+8. A high-altitude weather balloon: a large pale translucent white balloon with a long thin cord down to a tiny instrument box.
+
+Soft light from the upper left. No people in close-up, no flags, no logos, no lettering or markings of any kind. Do not use magenta or hot pink anywhere on the subjects.

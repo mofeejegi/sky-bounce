@@ -1,0 +1,11 @@
+Create a sprite sheet of 8 separate electric arcs for a game visual effect.
+
+Layout: landscape 1536x1024, a strict invisible grid of 2 rows and 4 columns (8 equal cells, each 384 wide and 512 tall). One arc per cell, centred in its cell, with a clear margin of empty black all round it: no arc touches or crosses into a neighbouring cell or the edge of the image. No grid lines, no borders, no numbers.
+
+Background: perfectly flat pure black (#000000) everywhere, with no haze, fog, smoke, clouds, stars, rain or gradient. It will be used as an additive light layer, so anything that is not electricity must be pure black.
+
+Each arc is a REAL electrical discharge, as in a sharp high-speed photograph of a Tesla coil streamer or of lightning seen close: a jagged, erratic, forking filament of plasma. Its main channel is thin and has a blinding white-hot core with a tight, vivid golden-yellow halo that falls off quickly through saturated amber-orange into black. The channel changes direction abruptly in small irregular kinks, never in a regular zigzag, and its brightness is uneven along its length, with a small bright bloom at some kinks. From it split 3 to 6 finer branches at sharp angles, each thinner and dimmer than the one it leaves, some forking again, all tapering to hair-thin threads that fade out. No two segments are the same length.
+
+Each arc bends as a whole in a crescent, like a letter C or a shallow S, as if it were crawling over the surface of an invisible ball about 300 pixels across in the middle of its cell: so the middle of every cell stays black, and the arc wraps part of the way round it, spanning roughly three quarters of the cell's height. The 8 arcs are clearly different from one another: different curvature, different side of the cell, different branching, some with one long strong channel and some more finely branched.
+
+Photographic and physically believable, crisp, high contrast. NOT a cartoon lightning-bolt symbol, NOT a smooth zigzag, NOT thick outlined shapes, no drawn outlines, no sparkle stars, no lens flares, no blue or purple: the only colours are white, yellow, gold, amber and black. No text.

@@ -1,0 +1,917 @@
+// Cuts the raw generated sheets in art/raw into game-ready sprites.
+// Usage: node art/build.mjs            (after art/generate.sh, or after replacing a raw sheet by hand)
+// Output: shared/src/commonMain/composeResources/drawable/*.png|jpg and review sheets in art/review/.
+//
+// Every sprite is cut so its anchor is the centre of the image (see GameArt.kt):
+//   poses    - a square around the character's body centre (set per pose in POSES below)
+//   beds     - trimmed to the rim width, vertically symmetric about the mat surface line
+//   pickups  - square around the orb; clouds - trimmed
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readPng, writePng, keyMagenta, crop, bounds, findRuns, largestShapes, resize, flatten } from './tools/png.mjs';
+
+const ART = path.dirname(fileURLToPath(import.meta.url));
+const RAW = path.join(ART, 'raw');
+const OUT = path.join(ART, '..', 'shared', 'src', 'commonMain', 'composeResources', 'drawable');
+const REVIEW = path.join(ART, 'review');
+fs.mkdirSync(OUT, { recursive: true });
+fs.mkdirSync(REVIEW, { recursive: true });
+
+const only = process.argv.slice(2);
+const want = (name) => !only.length || only.includes(name);
+const have = (name) => fs.existsSync(path.join(RAW, `${name}.png`));
+
+/** Clears everything outside [x0, x1) x [y0, y1) so neighbouring sprites cannot leak into a cut. */
+function isolate(img, x0, x1, y0 = 0, y1 = img.height) {
+  const out = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    if (x < x0 || x >= x1 || y < y0 || y >= y1) out.data[(y * img.width + x) * 4 + 3] = 0;
+  }
+  return out;
+}
+
+function save(name, img, review = [70, 110, 120]) {
+  writePng(path.join(OUT, `${name}.png`), img);
+  writePng(path.join(REVIEW, `${name}.png`), flatten(img, review));
+  console.log(`  ${name}.png ${img.width}x${img.height}`);
+}
+
+// ---- Character poses --------------------------------------------------------------
+// Left to right in the sheet. `anchor` is the body centre in sheet pixels; `box` is the square cut size.
+// STANDING_PX is the character's head-to-toe height in the sheet, used by the renderer's size constant.
+// The body sheets are the original pose sheets (character*.png) with the loose scarf tails painted
+// out: the tails are simulated and drawn by the game instead. Poses kept their positions, so the
+// anchors below were measured on the originals.
+// Both sheets share one scale (the character is ~520 px head-to-toe), so every pose uses the same box.
+const POSES = {
+  box: 760, out: 448,
+  sheets: {
+    body1: [
+      { name: 'pose_launch', anchor: [200, 440] },
+      { name: 'pose_float', anchor: [568, 440] },
+      { name: 'pose_fall', anchor: [905, 520] },
+      { name: 'pose_land', anchor: [1340, 640] },
+    ],
+    body2: [
+      { name: 'pose_pushoff', anchor: [200, 510] },
+      { name: 'pose_rise', anchor: [585, 440] },
+      { name: 'pose_tip', anchor: [935, 470] },
+      { name: 'pose_reach', anchor: [1325, 455] },
+    ],
+    body3: [ // drawn ~10% larger than the other sheets, so cut a larger box
+      { name: 'pose_extend', anchor: [262, 440], scale: 0.905 },
+      { name: 'pose_settle', anchor: [588, 440], scale: 0.905 },
+      { name: 'pose_ease', anchor: [952, 440], scale: 0.905 },
+      { name: 'pose_weightless', anchor: [1345, 445], scale: 0.905 },
+    ],
+    body4: [
+      { name: 'pose_drop', anchor: [240, 520] },
+      { name: 'pose_pullout', anchor: [620, 500] },
+      { name: 'pose_brace', anchor: [985, 500] },
+      { name: 'pose_touchdown', anchor: [1360, 560] },
+    ],
+    body5: [ // turn-around frames: three-quarter and front views, rising and falling
+      { name: 'pose_turn_q_rise', anchor: [238, 440] },
+      { name: 'pose_turn_f_rise', anchor: [583, 440] },
+      { name: 'pose_turn_q_fall', anchor: [930, 490] },
+      { name: 'pose_turn_f_fall', anchor: [1328, 500] },
+    ],
+    body6: [
+      { name: 'pose_sweep', anchor: [238, 445] },
+      { name: 'pose_tilt', anchor: [545, 500] },
+      { name: 'pose_straighten', anchor: [935, 505] },
+      { name: 'pose_sink', anchor: [1320, 620] },
+    ],
+    body7: [ // take-off in-betweens, painted ~15% larger than the other sheets
+      { name: 'pose_coil', anchor: [160, 565], scale: 0.85 },
+      { name: 'pose_drive', anchor: [515, 490], scale: 0.85 },
+      { name: 'pose_widev', anchor: [933, 433], scale: 0.85 },
+      { name: 'pose_lower', anchor: [1330, 433], scale: 0.85 },
+    ],
+    body8: [ // fall in-betweens
+      { name: 'pose_lean', anchor: [205, 465] },
+      { name: 'pose_dive', anchor: [555, 500] },
+      { name: 'pose_recover', anchor: [938, 495] },
+      { name: 'pose_upright', anchor: [1343, 470] },
+    ],
+  },
+};
+
+for (const [sheetName, items] of Object.entries(POSES.sheets)) {
+  if (!((want('character') || want(sheetName)) && have(sheetName))) continue;
+  console.log(sheetName);
+  const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)));
+  // Poses are separated by connected shape, not by column, so overlapping scarves cannot leak across.
+  const shapes = largestShapes(sheet, items.length);
+  items.forEach((p, i) => {
+    const one = { width: sheet.width, height: sheet.height, data: new Uint8ClampedArray(sheet.data) };
+    for (let px = 0; px < shapes[i].mask.length; px++) if (!shapes[i].mask[px]) one.data[px * 4 + 3] = 0;
+    const x0 = shapes[i].x, x1 = shapes[i].x + shapes[i].w;
+    const box = Math.round(POSES.box / (p.scale ?? 1));
+    const half = box / 2;
+    const cut = crop(one, Math.round(p.anchor[0] - half), Math.round(p.anchor[1] - half), box, box);
+    const b = bounds(cut);
+    if (!b || b.x === 0 || b.y === 0 || b.x + b.w === box || b.y + b.h === box) console.warn(`  ! ${p.name} touches the cut edge (run ${x0}-${x1})`);
+    save(p.name, resize(cut, POSES.out, POSES.out));
+  });
+}
+
+// ---- Character parts for the jointed rig ---------------------------------------------
+// One row, left to right. Each piece is trimmed and scaled to `h` pixels tall; the rig positions and
+// sizes them by bone length (see Rig.kt and drawRig in Renderer.kt), so only their shapes matter here.
+const PARTS = [
+  { name: 'part_head', h: 220 }, { name: 'part_torso', h: 320 }, { name: 'part_upperarm', h: 200 },
+  { name: 'part_forearm', h: 240 }, { name: 'part_thigh', h: 220 }, { name: 'part_shin', h: 280 },
+];
+if (want('parts') && have('parts_a')) {
+  console.log('parts');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'parts_a.png')));
+  const shapes = largestShapes(sheet, PARTS.length);
+  PARTS.forEach((part, i) => {
+    const sh = shapes[i];
+    const one = { width: sheet.width, height: sheet.height, data: new Uint8ClampedArray(sheet.data) };
+    for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) one.data[px * 4 + 3] = 0;
+    const cut = crop(one, sh.x - 2, sh.y - 2, sh.w + 4, sh.h + 4);
+    const scale = part.h / cut.height;
+    save(part.name, resize(cut, Math.round(cut.width * scale), part.h));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y})`);
+  });
+}
+
+// ---- Facial expressions for the rig's head ------------------------------------------
+// `head_calm` is one head; `heads` is a row of four more (joy, worried, determined, blink) of the same
+// character. They were painted separately, so each of the four is scaled and shifted to sit exactly
+// over the calm head (best overlap of their silhouettes): the game draws them on one pivot.
+// All are cut on the same canvas: the calm head at HEADS.h pixels tall plus HEADS.pad all round.
+// The game uses three of them, for brief reactions; her everyday head is still `part_head` from the
+// parts sheet, because that is the head in the turn-around paintings. The calm and blink heads are
+// written to art/review only (`use: false`).
+const HEADS = { h: 240, pad: 14, search: 120, names: ['part_head_joy', 'part_head_worried', 'part_head_grit', 'part_head_blink'], unused: ['part_head_blink'] };
+const headImgs = {};
+const saveHead = (name, img) => {
+  headImgs[name] = img;
+  if (name === 'part_head_calm' || HEADS.unused.includes(name)) { writePng(path.join(REVIEW, `${name}.png`), flatten(img, [70, 110, 120])); console.log(`  ${name}.png (review only)`); }
+  else save(name, img);
+};
+if (want('heads') && have('heads') && have('head_calm')) {
+  console.log('heads');
+  const cutShape = (sheet, sh) => {
+    const one = { width: sheet.width, height: sheet.height, data: new Uint8ClampedArray(sheet.data) };
+    for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) one.data[px * 4 + 3] = 0;
+    return crop(one, sh.x, sh.y, sh.w, sh.h);
+  };
+  const maskOf = (img) => { const m = new Uint8Array(img.width * img.height); for (let i = 0; i < m.length; i++) m[i] = img.data[i * 4 + 3] > 127 ? 1 : 0; return { w: img.width, h: img.height, m }; };
+  const place = (img, canvasW, canvasH, ox, oy) => {
+    const out = { width: canvasW, height: canvasH, data: new Uint8ClampedArray(canvasW * canvasH * 4) };
+    for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+      const tx = x + ox, ty = y + oy;
+      if (tx < 0 || ty < 0 || tx >= canvasW || ty >= canvasH) continue;
+      out.data.set(img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 4), (ty * canvasW + tx) * 4);
+    }
+    return out;
+  };
+
+  const calmSheet = keyMagenta(readPng(path.join(RAW, 'head_calm.png')));
+  const calmCut = cutShape(calmSheet, largestShapes(calmSheet, 1)[0]);
+  const calmW = Math.round(calmCut.width * HEADS.h / calmCut.height);
+  const canvasW = calmW + HEADS.pad * 2, canvasH = HEADS.h + HEADS.pad * 2;
+  const calm = place(resize(calmCut, calmW, HEADS.h), canvasW, canvasH, HEADS.pad, HEADS.pad);
+  saveHead('part_head_calm', calm);
+  // where the neck meets the body: the lowest skin of the calm head (the rig's pivot, see drawRig)
+  let nx = 0, nn = 0, ny = 0;
+  for (let y = canvasH - 1; y >= 0 && nn < 400; y--) for (let x = 0; x < canvasW; x++) {
+    const o = (y * canvasW + x) * 4;
+    const [r, g, b, a] = calm.data.subarray(o, o + 4);
+    if (a > 200 && r > 190 && g > 120 && g < 215 && b < 170 && r - b > 60 && g - b > 20) { nx += x; nn++; ny = Math.max(ny, y); }
+  }
+  console.log(`    neck at (${(nx / nn / canvasW).toFixed(3)}, ${(ny / canvasH).toFixed(3)}) of the image; canvas ${canvasW}x${canvasH}`);
+
+  // overlap search at low resolution
+  const k = HEADS.search / HEADS.h;
+  const refSmall = maskOf(resize(calmCut, Math.round(calmW * k), HEADS.search));
+  let refCount = 0; for (const v of refSmall.m) refCount += v;
+  const sheet = keyMagenta(readPng(path.join(RAW, 'heads.png')));
+  const shapes = largestShapes(sheet, HEADS.names.length);
+  HEADS.names.forEach((name, i) => {
+    const cut = cutShape(sheet, shapes[i]);
+    let best = { iou: -1 };
+    for (let sc = 0.8; sc <= 1.2001; sc += 0.02) {
+      const h = Math.round(HEADS.search * sc), w = Math.round(cut.width * h / cut.height);
+      const m = maskOf(resize(cut, w, h));
+      let count = 0; for (const v of m.m) count += v;
+      const cx = Math.round((refSmall.w - w) / 2), cy = Math.round((refSmall.h - h) / 2);
+      for (let dy = -16; dy <= 16; dy++) for (let dx = -16; dx <= 16; dx++) {
+        const ox = cx + dx, oy = cy + dy;
+        let inter = 0;
+        for (let y = Math.max(0, -oy); y < h && y + oy < refSmall.h; y++) {
+          const row = y * w, ref = (y + oy) * refSmall.w + ox;
+          for (let x = Math.max(0, -ox); x < w && x + ox < refSmall.w; x++) if (m.m[row + x] && refSmall.m[ref + x]) inter++;
+        }
+        const iou = inter / (refCount + count - inter);
+        if (iou > best.iou) best = { iou, w, h, ox, oy };
+      }
+    }
+    const big = resize(cut, Math.round(best.w / k), Math.round(best.h / k));
+    saveHead(name, place(big, canvasW, canvasH, Math.round(best.ox / k) + HEADS.pad, Math.round(best.oy / k) + HEADS.pad));
+    console.log(`    overlap ${(best.iou * 100).toFixed(1)}% at ${(best.h / HEADS.search).toFixed(2)}x the calm head's height`);
+  });
+  // review: the five heads in a row, and all five laid over one another (they should read as one head)
+  const names = ['part_head_calm', ...HEADS.names];
+  const row = { width: canvasW * (names.length + 1), height: canvasH, data: new Uint8ClampedArray(canvasW * (names.length + 1) * canvasH * 4) };
+  names.forEach((n, i) => {
+    const img = headImgs[n];
+    for (let y = 0; y < canvasH; y++) for (let x = 0; x < canvasW; x++) {
+      const o = (y * canvasW + x) * 4, a = img.data[o + 3] / 255;
+      const t = (y * row.width + i * canvasW + x) * 4, u = (y * row.width + names.length * canvasW + x) * 4;
+      for (let ch = 0; ch < 3; ch++) {
+        row.data[t + ch] = img.data[o + ch]; 
+        row.data[u + ch] = row.data[u + ch] * (1 - a * 0.4) + img.data[o + ch] * a * 0.4;
+      }
+      row.data[t + 3] = img.data[o + 3];
+      row.data[u + 3] = Math.max(row.data[u + 3], img.data[o + 3]);
+    }
+  });
+  writePng(path.join(REVIEW, 'heads_row.png'), flatten(row, [70, 110, 120]));
+}
+
+// ---- Tutorial gestures: a hand whose thumb presses, drags and flicks, and a held phone that tilts, each trimmed ----
+// The thumb's hand is painted as its owner sees it while holding the right-hand edge of a phone: the thumb
+// reaches to the upper left and the sleeve runs off to the lower right (the game mirrors it for the left hand).
+// The game places the hand by its thumb's pad and turns the phone about the middle of its screen, so both
+// crops print where those are, as fractions of the finished sprite (THUMB_PAD and TILT_MID in Coach.kt).
+if (want('tutor') && have('tutor_thumb4')) {
+  console.log('tutor');
+  for (const [raw, name, tall, mark] of [['tutor_thumb4', 'icon_thumb', 576, [222, 250]], ['tutor_tilt', 'icon_tilt', 448, [615, 500]]]) {
+    if (!have(raw)) continue;
+    const sheet = keyMagenta(readPng(path.join(RAW, raw + '.png')));
+    const sh = largestShapes(sheet, 1)[0];
+    const cut = crop(sheet, sh.x - 2, sh.y - 2, sh.w + 4, sh.h + 4);
+    console.log(`  ${name}: mark at ${((mark[0] - sh.x + 2) / cut.width).toFixed(3)}, ${((mark[1] - sh.y + 2) / cut.height).toFixed(3)} of ${cut.width}x${cut.height}`);
+    save(name, resize(cut, Math.round(cut.width * tall / cut.height), tall));
+  }
+}
+
+// ---- Trampolines ------------------------------------------------------------------
+// 2x2 grid: normal, power / drift, rotate. `mat` is the mat surface line as a fraction of the trimmed height.
+const BEDS = { out: 640, names: [['bed_normal', 'bed_power'], ['bed_drift', 'bed_rotate']], mat: { bed_normal: 0.19, bed_power: 0.19, bed_drift: 0.19, bed_rotate: 0.19 } };
+
+function grid(sheet, rows, cols) {
+  const cells = [];
+  const rowRuns = findRuns(sheet, 'y', rows);
+  rowRuns.forEach(([y0, y1], r) => {
+    const colRuns = findRuns(sheet, 'x', cols, { x: 0, y: y0, w: sheet.width, h: y1 - y0 });
+    colRuns.forEach(([x0, x1], c) => cells.push({ r, c, x0, x1, y0, y1 }));
+  });
+  return cells;
+}
+
+/**
+ * The small cloud wisps under each bed are painted pink-white, so the magenta key half-erases them.
+ * Rebuild them from the raw sheet: below the rim, bright pixels with a magenta cast become warm-white
+ * cloud with opacity taken from the green channel (white over magenta has green == opacity).
+ */
+function restoreWisps(sheet, raw, region) {
+  const yStart = Math.round(region.y + region.h * 0.45);
+  for (let y = yStart; y < region.y + region.h; y++) for (let x = region.x; x < region.x + region.w; x++) {
+    const o = (y * raw.width + x) * 4;
+    const r = raw.data[o], g = raw.data[o + 1], b = raw.data[o + 2];
+    if (b - r > 25) continue; // violet (the tilting bed's crystal), not a pink wisp
+    if (Math.max(r, b) > 190 && Math.min(r, b) - g > 12 && g > 50) {
+      const a = Math.max(0, Math.min(1, (g - 50) / 150));
+      sheet.data[o] = 255; sheet.data[o + 1] = 250; sheet.data[o + 2] = 244; sheet.data[o + 3] = a * 255;
+    } else if (r > 180 && r - g > 35 && b >= g - 25 && b > 100) {
+      // coral shading inside a wisp: keep it as soft cloud shadow
+      sheet.data[o] = 238; sheet.data[o + 1] = 232; sheet.data[o + 2] = 230; sheet.data[o + 3] = Math.min(sheet.data[o + 3], 230);
+    }
+  }
+}
+
+// The home world's sheet, then one re-skinned sheet per planet (same design, same layout).
+const BED_SHEETS = [
+  { sheet: 'trampolines', prefix: 'bed_', wisps: true },
+  { sheet: 'beds_luna', prefix: 'bed_luna_' },
+  { sheet: 'beds_mars', prefix: 'bed_mars_' },
+  { sheet: 'beds_storm', prefix: 'bed_storm_' },
+  { sheet: 'beds_frost', prefix: 'bed_frost_' },
+];
+// Mat line as a fraction of the rim width, measured on the home sheet. The planet sheets have things
+// hanging below the frame (a lightning rod, icicles), so a fraction of their height would be wrong.
+const matPerWidth = {};
+for (const { sheet: sheetName, prefix, wisps } of BED_SHEETS) {
+  if (!have(sheetName)) continue;
+  const build = want('trampolines') || want(sheetName);
+  if (!build && sheetName !== 'trampolines') continue;
+  if (build) console.log(sheetName);
+  const raw = readPng(path.join(RAW, `${sheetName}.png`));
+  const sheet = keyMagenta({ width: raw.width, height: raw.height, data: new Uint8ClampedArray(raw.data) });
+  for (const cell of grid(sheet, 2, 2)) {
+    const base = BEDS.names[cell.r][cell.c];
+    const name = prefix + base.slice(4);
+    const region = { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 };
+    if (wisps) restoreWisps(sheet, raw, region);
+    const b = bounds(sheet, 40, region);
+    if (wisps) matPerWidth[base] = (b.h * BEDS.mat[base]) / b.w;
+    if (!build) continue;
+    const trimmed = crop(sheet, b.x, b.y, b.w, b.h);
+    const matY = Math.round(b.w * matPerWidth[base]);
+    const half = Math.max(matY, b.h - matY);
+    const centred = crop(trimmed, 0, matY - half, b.w, half * 2);
+    const scale = BEDS.out / b.w;
+    save(name, resize(centred, BEDS.out, Math.round(half * 2 * scale)));
+    console.log(`    trimmed ${b.w}x${b.h}, mat line at ${matY}px`);
+  }
+}
+
+// ---- The trampolines of the higher tiers: crumbling, blinking, bumper, and the crumbling one breaking ----
+// Same design and 2x2 layout as the sheets above, one sheet per world. Each has loose bits around it
+// (falling rubble, sparkles), so the rim is found as the largest connected shape in its cell and the
+// mat line is measured from that, using the plain trampoline's mat line as a share of the rim width.
+const BED2 = { names: [['bed_crumble', 'bed_blink'], ['bed_bumper', 'bed_crumble_broken']] };
+const BED2_SHEETS = [
+  { sheet: 'beds2', prefix: 'bed_' }, { sheet: 'beds2_luna', prefix: 'bed_luna_' }, { sheet: 'beds2_mars', prefix: 'bed_mars_' },
+  { sheet: 'beds2_storm', prefix: 'bed_storm_' }, { sheet: 'beds2_frost', prefix: 'bed_frost_' },
+];
+for (const { sheet: sheetName, prefix } of BED2_SHEETS) {
+  if (!have(sheetName) || !(want('trampolines') || want('beds2') || want(sheetName))) continue;
+  console.log(sheetName);
+  const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)));
+  for (const cell of grid(sheet, 2, 2)) {
+    const base = BED2.names[cell.r][cell.c];
+    const name = prefix + base.slice(4);
+    const one = isolate(sheet, cell.x0, cell.x1, cell.y0, cell.y1);
+    // the broken one is in pieces: its rim is every shape in the top part of the cell, so use the cell's bounds
+    const whole = bounds(one, 40);
+    const body = base === 'bed_crumble_broken' ? { x: whole.x, y: whole.y, w: whole.w } : largestShapes(one, 1)[0];
+    const matY = body.y + Math.round(body.w * matPerWidth.bed_normal);
+    const half = Math.max(matY - whole.y, whole.y + whole.h - matY) + 2;
+    const cut = crop(one, body.x, matY - half, body.w, half * 2);
+    // Springs and sparkles painted reflecting the magenta background: nothing here is meant to be
+    // pink, so pull those (red and blue both well above green) toward rust or, on the pale blinking
+    // one, toward white.
+    for (let i = 0; i < cut.data.length; i += 4) {
+      const r = cut.data[i], g = cut.data[i + 1], bl = cut.data[i + 2];
+      if (cut.data[i + 3] === 0 || !(r > g + 24 && bl > g + 24)) continue;
+      if (base === 'bed_blink') { cut.data[i + 1] = Math.round((r + bl) / 2); }
+      else { cut.data[i + 1] = Math.max(g, Math.round(r * 0.62)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.4)); }
+    }
+    const scale = BEDS.out / body.w;
+    save(name, resize(cut, BEDS.out, Math.round(half * 2 * scale)));
+    console.log(`    rim ${body.w}px wide, mat line ${matY - body.y}px below its top`);
+  }
+}
+
+// ---- Pickups ------------------------------------------------------------------------
+const PICKUPS = { out: 192, names: [['pickup_spring', 'pickup_dash'], ['pickup_bubble', 'pickup_balloon']] };
+if (want('pickups') && have('pickups')) {
+  console.log('pickups');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'pickups.png')));
+  for (const cell of grid(sheet, 2, 2)) {
+    const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const side = Math.max(b.w, b.h) + 8;
+    const cut = crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side);
+    save(PICKUPS.names[cell.r][cell.c], resize(cut, PICKUPS.out, PICKUPS.out));
+  }
+}
+
+// ---- Clouds ---------------------------------------------------------------------------
+if (want('clouds') && have('clouds')) {
+  console.log('clouds');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'clouds.png')), { soft: true });
+  grid(sheet, 2, 3).forEach((cell, i) => {
+    const b = bounds(sheet, 10, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const cut = crop(sheet, b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+    const scale = Math.min(1, 512 / cut.width);
+    save(`cloud_${i + 1}`, resize(cut, Math.round(cut.width * scale), Math.round(cut.height * scale)), [90, 140, 190]);
+  });
+}
+
+// ---- Square icons cut from grids: stars and menu icons, planets, journal keepsakes --------------
+// [sheet, rows, cols, output size, names row by row]
+const ICON_SHEETS = [
+  ['tokens', 2, 2, 160, ['icon_star', 'icon_bigstar', 'icon_rank', 'icon_journal']],
+  // Earth, the Moon, Jupiter ("storm") and Europa ("frost") on one sheet; Mars was painted later, on its own
+  ['planets', 2, 2, 256, ['planet_earth', 'planet_moon', 'planet_storm', 'planet_frost']],
+  ['planet_mars', 1, 1, 256, ['planet_mars']],
+  // One keepsake per zone, numbered by zone id (see Worlds in Model.kt): Earth 0-6, the Moon 7-9,
+  // Mars 10-12, Jupiter 13-15, Europa 16-18. The second sheet holds the Moon's last two, then Jupiter's
+  // and Europa's; Mars's three were painted later, on a sheet of their own.
+  ['keepsakes1', 2, 4, 176, [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `keepsake_${n}`)],
+  ['keepsakes2', 2, 4, 176, [8, 9, 13, 14, 15, 16, 17, 18].map((n) => `keepsake_${n}`)],
+  ['keepsakes3', 1, 3, 176, [10, 11, 12].map((n) => `keepsake_${n}`)],
+  // The round bodies she swings around in a slingshot run: Earth, the Moon, Mars, Jupiter, Europa, and a golden one
+  ['slings', 2, 3, 224, [0, 1, 2, 3, 4, 5].map((n) => `sling_${n}`)],
+];
+for (const [sheetName, rows, cols, out, names] of ICON_SHEETS) {
+  if (!(want(sheetName) && have(sheetName))) continue;
+  console.log(sheetName);
+  const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)));
+  grid(sheet, rows, cols).forEach((cell) => {
+    const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const side = Math.max(b.w, b.h) + 8;
+    const cut = crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side);
+    save(names[cell.r * cols + cell.c], resize(cut, out, out));
+  });
+}
+
+// ---- Background sights: four sheets of 2x4, numbered in the order of Sights.all (Sights.kt) -------
+// Several are soft-edged or see-through (the comet, the dust devils, the ice plume, a mesh dish), so
+// these sheets use the soft key, which keeps translucent pixels.
+const SIGHT_SHEETS = ['sights_earth', 'sights_orbit', 'sights_mars', 'sights_jove'];
+const SIGHT_TONE = { 5: 'white', 7: 'white', 10: 'white', 12: 'warm', 13: 'white', 15: 'gold', 16: 'ochre', 23: 'ochre', 26: 'white', 30: 'white' };
+SIGHT_SHEETS.forEach((sheetName, n) => {
+  if (!(want(sheetName) && have(sheetName))) return;
+  console.log(sheetName);
+  const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)), { soft: true });
+  grid(sheet, 2, 4).forEach((cell) => {
+    const b = bounds(sheet, 24, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const side = Math.max(b.w, b.h) + 8;
+    const cut = crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side);
+    const id = n * 8 + cell.r * 4 + cell.c;
+    // See-through paint picks up the magenta behind it and comes out pink. None of these is meant to
+    // be pink, so pull it to what the thing is made of: white vapour, a warm flame, gold mesh, ochre dust.
+    const tone = SIGHT_TONE[id];
+    if (tone) for (let i = 0; i < cut.data.length; i += 4) {
+      const r = cut.data[i], g = cut.data[i + 1], bl = cut.data[i + 2];
+      if (cut.data[i + 3] === 0) continue;
+      const pink = r > g + 8 && bl > g - 20; // red well above green, blue not far below it: pink through to salmon
+      if (tone === 'ochre') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.8)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.56)); }
+      else if (!pink) continue;
+      else if (tone === 'white') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.96)); cut.data[i + 2] = Math.max(bl, Math.round(r * 0.98)); }
+      else if (tone === 'warm') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.86)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.62)); }
+      else if (tone === 'gold') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.8)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.45)); }
+    }
+    save(`sight_${id}`, resize(cut, 256, 256));
+  });
+});
+
+// ---- Birds: one bird in four wing positions in a row, turned into a body and two wings ------------
+// The game beats the wings itself, smoothly: it draws the body, and over it the raised wings squashed
+// toward the shoulder line as they come down, then the lowered wings growing below it (Renderer.kt,
+// drawBird). So from the sheet it needs three pictures of the same size that lie exactly over one
+// another: the body (the frame with the wings level, edge-on), the raised wings alone and the
+// lowered wings alone. The wings are what is left of the wings-up and wings-down frames once the body
+// is taken away. The frames must be registered for that: the swallow and the goose are cut as the same
+// window around the tip of the beak (its rightmost point); the hawk's far wing passes its beak, so its
+// frames are the same window of each column (the painter put the body in the same place in every
+// column, to within 3px). The shoulder line is the middle row of the window for the first two and
+// the row printed below for the hawk (BIRD_SHOULDER in Renderer.kt).
+// The hawk's "level" frame is painted with no wings at all (see its prompt): a hawk's level wings are
+// broad fans, not a thin line, and left on the body they showed as a second, still pair behind the
+// beating ones. (`keep`, a share of the width that a bird's wing pictures keep, can trim scraps where a
+// tail or wing tip sits differently from frame to frame; no sheet needs it now.)
+const FLY = { sheets: ['fly_swallow', 'fly_goose', 'fly_hawk'], byColumn: ['fly_hawk'], out: 128, pad: 6, grow: 5, keep: {} };
+for (const sheetName of FLY.sheets) {
+  if (!(want(sheetName) && have(sheetName))) continue;
+  console.log(sheetName);
+  const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)));
+  const cells = grid(sheet, 1, 4);
+  let cuts;
+  if (FLY.byColumn.includes(sheetName)) {
+    const boxes = cells.map((cell) => {
+      const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+      return { x0: b.x - cell.x0, y0: b.y - cell.y0, x1: b.x + b.w - cell.x0, y1: b.y + b.h - cell.y0 };
+    });
+    const x0 = Math.min(...boxes.map((b) => b.x0)) - FLY.pad, y0 = Math.min(...boxes.map((b) => b.y0)) - FLY.pad;
+    const w = Math.max(...boxes.map((b) => b.x1)) + FLY.pad - x0, h = Math.max(...boxes.map((b) => b.y1)) + FLY.pad - y0;
+    cuts = cells.map((cell) => crop(sheet, cell.x0 + x0, cell.y0 + y0, w, h));
+  } else {
+    const frames = cells.map((cell) => {
+      const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+      const beakX = b.x + b.w - 1;
+      let sum = 0, n = 0;
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = beakX - 3; x <= beakX; x++) if (sheet.data[(y * sheet.width + x) * 4 + 3] > 40) { sum += y; n++; }
+      return { b, beakX, beakY: Math.round(sum / Math.max(1, n)) };
+    });
+    const left = Math.max(...frames.map((f) => f.beakX - f.b.x));
+    const half = Math.max(...frames.map((f) => Math.max(f.beakY - f.b.y, f.b.y + f.b.h - f.beakY)));
+    const w = left + 1 + FLY.pad * 2, h = half * 2 + FLY.pad * 2;
+    cuts = frames.map((f) => crop(sheet, f.beakX - left - FLY.pad, f.beakY - half - FLY.pad, w, h));
+  }
+  const [up, level, down] = cuts; // the fourth frame (wings half-way back) is not needed
+  const w = level.width, h = level.height;
+  // the body: every opaque pixel of the wings-level frame, grown a little to swallow its soft edge
+  const body = new Uint8Array(w * h);
+  let rows = 0, count = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (level.data[(y * w + x) * 4 + 3] > 40) { body[y * w + x] = 1; rows += y; count++; }
+  const grown = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let hit = 0;
+    for (let dy = -FLY.grow; dy <= FLY.grow && !hit; dy++) for (let dx = -FLY.grow; dx <= FLY.grow; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy >= 0 && yy < h && xx >= 0 && xx < w && body[yy * w + xx]) { hit = 1; break; }
+    }
+    grown[y * w + x] = hit;
+  }
+  const shoulder = FLY.byColumn.includes(sheetName) ? Math.round(rows / count) : h / 2;
+  const [keepFrom, keepTo] = FLY.keep[sheetName] || [0, 1];
+  // a wing picture: the frame without the body, and nothing on the wrong side of the shoulder line
+  const wings = (frame, above) => {
+    const out = { width: w, height: h, data: new Uint8ClampedArray(frame.data) };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (grown[y * w + x] || (above ? y > shoulder + 2 : y < shoulder - 2) || x < keepFrom * w || x > keepTo * w) { const o = (y * w + x) * 4; out.data[o] = out.data[o + 1] = out.data[o + 2] = out.data[o + 3] = 0; }
+    }
+    return out;
+  };
+  const outH = Math.round(h * FLY.out / w);
+  save(`${sheetName}_body`, resize(level, FLY.out, outH));
+  save(`${sheetName}_up`, resize(wings(up, true), FLY.out, outH));
+  save(`${sheetName}_down`, resize(wings(down, false), FLY.out, outH));
+  console.log(`    window ${w}x${h}, shoulder line at ${(shoulder / h).toFixed(3)} of the height`);
+}
+
+// ---- Meteors: 2x2 round rocks with a flat top and a small target trampoline on it (painted from `beds2`) ---
+// The trampoline is 0.71 of the rock's width (METEOR_MAT_SHARE in Renderer.kt).
+// Cut like the trampolines: trimmed to the rock, scaled to METEOR.out wide, and padded so that the
+// middle of the image is the mat's surface line, METEOR.mat of the width below the top of the rim.
+const METEOR = { out: 400, mat: 0.078 };
+if (want('meteors') && have('meteors')) {
+  console.log('meteors');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'meteors.png')));
+  for (const cell of grid(sheet, 2, 2)) {
+    const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const trimmed = crop(sheet, b.x, b.y, b.w, b.h);
+    const matY = Math.round(b.w * METEOR.mat);
+    const half = Math.max(matY, b.h - matY);
+    const centred = crop(trimmed, 0, matY - half, b.w, half * 2);
+    save(`meteor_${cell.r * 2 + cell.c}`, resize(centred, METEOR.out, Math.round(half * 2 * METEOR.out / b.w)));
+    console.log(`    trimmed ${b.w}x${b.h}, mat line at ${matY}px`);
+  }
+}
+
+// ---- The Keeper's jointed rig: eight painted parts and four faces ---------------------------------
+// He was first thirteen whole-body paintings (the sheets `fiend`, `fiend_cycle` and `fiend_acts`, still
+// in art/raw as the references these were painted from), which read as stop-motion beside her. So he
+// is drawn as she is: from separate parts whose joints the game moves every frame (KeeperRig.kt, drawKeeper in
+// Renderer.kt). `keeper_parts` is the sheet of parts: top row head, torso (with his jetpack and scarf),
+// net; bottom row upper arm, forearm and fist, thigh, lower leg, spring boot. Each is trimmed and
+// scaled to `h` pixels tall; the game sizes and places them by hand, so only their shapes matter here.
+// `keeper_faces` is a row of four heads (scowling, shouting, gleeful, dazed) painted to be the same
+// helmet with a different face; they are shifted to sit exactly over the first and cut on one canvas,
+// so the game can fade from one face to another on one pivot. The head on the parts sheet is not used.
+// His glass helmet and the net are see-through, so both sheets use the soft key; the glass picks up
+// the magenta behind it and is pulled back to white.
+const KEEPER = {
+  top: ['keeper_head_unused', 'keeper_torso', 'keeper_net_unused'],
+  bottom: ['keeper_upperarm', 'keeper_forearm', 'keeper_thigh', 'keeper_shin', 'keeper_boot'],
+  // (about twice the size he is drawn at on a phone: he is some 80 world units tall, so 150 to 200 pixels on screen)
+  h: { keeper_torso: 160, keeper_upperarm: 90, keeper_forearm: 100, keeper_thigh: 84, keeper_shin: 78, keeper_boot: 120 },
+  faces: ['keeper_face_0', 'keeper_face_1', 'keeper_face_2', 'keeper_face_3'], faceH: 170, pad: 5,
+};
+/** Clears the faint film the soft key leaves of a not-quite-flat background, and pulls see-through pink (glass, net) back to white. */
+const cleanGlass = (img) => {
+  for (let i = 0; i < img.data.length; i += 4) {
+    const r = img.data[i], g = img.data[i + 1], bl = img.data[i + 2], al = img.data[i + 3];
+    if (al < 30) { img.data[i + 3] = 0; continue; }
+    if (al > 225 || !(r > g + 8 && bl > g - 20)) continue;
+    img.data[i + 1] = Math.max(g, Math.round(r * 0.96)); img.data[i + 2] = Math.max(bl, Math.round(r * 0.98));
+  }
+  return img;
+};
+const cutMasked = (sheet, sh, pad = 2) => {
+  const one = { width: sheet.width, height: sheet.height, data: new Uint8ClampedArray(sheet.data) };
+  for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) one.data[px * 4 + 3] = 0;
+  return crop(one, sh.x - pad, sh.y - pad, sh.w + pad * 2, sh.h + pad * 2);
+};
+if (want('keeper') && have('keeper_parts')) {
+  console.log('keeper_parts');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'keeper_parts.png')), { soft: true }));
+  const shapes = largestShapes(sheet, KEEPER.top.length + KEEPER.bottom.length);
+  const mid = sheet.height * 0.55;
+  const rows = [shapes.filter((q) => q.y + q.h / 2 < mid), shapes.filter((q) => q.y + q.h / 2 >= mid)];
+  if (rows[0].length !== KEEPER.top.length || rows[1].length !== KEEPER.bottom.length) console.log(`  WARNING expected 3 + 5 parts, found ${rows[0].length} + ${rows[1].length}`);
+  [KEEPER.top, KEEPER.bottom].forEach((names, r) => names.forEach((name, i) => {
+    const sh = rows[r][i];
+    if (!sh || !KEEPER.h[name]) return;
+    const cut = cutMasked(sheet, sh);
+    const scale = KEEPER.h[name] / cut.height;
+    save(name, resize(cut, Math.round(cut.width * scale), KEEPER.h[name]));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y})`);
+  }));
+}
+// His net, in three pieces of its own (keeper_net_parts), so that its bag can move: the frame (handle and
+// hoop, nothing in the hoop), the bag hanging limp, and the bag full, as it is with her inside it. The
+// game needs to know where things are on them (KeeperRig.kt): the build prints the hoop's width as a
+// share of the frame's height, and each bag's width against its height.
+const NET = { names: ['keeper_hoop', 'keeper_bag', 'keeper_sack'], h: [260, 240, 340] };
+if (want('keeper') && have('keeper_net_parts')) {
+  console.log('keeper_net_parts');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'keeper_net_parts.png')), { soft: true }));
+  const shapes = largestShapes(sheet, NET.names.length);
+  if (shapes.length !== NET.names.length) console.log(`  WARNING expected ${NET.names.length} pieces, found ${shapes.length}`);
+  shapes.forEach((sh, i) => {
+    const cut = cutMasked(sheet, sh);
+    const scale = NET.h[i] / cut.height;
+    save(NET.names[i], resize(cut, Math.round(cut.width * scale), NET.h[i]));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+  });
+}
+// The spring launcher of the launcher puzzle, in three pieces (launcher_parts), so that its spring can be
+// squeezed: the plate she lands on, the coil, and the block it stands on. The build prints each piece's
+// width against its height (Renderer.kt draws them by width).
+const LAUNCHER = { names: ['launcher_plate', 'launcher_spring', 'launcher_base'], h: [96, 170, 78] };
+if (want('launcher') && have('launcher_parts')) {
+  console.log('launcher_parts');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'launcher_parts.png')), { soft: true }));
+  const shapes = largestShapes(sheet, LAUNCHER.names.length);
+  if (shapes.length !== LAUNCHER.names.length) console.log(`  WARNING expected ${LAUNCHER.names.length} pieces, found ${shapes.length}`);
+  shapes.forEach((sh, i) => {
+    const cut = cutMasked(sheet, sh);
+    const scale = LAUNCHER.h[i] / cut.height;
+    save(LAUNCHER.names[i], resize(cut, Math.round(cut.width * scale), LAUNCHER.h[i]));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+  });
+}
+// The lightning of a charged bounce (charge_arcs): eight electric arcs painted as light on black, in a
+// grid of 2 rows of 4. Black is turned into transparency: a pixel's opacity is its brightness, and its
+// colour is what is left when that is divided out, so the glow fades into nothing over any sky. The dim
+// outer glow is deepened toward amber, so that an arc still has an edge against a pale daytime sky,
+// where light on light would vanish. Each arc keeps its cell, so that it stays where it was painted
+// round the cell's middle (the renderer turns the cell about its middle, which is where she is).
+const ARCS = { rows: 2, cols: 4, w: 168, h: 224 };
+if (want('charge') && have('charge_arcs')) {
+  console.log('charge_arcs');
+  const sheet = readPng(path.join(RAW, 'charge_arcs.png'));
+  const cw = Math.floor(sheet.width / ARCS.cols), ch = Math.floor(sheet.height / ARCS.rows);
+  for (let r = 0; r < ARCS.rows; r++) for (let c = 0; c < ARCS.cols; c++) {
+    const cell = crop(sheet, c * cw, r * ch, cw, ch);
+    let lit = 0;
+    for (let i = 0; i < cell.data.length; i += 4) {
+      const R = cell.data[i] / 255, G = cell.data[i + 1] / 255, B = cell.data[i + 2] / 255;
+      const v = Math.max(R, G, B);
+      // (anything this dim is the black of the sheet, not light)
+      const a = Math.max(0, Math.min(1, (v - 0.06) / 0.62));
+      if (a <= 0) { cell.data[i] = cell.data[i + 1] = cell.data[i + 2] = cell.data[i + 3] = 0; continue; }
+      // the colour with its brightness divided out, then pulled toward deep amber where the light is faint
+      const k = 1 / Math.max(v, 1e-3), edge = (1 - a) * (1 - a);
+      cell.data[i] = Math.round(255 * Math.min(1, R * k) * (1 - 0.1 * edge));
+      cell.data[i + 1] = Math.round(255 * Math.min(1, G * k) * (1 - 0.42 * edge));
+      cell.data[i + 2] = Math.round(255 * Math.min(1, B * k) * (1 - 0.8 * edge));
+      cell.data[i + 3] = Math.round(255 * a);
+      if (a > 0.5) lit++;
+    }
+    // fade the cell's own edges out, in case a glow runs to them
+    for (let y = 0; y < cell.height; y++) for (let x = 0; x < cell.width; x++) {
+      const m = Math.min(x, y, cell.width - 1 - x, cell.height - 1 - y);
+      if (m < 14) cell.data[(y * cell.width + x) * 4 + 3] = Math.round(cell.data[(y * cell.width + x) * 4 + 3] * (m / 14));
+    }
+    save(`charge_arc_${r * ARCS.cols + c}`, resize(cell, ARCS.w, ARCS.h), [150, 205, 215]);
+    console.log(`    arc ${r * ARCS.cols + c}: ${lit} bright pixels`);
+  }
+}
+// The seesaw puzzle (seesaw_parts): its plank, lying level with a cloud cushion at each end, and its rock.
+// The plank is the wide piece. The build prints each piece's width against its height, and how far down
+// the plank's picture the top of the bare board is (Renderer.kt lines the board's top up with where she lands).
+const SEESAW = { plank: 'seesaw_plank', rock: 'seesaw_rock', plankH: 84, rockH: 104 };
+if (want('seesaw') && have('seesaw_parts')) {
+  console.log('seesaw_parts');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'seesaw_parts.png')), { soft: true }));
+  const shapes = largestShapes(sheet, 2);
+  if (shapes.length !== 2) console.log(`  WARNING expected 2 pieces, found ${shapes.length}`);
+  shapes.sort((a, b) => b.w / b.h - a.w / a.h);
+  shapes.forEach((sh, i) => {
+    const cut = cutMasked(sheet, sh);
+    const h = i === 0 ? SEESAW.plankH : SEESAW.rockH;
+    const out = resize(cut, Math.round(cut.width * h / cut.height), h);
+    save(i === 0 ? SEESAW.plank : SEESAW.rock, out);
+    console.log(`    ${i === 0 ? 'plank' : 'rock'} from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+    if (i === 0) {
+      // the bare board, read a third of the way along (clear of the cushions and of the band in the middle)
+      const x = Math.round(out.width * 0.33);
+      let top = 0, bottom = out.height - 1;
+      while (top < out.height && out.data[(top * out.width + x) * 4 + 3] < 128) top++;
+      while (bottom > top && out.data[(bottom * out.width + x) * 4 + 3] < 128) bottom--;
+      console.log(`    board top ${(top / out.height).toFixed(3)} and bottom ${((bottom + 1) / out.height).toFixed(3)} of its height`);
+    }
+  });
+}
+if (want('keeper') && have('keeper_faces')) {
+  console.log('keeper_faces');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'keeper_faces.png')), { soft: true }));
+  const n = KEEPER.faces.length;
+  // the heads may touch (a tuft against the next helmet): split the row at the emptiest column between each pair
+  const colSum = new Float64Array(sheet.width);
+  for (let y = 0; y < sheet.height; y++) for (let x = 0; x < sheet.width; x++) colSum[x] += sheet.data[(y * sheet.width + x) * 4 + 3];
+  const cuts = [0];
+  for (let k = 1; k < n; k++) {
+    const guess = Math.round(sheet.width * k / n);
+    let best = guess;
+    for (let x = guess - 60; x <= guess + 60; x++) if (colSum[x] < colSum[best]) best = x;
+    cuts.push(best);
+  }
+  cuts.push(sheet.width);
+  // (the largest shape in each column: the soft key leaves specks of film near the edges of the sheet)
+  const heads = KEEPER.faces.map((_, k) => {
+    const iso = isolate(sheet, cuts[k], cuts[k + 1]);
+    const sh = largestShapes(iso, 1)[0];
+    for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) iso.data[px * 4 + 3] = 0;
+    return { img: iso, b: { x: sh.x, y: sh.y, w: sh.w, h: sh.h } };
+  });
+  // every head on the first one's box, shifted to the best overlap of their silhouettes
+  const ref = heads[0];
+  const solid = (h, x, y) => x >= 0 && y >= 0 && x < sheet.width && y < sheet.height && h.img.data[(y * sheet.width + x) * 4 + 3] > 60;
+  const scale = KEEPER.faceH / ref.b.h;
+  heads.forEach((h, k) => {
+    let best = { score: -1, dx: 0, dy: 0 };
+    if (k > 0) for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
+      let inter = 0, uni = 0;
+      for (let y = 0; y < ref.b.h; y += 3) for (let x = 0; x < ref.b.w; x += 3) {
+        const a = solid(ref, ref.b.x + x, ref.b.y + y), b2 = solid(h, h.b.x + x + dx, h.b.y + y + dy);
+        if (a && b2) inter++; if (a || b2) uni++;
+      }
+      if (inter / uni > best.score) best = { score: inter / uni, dx, dy };
+    }
+    const pad = Math.round(KEEPER.pad / scale);
+    const cut = crop(h.img, h.b.x + best.dx - pad, h.b.y + best.dy - pad, ref.b.w + pad * 2, ref.b.h + pad * 2);
+    save(KEEPER.faces[k], resize(cut, Math.round(cut.width * scale), Math.round(cut.height * scale)));
+    console.log(`    columns ${cuts[k]}-${cuts[k + 1]}, box ${h.b.w}x${h.b.h}${k > 0 ? `, shifted (${best.dx}, ${best.dy}), overlap ${best.score.toFixed(3)}` : ''}`);
+  });
+}
+
+// ---- Hot air balloons: 2x2, each cut so its round envelope is the same circle in every sprite -----
+// The envelope is what she bounces off, so the game needs to know where it is: in the output its centre
+// is at (HOTAIR.cx, HOTAIR.cy) and its radius is HOTAIR.r pixels (see GameArt.kt). The envelope is
+// taken as a circle as wide as the sprite's widest row, touching the top of the sprite.
+const HOTAIR = { w: 256, h: 336, cx: 128, cy: 124, r: 116 };
+if (want('hotair') && have('hotair')) {
+  console.log('hotair');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'hotair.png')));
+  grid(sheet, 2, 2).forEach((cell) => {
+    const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const only = isolate(sheet, cell.x0, cell.x1, cell.y0, cell.y1);
+    const k = HOTAIR.r / (b.w / 2); // output pixels per sheet pixel
+    const cut = crop(only, Math.round(b.x + b.w / 2 - HOTAIR.cx / k), Math.round(b.y + b.w / 2 - HOTAIR.cy / k), Math.round(HOTAIR.w / k), Math.round(HOTAIR.h / k));
+    save(`hotair_${cell.r * 2 + cell.c + 1}`, resize(cut, HOTAIR.w, HOTAIR.h));
+  });
+}
+
+// ---- Hoop (hoop runs): one wide ring, cut so the middle of the ring is the middle of the image -----
+// The ring is an ellipse seen from a low angle, with pennants hanging below it. Its widest row is the
+// ellipse's centre line; the cut is made symmetric about that row, so the game can place the sprite's
+// centre on the hoop and scale its full width to the hoop's rim.
+if (want('hoop') && have('hoop')) {
+  console.log('hoop');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'hoop.png')));
+  const b = bounds(sheet, 40);
+  let widest = 0, centre = b.y;
+  for (let y = b.y; y < b.y + b.h; y++) {
+    let x0 = -1, x1 = -1;
+    for (let x = b.x; x < b.x + b.w; x++) if (sheet.data[(y * sheet.width + x) * 4 + 3] > 40) { if (x0 < 0) x0 = x; x1 = x; }
+    if (x1 - x0 > widest) { widest = x1 - x0; centre = y; }
+  }
+  const half = Math.max(centre - b.y, b.y + b.h - centre) + 6;
+  const cut = crop(sheet, b.x - 4, centre - half, b.w + 8, half * 2);
+  // The polished far rim and the lantern's glow were painted reflecting the magenta background.
+  // Nothing on the hoop is meant to be pink or red, so pull those (red and blue both above green, or
+  // red far above green) to brass.
+  for (let i = 0; i < cut.data.length; i += 4) {
+    const r = cut.data[i], g = cut.data[i + 1], bl = cut.data[i + 2];
+    if (cut.data[i + 3] > 0 && ((r > g + 8 && bl > g + 8) || r > g * 1.7)) { cut.data[i + 1] = Math.max(g, Math.round(r * 0.72)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.34)); }
+  }
+  const scale = 640 / cut.width;
+  save('hoop', resize(cut, 640, Math.round(cut.height * scale)));
+}
+
+// ---- Zone gate: one wide sprite, trimmed ------------------------------------------------------
+if (want('gate') && have('gate')) {
+  console.log('gate');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'gate.png')));
+  const b = bounds(sheet, 40);
+  const cut = crop(sheet, b.x - 4, b.y - 4, b.w + 8, b.h + 8);
+  const scale = 1024 / cut.width;
+  save('gate', resize(cut, 1024, Math.round(cut.height * scale)));
+}
+
+// ---- Backdrops (JPEG via macOS sips) ---------------------------------------------------
+const BACKDROPS = [
+  'bg_lowlands', 'bg_canopy', 'bg_gardens', 'bg_wildblue', 'bg_aurora', 'bg_moon', 'bg_cosmos',
+  'bg_luna1', 'bg_luna2', 'bg_luna3', 'bg_mars1', 'bg_mars2', 'bg_mars3', 'bg_storm1', 'bg_storm2', 'bg_storm3', 'bg_frost1', 'bg_frost2', 'bg_frost3',
+];
+for (const name of BACKDROPS) {
+  if (!want(name) && !want('backgrounds')) continue;
+  if (!have(name)) continue;
+  const dst = path.join(OUT, `${name}.jpg`);
+  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '86', path.join(RAW, `${name}.png`), '--out', dst], { stdio: 'ignore' });
+  console.log(`${name}.jpg ${(fs.statSync(dst).size / 1024).toFixed(0)} KB`);
+}
+
+// ---- Recolour masks for scarves and jackets -----------------------------------------------
+// The shop sells scarf and jacket colours. Rather than repainting her, each sprite that shows the
+// scarf or the jacket gets a mask: the same pixels in neutral grey (shading kept, colour removed).
+// The game draws the mask over the sprite, multiplied by the chosen colour (see drawRig in Renderer.kt).
+// Masks are cut from the finished sprites, so they line up pixel for pixel.
+function hsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return [h, mx ? d / mx : 0, mx];
+}
+const ramp = (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+// 0..1 membership. The scarf is a strong orange; skin is a paler, redder orange and the belt a darker one.
+const isScarf = (h, s, v) => ramp(23, 28, h) * ramp(58, 50, h) * ramp(0.72, 0.8, s) * ramp(0.4, 0.52, v);
+// The torso piece has no skin on it, so its cowl can be matched more loosely (its pale inner rim too).
+const isCowl = (h, s, v) => ramp(23, 28, h) * ramp(62, 54, h) * ramp(0.46, 0.56, s) * ramp(0.4, 0.52, v);
+// The jacket is a muted sage green; nothing else on her is green.
+const isJacket = (h, s, v) => ramp(47, 53, h) * ramp(150, 140, h) * ramp(0.14, 0.2, s);
+
+/**
+ * Builds a grey mask of the pixels `test` accepts. With `seed` ([x, y] in pixels) only the connected
+ * patch nearest the seed is kept (the scarf at her neck, not the belt). `maxY` (0..1) limits the region.
+ */
+function recolourMask(img, test, { seed = null, maxY = 1 } = {}) {
+  const { width: W, height: H, data } = img;
+  const m = new Float32Array(W * H), val = new Float32Array(W * H);
+  for (let p = 0; p < W * H; p++) {
+    if (data[p * 4 + 3] < 8 || Math.floor(p / W) > H * maxY) continue;
+    const [h, s, v] = hsv(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
+    m[p] = test(h, s, v); val[p] = v;
+  }
+  let keep = null;
+  if (seed) {
+    let start = -1, best = Infinity;
+    for (let p = 0; p < W * H; p++) if (m[p] >= 0.5) { const d = (p % W - seed[0]) ** 2 + (Math.floor(p / W) - seed[1]) ** 2; if (d < best) { best = d; start = p; } }
+    keep = new Uint8Array(W * H);
+    if (start >= 0) {
+      const stack = [start]; keep[start] = 1;
+      while (stack.length) {
+        const p = stack.pop(), x = p % W, y = (p - x) / W;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const q = ny * W + nx;
+          if (!keep[q] && m[q] >= 0.5) { keep[q] = 1; stack.push(q); }
+        }
+      }
+      // take the soft edge pixels around the patch too
+      const grown = new Uint8Array(keep);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (keep[y * W + x]) continue;
+        search: for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < H && keep[ny * W + nx]) { grown[y * W + x] = 1; break search; }
+        }
+      }
+      keep = grown;
+    }
+  }
+  const vals = [];
+  for (let p = 0; p < W * H; p++) if (m[p] >= 0.9 && (!keep || keep[p])) vals.push(val[p]);
+  vals.sort((a, b) => a - b);
+  const mid = vals.length ? vals[Math.floor(vals.length * 0.6)] : 1;
+  const out = { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) };
+  let n = 0;
+  for (let p = 0; p < W * H; p++) {
+    if (m[p] <= 0 || (keep && !keep[p])) continue;
+    const g = Math.min(1, (val[p] / mid) * 0.84) * 255;
+    out.data[p * 4] = out.data[p * 4 + 1] = out.data[p * 4 + 2] = g;
+    out.data[p * 4 + 3] = data[p * 4 + 3] * m[p];
+    n++;
+  }
+  return { mask: out, pixels: n };
+}
+
+/** For review: the sprite with its mask laid over it in a test colour. */
+function recoloured(img, mask, [r, g, b]) {
+  const out = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  for (let o = 0; o < out.data.length; o += 4) {
+    const a = mask.data[o + 3] / 255;
+    if (!a) continue;
+    const k = mask.data[o] / 255;
+    out.data[o] = out.data[o] * (1 - a) + r * k * a; out.data[o + 1] = out.data[o + 1] * (1 - a) + g * k * a; out.data[o + 2] = out.data[o + 2] * (1 - a) + b * k * a;
+  }
+  return out;
+}
+
+if (want('masks') || !only.length) {
+  console.log('masks');
+  const PX = POSES.out / 114; // pose canvases are 114 world units wide (PLAYER_SPRITE_SIZE)
+  const neck = (x, y) => [POSES.out / 2 + x * PX, POSES.out / 2 + y * PX]; // the Pose enum's neck positions
+  const JOBS = [
+    ['part_torso', 'scarf', isCowl, { seed: [80, 30], maxY: 0.4 }],
+    ['part_torso', 'jacket', isJacket, {}],
+    ['part_upperarm', 'jacket', isJacket, {}],
+    ['part_forearm', 'jacket', isJacket, {}],
+    ['pose_turn_q_rise', 'scarf', isScarf, { seed: neck(-0.4, -14.5) }],
+    ['pose_turn_f_rise', 'scarf', isScarf, { seed: neck(0, -14.5) }],
+    ['pose_turn_q_fall', 'scarf', isScarf, { seed: neck(5.3, -10) }],
+    ['pose_turn_f_fall', 'scarf', isScarf, { seed: neck(0, -11.5) }],
+    ['pose_turn_q_rise', 'jacket', isJacket, {}],
+    ['pose_turn_f_rise', 'jacket', isJacket, {}],
+    ['pose_turn_q_fall', 'jacket', isJacket, {}],
+    ['pose_turn_f_fall', 'jacket', isJacket, {}],
+  ];
+  const tests = { scarf: [196, 48, 62], jacket: [126, 74, 146] };
+  const reviewed = {};
+  for (const [name, kind, test, opts] of JOBS) {
+    const file = path.join(OUT, `${name}.png`);
+    if (!fs.existsSync(file)) continue;
+    const img = readPng(file);
+    const { mask, pixels } = recolourMask(img, test, opts);
+    writePng(path.join(OUT, `${name}_${kind}.png`), mask);
+    console.log(`  ${name}_${kind}.png ${pixels} px`);
+    reviewed[name] = recoloured(reviewed[name] ?? img, mask, tests[kind]);
+  }
+  for (const [name, img] of Object.entries(reviewed)) writePng(path.join(REVIEW, `recolour_${name}.png`), flatten(img, [70, 110, 120]));
+}

@@ -1,0 +1,925 @@
+package app.skybounce
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.Density
+import app.skybounce.core.PickupKind
+import app.skybounce.core.BedType
+import app.skybounce.core.RunStatus
+import app.skybounce.core.TutorialStep
+import app.skybounce.platform.Tilt
+import app.skybounce.core.autopilot
+import app.skybounce.game.GameController
+import app.skybounce.game.MiniGame
+import app.skybounce.game.Overlay
+import app.skybounce.core.Profile
+import app.skybounce.game.Screen
+import app.skybounce.platform.MemoryStore
+import app.skybounce.platform.PROFILE_KEY
+import app.skybounce.render.RenderDebug
+import app.skybounce.ui.GameScreen
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.Surface
+import java.io.File
+
+/**
+ * Renders the real game screen offscreen and writes PNGs, driven by the deterministic autopilot.
+ * Used to check visuals without a window: `./gradlew :desktopApp:snapshots` -> desktopApp/build/snapshots.
+ */
+private class Shot(
+    val out: File, widthDp: Int, heightDp: Int, touch: Boolean, best: Int = 0, private val density: Float = 2f,
+    /** Edits the saved profile the shot starts from (stars, upgrades, colours, unlocked worlds). */
+    profile: Profile.() -> Unit = {},
+) {
+    // a fixed clock (15 Nov 2026) so the daily sky and dates in the shots do not change from day to day
+    val controller = GameController(
+        MemoryStore(hashMapOf(PROFILE_KEY to Profile().apply { this.best[0] = best; tutorial = true; profile() }.encode())),
+        now = { 20772L * 86400 + 3600 },
+    )
+    private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
+        GameScreen(controller, touchControls = touch)
+    }
+    private var nanos = 0L
+    private var step = 0
+
+    /** One frame of the scripted pilot's input. */
+    fun input() {
+        if (controller.demo || controller.run.status != RunStatus.Playing) return
+        val input = autopilot(controller.run, step++)
+        controller.buttonSteer = if (input.steer > 0.3) 1 else if (input.steer < -0.3) -1 else 0
+        if (input.rescue) controller.primary()
+        if (input.dash) controller.dash()
+        controller.keyHeld = input.hold
+    }
+
+    /** Advances [frames] rendered frames at 60 fps; the autopilot plays when [auto] is true. */
+    fun run(frames: Int, auto: Boolean = true, until: (() -> Boolean)? = null) {
+        repeat(frames) {
+            if (until != null && until()) return
+            if (auto) input()
+            nanos += 16_666_667L
+            scene.render(nanos)
+        }
+    }
+
+    /** Places the player just above a level, as if it had been reached, to capture a zone quickly. */
+    fun teleport(level: Int) {
+        val run = controller.run
+        if (controller.demo || run.status != RunStatus.Playing) controller.play(false)
+        run.topLevel = level
+        run.maintainWindow()
+        val bed = run.platforms.first { it.i == level }
+        run.player.x = bed.x; run.player.y = bed.y - 70; run.player.vx = 0.0; run.player.vy = -380.0
+        run.prevPlayer.x = bed.x; run.prevPlayer.y = bed.y - 70
+        run.peak = maxOf(run.peak, level * run.cfg.gap / 10 + 7)
+        controller.scene.cam = (-level * run.cfg.gap).toFloat()
+    }
+
+    fun save(name: String) {
+        nanos += 16_666_667L
+        val image = scene.render(nanos)
+        val file = File(out, "$name.png")
+        file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        println("wrote ${file.name} ${image.width}x${image.height}")
+    }
+
+    /** Captures [count] crops around the player, [every] frames apart, side by side in one image. */
+    fun strip(name: String, count: Int, every: Int, cropW: Int = 300, cropH: Int = 380, auto: Boolean = true) {
+        val surface = Surface.makeRasterN32Premul(cropW * count, cropH)
+        repeat(count) { i ->
+            run(every, auto)
+            nanos += 16_666_667L
+            val image = scene.render(nanos)
+            val k = controller.viewScale
+            val cx = controller.viewOffsetX + controller.playerX * k
+            val cy = (controller.playerY - controller.scene.cam + controller.focusY) * k
+            surface.canvas.drawImageRect(
+                image, Rect.makeXYWH(cx - cropW / 2f, cy - cropH / 2f, cropW.toFloat(), cropH.toFloat()),
+                Rect.makeXYWH(i * cropW.toFloat(), 0f, cropW.toFloat(), cropH.toFloat()),
+            )
+        }
+        val file = File(out, "$name.png")
+        file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        println("wrote ${file.name}")
+    }
+
+    /** Captures [count] crops around a point given in view units, [every] frames apart, side by side in one image. */
+    fun stripAt(name: String, count: Int, every: Int, cropW: Int, cropH: Int, at: () -> Pair<Float, Float>?) {
+        val surface = Surface.makeRasterN32Premul(cropW * count, cropH)
+        repeat(count) { i ->
+            run(every)
+            nanos += 16_666_667L
+            val image = scene.render(nanos)
+            val (vx, vy) = at() ?: return@repeat
+            val k = controller.viewScale
+            surface.canvas.drawImageRect(
+                image, Rect.makeXYWH(vx * k - cropW / 2f, vy * k - cropH / 2f, cropW.toFloat(), cropH.toFloat()),
+                Rect.makeXYWH(i * cropW.toFloat(), 0f, cropW.toFloat(), cropH.toFloat()),
+            )
+        }
+        val file = File(out, "$name.png")
+        file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        println("wrote ${file.name}")
+    }
+
+    /** Captures [count] whole frames, [every] frames apart, side by side at half size: a hint's motion at a glance. */
+    fun film(name: String, count: Int, every: Int, auto: Boolean = false) {
+        var surface: Surface? = null
+        repeat(count) { i ->
+            run(every - 1, auto)
+            nanos += 16_666_667L
+            val image = scene.render(nanos)
+            val w = image.width / 2f; val h = image.height / 2f
+            val s = surface ?: Surface.makeRasterN32Premul((w * count).toInt(), h.toInt()).also { surface = it }
+            s.canvas.drawImageRect(image, Rect.makeXYWH(0f, 0f, image.width.toFloat(), image.height.toFloat()), Rect.makeXYWH(i * w, 0f, w, h))
+        }
+        val file = File(out, "$name.png")
+        file.writeBytes(surface!!.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        println("wrote ${file.name}")
+    }
+
+    fun close() = scene.close()
+}
+
+/**
+ * Times the game's own frame work (simulation, scene update, draw recording and CPU rasterising)
+ * over a scripted run, with and without the character and scarf. Not a device frame rate: it is a
+ * relative cost that does not depend on an emulator. `./gradlew :desktopApp:snapshots -Pbench`.
+ */
+private fun bench(out: File) {
+    for ((label, skip) in listOf("warm-up" to 0, "everything" to 0, "no character/scarf" to RenderDebug.PLAYER, "everything" to 0, "no character/scarf" to RenderDebug.PLAYER, "no stars/pickups" to RenderDebug.PICKUPS, "everything" to 0)) {
+        RenderDebug.skip = skip
+        val shot = Shot(out, 390, 844, touch = true)
+        shot.controller.play(false)
+        shot.run(120)
+        val start = System.nanoTime()
+        shot.run(1200)
+        val ms = (System.nanoTime() - start) / 1e6 / 1200
+        println("bench %-20s %.3f ms per frame".format(label, ms))
+        shot.close()
+    }
+    RenderDebug.skip = 0
+    // the same stretch of the chase with the Keeper drawn and not drawn: what his rig (seventeen sprites a frame) costs
+    for ((label, skip) in listOf("chase, he is drawn" to 0, "chase, not drawn" to RenderDebug.FIEND, "chase, he is drawn" to 0, "chase, not drawn" to RenderDebug.FIEND)) {
+        RenderDebug.skip = skip
+        val shot = Shot(out, 390, 844, touch = true)
+        shot.controller.play(false)
+        shot.teleport(381)
+        shot.run(90)
+        var frames = 0
+        val start = System.nanoTime()
+        while (frames < 360 && shot.controller.run.status == RunStatus.Playing) { shot.run(1); frames++ }
+        val ms = (System.nanoTime() - start) / 1e6 / maxOf(1, frames)
+        println("bench %-20s %.3f ms per frame over %d frames, chasing %b".format(label, ms, frames, shot.controller.run.chasing))
+        shot.close()
+    }
+    RenderDebug.skip = 0
+}
+
+/** The first-time tutorial: every step's card, on a phone and in a keyboard window, and the menu that offers it. */
+private fun tutorialShots(out: File) {
+    // (the snapshot machine has no motion sensor: pretend it has one, as a phone does, so the card offers the choice)
+    Tilt.pretend = true
+    Shot(out, 390, 844, touch = true, profile = { tutorial = false }).apply {
+        run(20, auto = false); save("tutorial_0_menu")
+        controller.play(false) // a new player's first PLAY is the lesson
+        // nobody touching: the thumb shows the gesture half a second in. One showing of it, then a still mid-slide
+        run(36, auto = false); film("tutorial_1_steer_film", 8, 26)
+        run(52, auto = false); save("tutorial_1_steer")
+        // what the hint costs: the same idle scene drawn with it showing, and with it sent away (a held key hides it and steers nothing)
+        val timed = { frames: Int -> val from = System.nanoTime(); run(frames, auto = false); (System.nanoTime() - from) / 1e6 / frames }
+        run(144, auto = false) // warm
+        val shown = timed(288)
+        controller.keyHeld = true; run(20, auto = false)
+        val hidden = timed(288)
+        controller.keyHeld = false
+        println("tutorial hint: ${"%.2f".format(shown)} ms a frame with the thumb showing, ${"%.2f".format(hidden)} ms without")
+        // the other way to steer, chosen on the card: a held phone leans toward the next trampoline
+        controller.toggleTilt(); run(100, auto = false); film("tutorial_1b_tilt_film", 5, 20); save("tutorial_1b_tilt")
+        controller.toggleTilt()
+        run(900, until = { controller.coach?.step == TutorialStep.Perfect }); run(40); save("tutorial_2_perfect")
+        run(1500, until = { controller.coach?.step == TutorialStep.Boost })
+        controller.buttonSteer = 0 // the pilot lets go: the hint only shows while nobody is steering
+        run(32, auto = false); film("tutorial_3_boost_film", 6, 8); run(62, auto = false); save("tutorial_3_boost")
+        // falling in the practice sky: the clouds carry her back
+        controller.buttonSteer = 1
+        run(600, auto = false, until = { controller.run.fallDepth >= 2 && controller.run.player.vy > 0 }); run(30, auto = false); controller.buttonSteer = 0; run(12, auto = false); save("tutorial_3b_carried_back")
+        run(30, auto = false); controller.primary()
+        run(600, auto = false, until = { controller.coach?.step == TutorialStep.Dash })
+        // the flick first (it is over in a blink, so the film is frame by frame), then the button on the next showing
+        run(36, auto = false); film("tutorial_4_dash_film", 6, 5); save("tutorial_4_dash_flick")
+        run(88, auto = false); save("tutorial_4_dash")
+        controller.dash(1); run(70); save("tutorial_5_fall")
+        controller.finishTutorial(); run(60); save("tutorial_6_first_run")
+        println("tutorial done=${controller.profile.tutorial} coach=${controller.coach}")
+        close()
+    }
+    Tilt.pretend = false
+    Shot(out, 900, 700, touch = false, profile = { tutorial = false }).apply {
+        controller.play(false)
+        run(60); save("tutorial_desktop_1_steer")
+        run(900, until = { controller.coach?.step == TutorialStep.Perfect })
+        run(1500, until = { controller.coach?.step == TutorialStep.Boost }); run(30); save("tutorial_desktop_3_boost")
+        close()
+    }
+}
+
+/** The hard no-boost mode: its menu switch, a run without the boost button, the summary and the tagged scores. */
+private fun noBoostShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 480, profile = {
+        worlds = 0b11; stars = 320; bestNoBoost[0] = 212
+        addScore(app.skybounce.core.ScoreEntry(480, 0, 20770, false)); addScore(app.skybounce.core.ScoreEntry(212, 0, 20771, false, true))
+        addScore(app.skybounce.core.ScoreEntry(350, 1, 20771, true))
+    }).apply {
+        controller.toggleNoBoost()
+        run(20, auto = false); save("noboost_1_menu")
+        controller.play(false)
+        run(200); save("noboost_2_run")
+        println("no-boost run: boost allowed=${controller.run.cfg.boost}, rescue events possible=${controller.run.useRescue()}")
+        run(4000, until = { controller.run.status == RunStatus.Over }); run(1200, auto = false, until = { controller.run.status == RunStatus.Over }); run(20, auto = false); save("noboost_3_summary")
+        controller.open(Screen.Scores); run(10, auto = false); save("noboost_4_scores")
+        close()
+    }
+}
+
+/**
+ * The live background art in motion, as filmstrips: for each of a few sights, the first time it is in
+ * plain view, eight frames four apart around it. And the menu over a dark sky, for its title.
+ */
+private fun lifeShots(out: File) {
+    val wanted = linkedMapOf(0 to "swallows", 2 to "hawk", 1 to "kite", 3 to "paraglider", 6 to "geese", 4 to "airship")
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        var guard = 0
+        while (wanted.isNotEmpty() && guard++ < 40 && controller.run.status == RunStatus.Playing) {
+            run(900, until = { controller.scene.sights.any { it.id in wanted && it.inView > 0.6f } })
+            val s = controller.scene.sights.firstOrNull { it.id in wanted && it.inView > 0.6f } ?: continue
+            val name = wanted.remove(s.id)!!
+            stripAt("life_$name", count = 8, every = 4, cropW = 300, cropH = 260) { Pair(s.x, s.y) }
+            if (controller.run.topLevel > 150 && wanted.keys.any { it == 6 || it == 4 }) teleport(360) // on to the Drift Gardens for the geese and the airship
+        }
+        save("life_view")
+        println("life strips not captured: ${wanted.values}")
+        close()
+    }
+    // Steering the other way: she is drifting right, and from the first frame of this strip the player
+    // steers left. Ten frames, one apart: she should start to turn at once, while still carried right.
+    Shot(out, 390, 844, touch = false, density = 4f).apply {
+        controller.play(false)
+        run(40, auto = false)
+        controller.buttonSteer = 1
+        run(26, auto = false)
+        println("before the reversal: facing ${controller.scene.face}, sideways speed ${controller.run.player.vx.toInt()}")
+        controller.buttonSteer = -1
+        strip("anim_turn_at_once", count = 10, every = 1, cropW = 260, cropH = 330, auto = false)
+        println("ten frames later: facing ${controller.scene.face}, sideways speed ${controller.run.player.vx.toInt()}")
+        close()
+    }
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+        run(30, auto = false); save("menu_title_moon")
+        close()
+    }
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 2 }).apply {
+        run(30, auto = false); save("menu_title_mars")
+        close()
+    }
+    // the wind you can see, where it blows hardest
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 3 }).apply {
+        controller.play(false)
+        run(400, until = { kotlin.math.abs(controller.run.wind) > 80.0 && controller.run.topLevel > 2 }); save("wind_jupiter")
+        println("wind in the shot: ${controller.run.wind.toInt()}")
+        close()
+    }
+}
+
+/** The meteor shower, background life in three zones, and the journal's list of sights. (The slingshot run is switched off for now.) */
+private fun stageShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        teleport(125); run(260); save("set_6_meteors_a")
+        run(1500, until = { controller.scene.rockHits.isNotEmpty() }); strip("anim_meteor_bounce", count = 10, every = 3, cropW = 380, cropH = 460)
+        run(240); save("set_6_meteors_b")
+        run(4000, until = { controller.run.topLevel >= 167 || controller.run.status != RunStatus.Playing }); run(10); save("set_6_meteors_c")
+        println("meteor shower: top level ${controller.run.topLevel}, status ${controller.run.status}")
+        close()
+    }
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        run(2400, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f }); save("sight_1_lowlands")
+        // A sight belongs to the cloud layer: over the next two seconds of play it must move on screen by
+        // its own drift plus exactly what a mid-distance cloud moves when the view moves.
+        controller.scene.sights.firstOrNull()?.let { s ->
+            val y0 = s.y; val cam0 = controller.scene.cam; val age0 = s.age
+            run(120)
+            val own = s.vy * (s.age - age0)
+            println("sight layer: view moved ${controller.scene.cam - cam0}, sight moved ${s.y - y0 - own}, a 0.45 cloud moves ${-(controller.scene.cam - cam0) * 0.45f}")
+        }
+        run(3000, until = { controller.scene.sights.count { it.inView > 0.4f } >= 3 || controller.run.status != RunStatus.Playing }); save("sight_1c_several")
+        println("in the sky together: ${controller.scene.sights.size}, in plain view ${controller.scene.sights.count { it.inView > 0.4f }}")
+        teleport(875); run(60)
+        run(3000, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f && controller.run.zoneId() == 5 }); save("sight_2_moonward")
+        close()
+    }
+    // Europa's ice crystals and a sight there, with the journal's list after it
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 4; sights = 0b1000_0001_0010_0000_0101L }).apply {
+        controller.play(false)
+        run(2400, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f }); save("sight_2b_europa")
+        println("spotted so far: ${controller.profile.sightCount}")
+        controller.back(); run(10, auto = false)
+        controller.open(Screen.Journal); run(10, auto = false); save("sight_3_journal")
+        close()
+    }
+}
+
+/** The slimmed HUD: a plain run, a charged bounce as lightning round her, a fall with its meter, a desktop window, and the whole menu with the aim-dots switch. */
+private fun hudShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        run(6); save("hud_0_start")
+        run(200); save("hud_1_plain")
+        controller.run.charged = 2
+        run(8); strip("anim_hud_charge", count = 6, every = 3, cropW = 300, cropH = 300)
+        save("hud_2_charged")
+        controller.run.charged = 0
+        run(900, auto = false, until = { controller.run.fallDepth >= 2 }); run(4, auto = false); save("hud_3_falling")
+        close()
+    }
+    Shot(out, 900, 700, touch = false, best = 212).apply {
+        controller.play(false)
+        run(200); controller.run.charged = 1; run(10); save("hud_4_desktop")
+        close()
+    }
+    // what the lightning costs: the same 600 frames with no charge and with three charges held
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        run(200)
+        fun timed(charges: Int): Double {
+            val t0 = System.nanoTime()
+            for (i in 0 until 600) { controller.run.charged = charges; run(1) }
+            return (System.nanoTime() - t0) / 600 / 1e6
+        }
+        timed(0); timed(3)
+        val plain = listOf(timed(0), timed(0), timed(0)).min()
+        val lit = listOf(timed(3), timed(3), timed(3)).min()
+        println("frame time: ${"%.3f".format(plain)} ms plain, ${"%.3f".format(lit)} ms with three charges of lightning (best of three runs of 600 frames)")
+        close()
+    }
+    // the lightning against a night sky (the Moon), with three charges
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+        controller.play(false)
+        run(160); controller.run.charged = 3
+        run(6); strip("anim_hud_charge_night", count = 6, every = 2, cropW = 300, cropH = 300)
+        close()
+    }
+    Shot(out, 390, 1500, touch = true, best = 212).apply {
+        run(10, auto = false); save("hud_5_menu_aim_off")
+        controller.open(Screen.Settings); run(10, auto = false); save("hud_6_settings")
+        controller.toggleAim(); run(10, auto = false); save("hud_6b_settings_aim_on"); controller.open(Screen.Menu)
+        controller.play(false); run(160); save("hud_7_aim_on_in_run")
+        close()
+    }
+}
+
+/** The seesaw puzzle: at rest, riding the high end down, the rock in the air, the throw, and the top; then a wide night view. */
+private fun seesawShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        val run = controller.run
+        teleport(287); run(50); save("seesaw_1_resting")
+        val s = run.seesaws.first { it.level == 287 }
+        run(900, until = { s.ride != 0 }); strip("anim_seesaw_ride", count = 10, every = 2, cropW = 390, cropH = 420)
+        run(900, until = { s.rockFly }); run(30); save("seesaw_2_rock_up")
+        run(900, until = { s.rockRide || s.thrownAt > 0 }); strip("anim_seesaw_throw", count = 10, every = 2, cropW = 390, cropH = 520)
+        save("seesaw_3_thrown")
+        run(3600, until = { run.topLevel >= 287 + s.gap || run.status != RunStatus.Playing }); run(20); save("seesaw_4_top")
+        println("seesaw: gap ${s.gap}, rock air ${s.flight}, quality ${s.quality}, top level ${run.topLevel}, status ${run.status}")
+        close()
+    }
+    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+        controller.play(false)
+        teleport(287); run(50)
+        val s = controller.run.seesaws.first { it.level == 287 }
+        run(900, until = { s.rockFly }); run(40); save("seesaw_5_moon_wide")
+        close()
+    }
+}
+
+/** The mini-games: the menu entry, the list, one beaten by the pilot, the list with its best time, one lost, and the chase. */
+private fun miniShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        run(10, auto = false); save("mini_0_menu")
+        controller.open(Screen.Minis); run(10, auto = false); save("mini_1_list")
+        controller.playMini(MiniGame.Springs); run(40); save("mini_2_springs_start")
+        run(6000, until = { controller.overlay is Overlay.MiniOver }); run(10, auto = false); save("mini_3_springs_result")
+        println("springs: ${controller.overlay}, status ${controller.run.status}, level ${controller.run.topLevel}")
+        controller.open(Screen.Minis); run(10, auto = false); save("mini_4_list_best")
+        controller.playMini(MiniGame.Meteors); run(30)
+        run(3000, auto = false, until = { controller.overlay is Overlay.MiniOver }); run(10, auto = false); save("mini_5_meteors_lost")
+        println("meteors: ${controller.overlay}")
+        controller.restart(); run(20); println("again: mini ${controller.mini}, level ${controller.run.topLevel}, overlay ${controller.overlay}")
+        controller.playMini(MiniGame.Chase)
+        run(9000, until = { controller.overlay is Overlay.MiniOver }); run(10, auto = false); save("mini_6_chase_result")
+        println("chase: ${controller.overlay}")
+        controller.back(); run(10, auto = false); println("back: screen ${controller.screen}, mini ${controller.mini}")
+        close()
+    }
+}
+
+/** The launcher puzzle on the hoop run's cloud: at rest, as each trampoline is thrown up, the climb, and the top. */
+private fun liftShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        val run = controller.run
+        teleport(113); run(50); save("lift_1_resting")
+        var seen = 0
+        for (n in 1..3) {
+            run(900, until = { run.lifts.count { it.t >= 0 } >= n })
+            if (n == 1) strip("anim_lift_launch", count = 10, every = 3, cropW = 390, cropH = 520)
+            run(18); save("lift_${n + 1}_up_$n"); seen = n
+        }
+        run(900, until = { controller.scene.liftHits.isNotEmpty() }); strip("anim_lift_bounce", count = 10, every = 3, cropW = 390, cropH = 520)
+        run(3600, until = { run.topLevel >= 113 + run.liftGapOf(113) || run.status != RunStatus.Playing }); run(20); save("lift_5_top")
+        println("launcher puzzle: thrown up $seen, top level ${run.topLevel}, status ${run.status}")
+        close()
+    }
+    // above 6,000 m, where the trampoline above is on the eighth level: all three up, on a phone
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        teleport(635); run(50)
+        run(1800, until = { controller.run.lifts.count { it.level == 635 && it.t >= 0 } >= 3 }); run(24); save("lift_7_eight_levels")
+        println("high puzzle: ${controller.run.liftGapOf(635)} levels")
+        close()
+    }
+    // at night on the Moon, on a wide screen
+    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+        controller.play(false)
+        teleport(287); run(50)
+        run(900, until = { controller.run.lifts.count { it.t >= 0 } >= 2 }); run(24); save("lift_6_moon_wide")
+        close()
+    }
+}
+
+/** The chase: the fiend arriving and bounding after her, closing in, catching her, a balloon bursting in his face, and beaten at the cloud. */
+private fun chaseShots(out: File) {
+    val base = 348 // the third zone of a run: the first with a chase
+    fun Shot.fiendAt(): Pair<Float, Float> = controller.scene.let { (controller.viewOffsetX / controller.viewScale + it.fiendX) to (it.fiendY - it.cam + controller.focusY) }
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        teleport(base + 30)
+        run(2000, until = { controller.run.chasing }); run(40); save("chase_1_start")
+        run(110); save("chase_2_coming")
+        // one of his bounds, frame by frame, and a longer look at several
+        stripAt("anim_chase_bound", count = 14, every = 6, cropW = 300, cropH = 420, at = { fiendAt() })
+        save("chase_3_behind")
+        // she stops climbing (no steering): he closes in and catches her
+        run(1500, auto = false, until = { controller.scene.fiendNear > 0.45f || controller.run.status != RunStatus.Playing }); save("chase_4_close")
+        println("chase: gap ${controller.run.chaseGap}, status ${controller.run.status}, he is on ${controller.run.chaseFrom}, she bounced on ${controller.run.support}")
+        run(1500, auto = false, until = { controller.run.status != RunStatus.Playing }); run(60, auto = false); save("chase_5_caught"); run(110, auto = false); save("chase_5b_results"); run(70, auto = false); save("chase_5d_results_later")
+        println("chase ended: ${controller.run.status}, fiend ${controller.scene.fiendMode}")
+        close()
+    }
+    // the catch close up, on a trampoline in the middle of the sky: the net coming down over her, and then
+    // her struggling in its bag, frame by frame
+    Shot(out, 390, 844, touch = false, best = 212, density = 3f).apply {
+        controller.play(false)
+        teleport(base + 46)
+        fun herAt(): Pair<Float, Float> = controller.scene.let { (controller.viewOffsetX / controller.viewScale + it.displayX - it.fiendFace * 18f) to (it.displayY - 16f - it.cam + controller.focusY) }
+        // (kept over her trampoline until he reaches her)
+        repeat(1500) {
+            if (controller.run.status == RunStatus.Playing) {
+                controller.run.platforms.firstOrNull { it.i == base + 46 }?.let { controller.run.player.x = it.x; controller.run.player.vx = 0.0 }
+                run(1, auto = false)
+            }
+        }
+        stripAt("anim_chase_caught", count = 12, every = 2, cropW = 480, cropH = 520, at = { herAt() })
+        run(20, auto = false); save("chase_5c_netted")
+        stripAt("anim_chase_struggle", count = 12, every = 3, cropW = 480, cropH = 520, at = { herAt() })
+        println("catch close up: ${controller.run.status}, fiend ${controller.scene.fiendMode}, capture ${controller.scene.capture}")
+        close()
+    }
+    // carrying a safety balloon: it bursts in his face and he is thrown back; then the cloud, and he is beaten
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        teleport(base + 33)
+        controller.run.balloon = 1
+        run(3000, auto = false, until = { controller.run.chaseDazed || controller.run.status != RunStatus.Playing })
+        run(5, auto = false); save("chase_6_pop")
+        stripAt("anim_chase_dazed", count = 8, every = 6, cropW = 300, cropH = 420, at = { fiendAt() })
+        teleport(base + 66)
+        run(1800, until = { !controller.run.chasing || controller.run.status != RunStatus.Playing }); run(30); save("chase_7_escape")
+        stripAt("anim_chase_beaten", count = 8, every = 12, cropW = 300, cropH = 420, at = { fiendAt() })
+        println("escape: chasing ${controller.run.chasing}, status ${controller.run.status}, stars ${controller.run.starCount}")
+        close()
+    }
+    // in the balloon field, and a jetpack leap when she is far ahead
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        teleport(base + 52)
+        run(400, until = { controller.run.chasing && controller.run.chaseKind == 1 && controller.run.chaseT > 0.5 }); save("chase_8_balloons")
+        teleport(base + 60)
+        run(400, until = { controller.run.chaseJet && controller.run.chaseTo - controller.run.chaseFrom > 1 && controller.run.chaseT > 0.35 }); save("chase_8b_jetpack")
+        stripAt("anim_chase_jet", count = 8, every = 6, cropW = 300, cropH = 420, at = { fiendAt() })
+        close()
+    }
+    // against a dark sky: the chase on the Moon (the ninth zone of a run from Earth)
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        val moon = controller.run.slotStartLevel(8)
+        teleport(moon + 33)
+        run(1500, auto = false, until = { controller.scene.fiendNear > 0.3f || controller.run.status != RunStatus.Playing }); save("chase_9_moon")
+        close()
+    }
+    // a wide window
+    Shot(out, 1100, 620, touch = false, best = 212).apply {
+        controller.play(false)
+        teleport(base + 33)
+        run(150, auto = false); save("chase_10_wide"); run(110, auto = false); save("chase_10b_wide")
+        close()
+    }
+}
+
+/**
+ * The Keeper on his own, large, on a plain ground: his rig driven through one whole bound (the same
+ * arc the rules give him, a row of frames [every] display frames apart, the mat as a line) and through
+ * each of his acts. For checking his joints by eye, away from the game's own picture.
+ */
+private fun keeperSheet(out: File) {
+    val rows = listOf("bound", "landing", "reach", "lunge", "jet", "dazed", "beaten", "catch")
+    val cols = 14
+    val cell = 150 // world units a frame
+    val k = 2.4f
+    val w = (cols * cell * k).toInt(); val h = (rows.size * cell * k).toInt()
+    val scene = ImageComposeScene(w, h, Density(1f)) {
+        val art = app.skybounce.render.rememberGameArt()
+        androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+            drawRect(androidx.compose.ui.graphics.Color(0xFF7FA8B8))
+            val g = 760f; val v = 565f; val gap = 115f
+            val dur = v / g + kotlin.math.sqrt(2 * (v * v / (2 * g) - gap) / g)
+            scale(k, k, androidx.compose.ui.geometry.Offset.Zero) {
+                rows.forEachIndexed { r, row ->
+                    val rig = app.skybounce.game.KeeperRig()
+                    val bag = app.skybounce.game.NetBag()
+                    val c = rig.cues
+                    val sprungRow = row != "jet" && row != "beaten" && row != "catch" && row != "dazed"
+                    val every = when (row) { "bound" -> 6; "landing" -> 1; else -> 3 }
+                    // a bound or two before the first frame, so that his joints have settled into the motion
+                    var t = when (row) { "landing" -> dur - 0.1f; else -> 0f }
+                    var clock = 0f
+                    var dip = 0f
+                    // how far above his cell's ground line the middle of his body is drawn, less his standing height
+                    fun rise(): Float = if (!sprungRow) 26f else (v * t - g * t * t / 2).let { if (t < dur / 2) it else it - gap } * (if (row == "landing") 1f else 0.35f)
+                    fun stepTo(frames: Int) {
+                        repeat(frames) {
+                            clock += 1f / 60f
+                            t += 1f / 60f
+                            val sprung = row != "jet" && row != "beaten" && row != "catch"
+                            if (sprung && t >= dur) t -= dur
+                            c.t = t; c.left = dur - t; c.vy = -v + g * t
+                            val height = v * t - g * t * t / 2
+                            c.sprung = sprung && row != "dazed"; c.landing = sprung
+                            dip = if (!sprung) 0f else app.skybounce.game.KeeperRig.dip(kotlin.math.min(t, dur - t)).let { if (row == "dazed" && t < dur / 2) 0f else it }
+                            c.clear = (if (!sprung) 999f else if (t < dur / 2) height else height - gap) - dip
+                            when (row) {
+                                "reach" -> { c.reach = if (t > 0.2f) 1f else 0f; c.swipe = if (t > 0.6f && t < 1.0f) 1f else 0f }
+                                "lunge" -> { c.reach = if (t > 0.2f && t < 0.4f) 1f else 0f; c.lunge = if (t > 0.34f && c.left > 0.12f) 1f else 0f }
+                                "jet" -> { c.jet = 1f; c.vy = -260f; c.t = 99f; c.left = 99f }
+                                "dazed" -> { c.dazed = true; c.dazedT = clock; c.vy = -200f + 500f * clock }
+                                "beaten" -> { c.missT = clock; c.fist = if (clock > 0.4f) 1f else 0f; c.jet = 0.5f; c.vy = 0f; c.t = 99f; c.left = 99f }
+                                "catch" -> { c.caught = kotlin.math.min(1f, clock * 9f); c.hold = ((clock - 0.24f) / 0.3f).coerceIn(0f, 1f); c.vy = 0f; c.t = 99f; c.left = 99f }
+                            }
+                            rig.update(1f / 60f, clock)
+                            // the bag hangs from his hoop, which moves with his joints and with his whole body
+                            bag.update(1f / 60f, rig.hoopX, rig.hoopY - rise() + dip, clock)
+                        }
+                    }
+                    if (row == "bound" || row == "reach" || row == "lunge") stepTo((dur * 60).toInt() * 2)
+                    if (row == "landing") stepTo((dur * 60).toInt())
+                    if (row == "dazed" || row == "beaten" || row == "catch") clock = 0f
+                    for (col in 0 until cols) {
+                        val x = col * cell + cell / 2f
+                        val ground = r * cell + cell - 22f
+                        val sprung = sprungRow
+                        val height = rise()
+                        if (sprung) drawLine(androidx.compose.ui.graphics.Color(0xFF2E4A55), androidx.compose.ui.geometry.Offset(x - 50f, ground), androidx.compose.ui.geometry.Offset(x + 50f, ground), 1.5f)
+                        with(app.skybounce.render.RendererPreview) { keeper(art.keeper, rig, bag, x, ground - 40f - height + dip, x, ground - 40f, if (row == "jet" || row == "beaten") 1f else 0f, clock) }
+                        stepTo(every)
+                    }
+                }
+            }
+        }
+    }
+    // the art loads asynchronously on some targets: a few frames before the one that is kept
+    var image = scene.render(0)
+    repeat(5) { image = scene.render((it + 1) * 16_666_667L) }
+    File(out, "keeper_sheet.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    println("wrote keeper_sheet.png ${w}x$h")
+    scene.close()
+}
+
+/**
+ * The Keeper's jointed rig, close up and frame by frame (every frame of the display, at five times the
+ * usual size): a bound from trampoline to trampoline, closing in and the catch, a balloon burst in his
+ * face, and being beaten at the cloud. For checking his joints and that his motion has no steps in it.
+ */
+private fun keeperShots(out: File) {
+    val base = 348
+    fun Shot.fiendAt(): Pair<Float, Float> = controller.scene.let { (controller.viewOffsetX / controller.viewScale + it.fiendX) to (it.fiendY - it.cam + controller.focusY) }
+    Shot(out, 390, 844, touch = false, best = 212, density = 5f).apply {
+        controller.play(false)
+        teleport(base + 33)
+        run(2000, until = { controller.run.chasing && controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseT < 0.02 })
+        // one whole bound, every fifth frame, and its landing and take-off, every frame
+        stripAt("keeper_bound", count = 16, every = 5, cropW = 520, cropH = 620, at = { fiendAt() })
+        run(2000, until = { controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseDur - controller.run.chaseT < 0.1 })
+        stripAt("keeper_landing", count = 16, every = 1, cropW = 520, cropH = 620, at = { fiendAt() })
+        run(1500, auto = false, until = { controller.scene.fiendNear > 0.55f || controller.run.status != RunStatus.Playing })
+        stripAt("keeper_reach", count = 12, every = 3, cropW = 620, cropH = 720, at = { fiendAt() })
+        run(1500, auto = false, until = { controller.run.status != RunStatus.Playing })
+        stripAt("keeper_catch", count = 8, every = 4, cropW = 760, cropH = 760, at = { fiendAt() })
+        close()
+    }
+    Shot(out, 390, 844, touch = false, best = 212, density = 5f).apply {
+        controller.play(false)
+        teleport(base + 33)
+        controller.run.balloon = 1
+        run(3000, auto = false, until = { controller.run.chaseDazed || controller.run.status != RunStatus.Playing })
+        stripAt("keeper_dazed", count = 12, every = 5, cropW = 520, cropH = 620, at = { fiendAt() })
+        teleport(base + 60)
+        run(600, until = { controller.run.chaseFromKind == 2 && controller.run.chaseT > 0.1 && !controller.run.chaseDazed })
+        stripAt("keeper_jet", count = 10, every = 4, cropW = 520, cropH = 720, at = { fiendAt() })
+        teleport(base + 66)
+        run(1800, until = { !controller.run.chasing || controller.run.status != RunStatus.Playing })
+        stripAt("keeper_beaten", count = 12, every = 8, cropW = 520, cropH = 620, at = { fiendAt() })
+        close()
+    }
+}
+
+/** The higher tiers: each new kind of trampoline, a missing level, a popping balloon, and wide shots of tiers 1, 3, 5 and 6. */
+private fun tierShots(out: File) {
+    Shot(out, 390, 844, touch = true).apply {
+        controller.play(false)
+        val run = controller.run
+        /** Finds the first ordinary bed above [from] that matches, and drops her onto the middle of it. */
+        fun dropOn(from: Int, offset: Double = 0.0, match: (app.skybounce.core.Bed) -> Boolean): app.skybounce.core.Bed {
+            var level = maxOf(from, run.topLevel) // she can only be moved upward: lower beds are gone
+            teleport(level)
+            while (true) {
+                val hit = run.platforms.firstOrNull { it.i > level + 1 && run.pieceAt(it.i) < 0 && match(it) }
+                if (hit != null) {
+                    teleport(hit.i - 1)
+                    run.player.x = hit.x + offset; run.player.y = hit.y - 60.0; run.player.vx = 0.0; run.player.vy = 300.0 // close above it, so the wind has no time to carry her off
+                    run.prevPlayer.x = run.player.x; run.prevPlayer.y = run.player.y
+                    return hit
+                }
+                level = run.platforms.last().i - 3
+                teleport(level)
+            }
+        }
+        teleport(206); run(60); save("tier_1_wide")
+        teleport(174 + 47); run(900, until = { controller.scene.balloonHits.isNotEmpty() }); strip("tier_balloon_pop", count = 8, every = 3, cropW = 380, cropH = 440, auto = false)
+        dropOn(240) { it.type == BedType.Crumble }
+        save("tier_crumble_before")
+        run(300, auto = false, until = { run.platforms.any { it.broken } }); strip("tier_crumble", count = 8, every = 4, cropW = 380, cropH = 440, auto = false)
+        val blink = dropOn(355) { it.type == BedType.Blink }
+        run(300, auto = false, until = { !run.solidAt(blink, run.time) }); run(6, auto = false); save("tier_blink_gone")
+        teleport(maxOf(556, run.topLevel)); run(240); save("tier_3_wide")
+        dropOn(560) { it.type == BedType.Bumper }
+        save("tier_bumper")
+        run(300, auto = false, until = { run.player.vy < -600 }); strip("tier_bumper_bounce", count = 8, every = 4, cropW = 380, cropH = 440, auto = false)
+        val gap = dropOn(700) { it.ghost }
+        teleport(gap.i - 1); run(20, auto = false); save("tier_gap")
+        teleport(maxOf(904, run.topLevel)); run(240); save("tier_5_wide")
+        teleport(174 * 6 + 47); run(50); save("tier_6_sparse_balloons")
+        close()
+    }
+}
+
+/** The character's actions and faces, as close-up filmstrips. */
+private fun actionShots(out: File) {
+    fun shot(block: Shot.() -> Unit) = Shot(out, 390, 844, touch = false, density = 4f).apply { controller.play(false); block(); close() }
+    val w = 420; val h = 520
+    // a perfect landing: the star jump on the way up
+    shot {
+        run(900, until = { controller.run.combo >= 1 && controller.run.player.vy < -300 })
+        strip("act_perfect_star_jump", count = 8, every = 4, cropW = w, cropH = h)
+    }
+    // three perfect landings in a row: a tucked somersault
+    shot {
+        run(3000, until = { controller.run.combo >= 3 && controller.run.player.vy < -300 })
+        strip("act_somersault", count = 10, every = 4, cropW = w, cropH = h)
+    }
+    // a second wind
+    shot {
+        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 120 })
+        controller.primary()
+        strip("act_boost", count = 8, every = 3, cropW = w, cropH = h, auto = false)
+    }
+    // an air dash
+    shot {
+        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > -200 })
+        controller.run.collect(PickupKind.Dash); controller.dash(1)
+        strip("act_dash", count = 8, every = 3, cropW = w, cropH = h, auto = false)
+    }
+    // falling with nothing underneath
+    shot {
+        run(400, until = { controller.run.topLevel >= 6 && controller.run.player.vy > 60 })
+        controller.run.player.x = 40.0; controller.run.prevPlayer.x = 40.0
+        run(40, auto = false)
+        strip("act_flail", count = 8, every = 4, cropW = w, cropH = h, auto = false)
+    }
+    // a thermal: gliding, and reaching for its stars
+    shot {
+        teleport(14); run(80)
+        strip("act_thermal_glide", count = 8, every = 6, cropW = w, cropH = h)
+    }
+    // a gate: the cheer
+    shot {
+        teleport(172)
+        run(600, until = { controller.run.topLevel >= 174 })
+        strip("act_cheer", count = 8, every = 5, cropW = w, cropH = h)
+    }
+    // a safety balloon: three carried, then hanging from one after a save
+    shot {
+        run(120)
+        repeat(3) { controller.run.collect(PickupKind.Balloon) }
+        run(30); save("act_three_balloons")
+        teleport(8); controller.run.player.x = 30.0; controller.run.prevPlayer.x = 30.0; controller.run.player.vy = 100.0
+        run(900, auto = false, until = { controller.run.balloon < 3 })
+        strip("act_balloon_hang", count = 8, every = 6, cropW = w, cropH = h, auto = false)
+    }
+}
+
+/**
+ * How smoothly her joints move, measured rather than judged by eye: the same scripted run is played
+ * with and without her actions, and for every joint the change in angle from one 60 fps frame to the
+ * next is recorded. A cut or a twitch shows up as a large change, or as a large change in that change.
+ */
+private fun motion(out: File) {
+    val names = listOf("torso", "head", "shoulderF", "elbowF", "shoulderB", "elbowB", "hipF", "kneeF", "hipB", "kneeB")
+    for (plain in listOf(true, false)) {
+        val shot = Shot(out, 390, 844, touch = false)
+        val c = shot.controller
+        c.scene.rig.plain = plain
+        c.play(false)
+        val prev = FloatArray(names.size); val prevD = FloatArray(names.size)
+        val deltas = Array(names.size) { ArrayList<Float>() }
+        val jerks = Array(names.size) { ArrayList<Float>() }
+        var faces = 0; var lastFace = c.scene.expression; var turns = 0; var wasTurning = false
+        var frames = 0
+        fun tick(n: Int) = repeat(n) {
+            shot.input()
+            c.frame(1.0 / 60)
+            val a = c.scene.rig.angle
+            for (j in names.indices) {
+                var d = a[j] - prev[j]
+                d -= 360f * kotlin.math.round(d / 360f) // shoulders turn freely: the short way round
+                if (frames > 0 && !c.scene.turning) { deltas[j] += kotlin.math.abs(d); jerks[j] += kotlin.math.abs(d - prevD[j]) }
+                prev[j] = a[j]; prevD[j] = d
+            }
+            if (c.scene.expression != lastFace) { faces++; lastFace = c.scene.expression }
+            if (c.scene.turning && !wasTurning) turns++
+            wasTurning = c.scene.turning
+            frames++
+        }
+        tick(2400)                       // the lowlands, up through the thermal
+        shot.teleport(47); tick(900)     // a balloon field
+        shot.teleport(95); tick(600)     // a hoop run
+        shot.teleport(180); tick(1200)   // tier 1
+        fun pct(v: List<Float>, p: Double) = v.sorted().let { it[((it.size - 1) * p).toInt()] }
+        println("motion ${if (plain) "jump cycle only" else "with actions    "}: $frames frames, ${faces} face changes, $turns turn-arounds")
+        for (j in names.indices) println("  %-9s  change per frame: median %5.2f  99%% %6.2f  max %6.2f   change of change: 99%% %6.2f  max %6.2f".format(
+            names[j], pct(deltas[j], 0.5), pct(deltas[j], 0.99), deltas[j].max(), pct(jerks[j], 0.99), jerks[j].max()))
+        shot.close()
+    }
+}
+
+fun main(args: Array<String>) {
+    val out = File(args.firstOrNull() ?: "build/snapshots").apply { mkdirs() }
+    if (args.contains("bench")) { bench(out); return }
+    if (args.contains("motion")) { motion(out); return }
+    val only = args.firstOrNull { it.startsWith("only=") }?.removePrefix("only=")?.split(',')
+    if (only == null || "tutorial" in only) tutorialShots(out)
+    if (only == null || "actions" in only) actionShots(out)
+    if (only == null || "tiers" in only) tierShots(out)
+    if (only == null || "noboost" in only) noBoostShots(out)
+    if (only == null || "stages" in only) stageShots(out)
+    if (only == null || "life" in only) lifeShots(out)
+    if (only == null || "chase" in only) chaseShots(out)
+    if (only == null || "lifts" in only) liftShots(out)
+    if (only == null || "minis" in only) miniShots(out)
+    if (only == null || "seesaw" in only) seesawShots(out)
+    if (only == null || "hud" in only) hudShots(out)
+    if (only != null && "sheet" in only) keeperSheet(out)
+    if (only == null || "keeper" in only) keeperShots(out)
+    if (only != null) return
+
+    // Animation check: one full bounce as a filmstrip (every 5th frame at 60 fps)
+    Shot(out, 390, 844, touch = false).apply {
+        controller.play(false)
+        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 250 })
+        strip("anim_bounce_cycle", count = 14, every = 5)
+        close()
+    }
+
+    // Close-up of the jointed character through one bounce, for tuning poses against the paintings
+    Shot(out, 390, 844, touch = false, density = 4f).apply {
+        controller.play(false)
+        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 330 })
+        strip("anim_rig_closeup", count = 12, every = 7, cropW = 420, cropH = 520)
+        // the fall: wait for the top of a jump, then capture her coming down and landing
+        run(400, until = { controller.run.player.vy > 40 && controller.run.player.vy < 120 })
+        strip("anim_rig_fall", count = 8, every = 6, cropW = 420, cropH = 520)
+        close()
+    }
+
+    // Turn-around check: she is pushed left mid-air, so she turns through the three-quarter and front views
+    Shot(out, 390, 844, touch = true).apply {
+        controller.play(false)
+        run(50, auto = false)
+        controller.run.player.vx = -320.0
+        strip("anim_turn", count = 12, every = 2, cropW = 260, cropH = 330, auto = false)
+        close()
+    }
+
+    // Phone, portrait, touch controls
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        run(20, auto = false); save("phone_1_menu"); strip("anim_menu_bounce", count = 8, every = 6, cropW = 300, cropH = 420, auto = false)
+        controller.play(false)
+        run(170); save("phone_2_lowlands")
+        run(1500, until = { controller.run.combo >= 2 && controller.run.topLevel >= 5 }); run(5); save("phone_3_combo")
+        run(600, until = { controller.run.score > 214 }); run(12); save("phone_3b_new_best")
+        // set pieces: the thermal above level 14 with its cushion, the balloon field above level 47
+        // and the hoop run above level 95
+        teleport(14); run(95); save("set_1_thermal")
+        run(1500, until = { controller.run.topLevel >= 29 }); run(6); save("set_1b_cushion")
+        teleport(47); run(40); save("set_2_balloons_a"); run(110); save("set_2_balloons_b")
+        run(900, until = { controller.scene.balloonHits.isNotEmpty() }); strip("anim_balloon_bounce", count = 10, every = 3, cropW = 360, cropH = 420)
+        run(3000, until = { controller.run.topLevel >= 75 || controller.run.status != RunStatus.Playing }); run(8); save("set_2_balloons_c")
+        teleport(95); run(70); save("set_3_hoops_a")
+        run(600, until = { controller.run.hoops.any { it.cool > 0.0 } }); strip("anim_hoop", count = 10, every = 3, cropW = 360, cropH = 420)
+        run(60); save("set_3_hoops_b")
+        // one shot per 2,000 m zone (levels are 11.5 m apart); 173 is just below the first gate
+        teleport(172); run(40); save("phone_3c_gate")
+        teleport(180); run(50); save("phone_4_canopy")
+        teleport(355); controller.run.collect(PickupKind.Spring); controller.run.collect(PickupKind.Balloon); run(60); save("phone_5_gardens")
+        teleport(530); run(60); save("phone_6_wildblue")
+        teleport(700); run(60); save("phone_7_aurora")
+        teleport(875); run(60); save("phone_8_moonward")
+        teleport(1050); run(60); save("phone_9_starlit")
+        teleport(1216); run(40); save("phone_9b_moon_gate")
+        controller.togglePause(); run(10, auto = false); save("phone_10_paused")
+        close()
+    }
+
+    // The planets, each started from its own menu choice, with a bought scarf and jacket
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; stars = 2480; missionsDone = 7; scarves = 0b11111111; scarf = 1; jackets = 0b111111; jacket = 2; keepsakes = 0b1000100101; furthest[0] = 3; this.best[1] = 640; this.best[2] = 310 }).apply {
+        val names = listOf("moon", "mars", "jupiter", "europa")
+        for (w in 1..4) {
+            controller.chooseWorld(w)
+            run(10, auto = false); if (w == 1) save("world_${w}_menu")
+            controller.play(false)
+            run(260); save("world_${w}_${names[w - 1]}_a")
+            teleport(14); run(110); save("world_${w}_${names[w - 1]}_b")
+            teleport(47); run(90); save("world_${w}_${names[w - 1]}_c")
+            teleport(95); run(150); save("world_${w}_${names[w - 1]}_d")
+            controller.open(Screen.Menu)
+        }
+        controller.chooseWorld(0)
+        controller.stepHeadStart(2)
+        run(10, auto = false); save("menu_head_start")
+        controller.open(Screen.Shop); run(10, auto = false); save("menu_shop")
+        controller.open(Screen.Journal); run(10, auto = false); save("menu_journal")
+        controller.open(Screen.Menu)
+        // a daily run, played until it ends, for the summary card and the scores screen
+        controller.play(true)
+        run(700)
+        run(1200, auto = false, until = { controller.run.status == RunStatus.Over }); run(20, auto = false); save("menu_summary")
+        controller.open(Screen.Scores); run(10, auto = false); save("menu_scores")
+        close()
+    }
+
+    // Desktop window, keyboard
+    Shot(out, 900, 700, touch = false).apply {
+        controller.play(false)
+        run(240); save("desktop_1_lowlands")
+        // let the player fall to show the recovery limit and game over
+        run(900, auto = false, until = { controller.run.status == RunStatus.Over }); run(20, auto = false); save("desktop_2_gameover")
+        close()
+    }
+
+    // Landscape: the playfield keeps a minimum visible height and is centred
+    Shot(out, 1100, 560, touch = true).apply {
+        controller.play(false)
+        run(170); save("landscape_1_lowlands")
+        close()
+    }
+
+    // Square: the cloud bank is at its capped height here and shrinks from this shape toward landscape
+    Shot(out, 760, 760, touch = true).apply {
+        controller.play(false)
+        run(170); save("square_1_lowlands")
+        close()
+    }
+}

@@ -1,0 +1,13 @@
+A game sprite sheet, landscape 1536x1024, showing ONE and the same character in exactly 6 different poses arranged in a grid of 3 columns and 2 rows of equal cells, each pose centred in its cell with clear empty space around it so no pose touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props.
+
+The character is EXACTLY the one in the reference image, painted in the same style: a cross little alien sky-keeper, small and stout, with deep teal skin, big scowling dark brows, glowing amber eyes and a wide grumpy mouth with two small fangs, inside a round glass bubble helmet with a small crack; a dented cream space suit with brass rings at the neck, wrists and waist, a round brass chest lamp, a brass star buckle, a ragged teal scarf tail at the back, and stubby legs ending in brass boots on coiled copper springs. He carries a long-handled butterfly net with a brass hoop; its bag is woven from pale cream cord with open gaps through which the flat magenta background shows plainly, untinted - it is NOT a translucent film. He is the SAME size in every cell: his helmet is exactly the same diameter in all 6 poses. Full body, net and springs visible in every pose, seen from the front in a slight three-quarter view, turned a little to the right.
+
+The 6 poses, in reading order:
+1. Top left - winding up to swipe: in mid-air, twisted back, the net drawn far back behind his shoulder in both hands like a bat, eyes locked on a target above and ahead, teeth gritted.
+2. Top middle - the swipe: in mid-air, the net sweeping forward and up over his head at full stretch in one hand, the bag streaming behind the hoop, mouth wide open in a shout.
+3. Top right - the lunge: diving upward and forward, body stretched almost flat, one arm and the net thrust straight out ahead of him, legs and springs trailing behind.
+4. Bottom left - a miss: overbalanced after swinging at nothing, toppling forward with the net wrapped round in front of him, one leg kicked up, eyes wide with surprise.
+5. Bottom middle - knocked back: flung backwards by a blast in his face, arms and legs thrown forward, head snapped back, eyes squeezed shut, the net flying loose from his hand just above him.
+6. Bottom right - shaking his fist: hovering upright, the net lowered in one hand, the other fist raised and shaking, glaring upward, furious and beaten.
+
+Do not use magenta or hot pink anywhere on the character or the net.

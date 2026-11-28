@@ -1,0 +1,9 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 4 falling meteors arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no flames, no smoke, no trails.
+
+Each meteor is a big, round, ball-shaped boulder of space rock, like a rugged sphere, whose top has been sliced off perfectly flat and level, so it looks like a ball with a flat lid: about as tall as it is wide, round and pitted underneath. Sitting on that flat top, centred, is one small round bounce trampoline exactly like the target trampoline in the bottom left of the reference image: the same rim striped in red-orange and cream, the same dark teal mat with two cream target rings and a cream bullseye, seen from the same slightly raised side-on angle so the mat appears as a wide flat ellipse. The trampoline has no stand or frame underneath: its rim rests directly on the flat rock. It is clearly smaller than the rock, about two thirds as wide as the meteor, with bare flat rock showing around it. All four meteors are the same size and shape and the trampolines are identical in size and position; only the rock changes:
+- Top left: warm grey stone with amber mineral veins and a few small craters.
+- Top right: dark charcoal iron rock with glowing ember-orange cracks on its underside.
+- Bottom left: rust-brown rock with ochre streaks and small pits.
+- Bottom right: blue-white ice and rock mixed, with frosty facets.
+
+Soft light from the upper left. Do not use magenta, hot pink or rose anywhere: every red is a warm orange-red.

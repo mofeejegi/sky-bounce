@@ -1,0 +1,5 @@
+A single game sprite, landscape 1536x1024: one floating brass hoop, centred, with empty space all around it. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds. The magenta background must also show through the open middle of the hoop.
+
+The hoop is a slim, elegant ring of polished brass and pale wood, seen from the side at a low viewing angle so it appears as a wide, thin, level ellipse about four times wider than it is tall, completely open in the middle. The near edge of the ring is slightly thicker than the far edge. Four small triangular pennant flags in cream, amber gold and teal hang from the near edge, and a tiny softly glowing amber lantern hangs beneath the centre of the near edge. Perfectly symmetrical left to right.
+
+Do not use magenta or hot pink anywhere on the hoop.

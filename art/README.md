@@ -1,0 +1,90 @@
+# Sky Bounce art pipeline
+
+All game art is generated as large sheets, then cut into game-ready sprites by a script. Replace any raw sheet with hand-made art of the same layout and rerun the build to swap it in.
+
+```text
+art/prompts/*.txt     what each sheet should contain (+ _style.txt, shared art direction)
+art/prompts/*.ref     optional reference images for a prompt, one path per line (relative to art/)
+art/generate.sh       asks the Codex CLI image tool to paint a sheet -> art/raw/<name>.png
+art/build.mjs         removes the key colour, cuts and scales sprites -> shared/.../composeResources/drawable
+art/review/           the cut sprites flattened on a plain colour, for eyeballing
+art/tools/png.mjs     dependency-free PNG codec and image helpers (Node 18+)
+```
+
+## Regenerate
+
+```sh
+art/generate.sh parts_a character character2 character3 character4 character5 character6 body1 body2 body3 body4 body5 body6 body7 body8 trampolines pickups clouds bg_lowlands bg_canopy bg_gardens bg_wildblue bg_aurora bg_moon bg_cosmos
+art/generate.sh bg_luna1 bg_luna2 bg_luna3 bg_mars1 bg_mars2 bg_mars3 bg_storm1 bg_storm2 bg_storm3 bg_frost1 bg_frost2 bg_frost3 beds_luna beds_mars beds_storm beds_frost keepsakes1 keepsakes2 keepsakes3 tokens planets gate hotair hoop
+art/generate.sh planet_mars   # painted from planets.png, so it comes after it
+art/generate.sh sights_earth sights_orbit sights_mars sights_jove slings
+art/generate.sh meteors   # painted from beds2.png, so it comes after it
+MODEL=gpt-6.2-sol art/generate.sh fly_swallow fly_goose fly_hawk
+MODEL=gpt-6.2-sol art/generate.sh keeper_parts keeper_faces keeper_net_parts   # the Keeper's rig and his net; then: node art/build.mjs keeper
+MODEL=gpt-6.2-sol art/generate.sh launcher_parts   # the launcher puzzle's spring launcher; then: node art/build.mjs launcher
+art/generate.sh heads tutor_thumb4 tutor_tilt && art/generate.sh head_calm   # head_calm is painted from heads.png, so it comes second
+art/generate.sh beds2 && art/generate.sh beds2_luna beds2_mars beds2_storm beds2_frost   # the planets' sets are painted from beds2.png
+node art/build.mjs
+```
+
+`generate.sh` uses the Codex CLI bundled with the ChatGPT desktop app, model `gpt-6.1-sol` at low reasoning effort. Override with `CODEX=`, `MODEL=` or `EFFORT=`. It needs a signed-in Codex profile and sends only the prompt text and reference sheets. Each sheet takes about a minute.
+
+Generation is not deterministic: a regenerated sheet will differ, so the per-sprite numbers in `build.mjs` (pose anchors, mat line) must be re-checked against the new sheet. Look at `art/review/` after every build.
+
+## What the build does
+
+| Sheet | Layout | Output | Anchor (the image centre) |
+| --- | --- | --- | --- |
+| `body1..8` | 4 poses in a row, magenta background | 32 × `pose_*.png` (448×448): 27 jump frames, an idle frame and 4 turn-around frames | the body centre, set per pose in `POSES` |
+| `parts_a` | 6 pieces in a row | `part_head/torso/upperarm/forearm/thigh/shin.png` | none: the rig sets each piece's joint and size (`drawRig` in Renderer.kt) |
+| `head_calm`, `heads` | one head; four heads in a row | `part_head_joy/worried/grit.png`, all 296×268: the reaction faces | The four expressions were painted on one sheet and the calm head from that sheet as its reference. The build scales and shifts each of the four to lie exactly over the calm head (best overlap of their silhouettes, printed as a percentage: 96–98%), so the faces share one canvas and one pivot (`RigShape.FACE_*`). `art/review/heads_row.png` shows the five side by side and laid over one another. The calm and blink heads are written to `art/review` only: her everyday head is still `part_head` from `parts_a`, because that is the head in the turn-around paintings. |
+| `fiend_ideas`, `fiend`, `fiend_cycle`, `fiend_acts` | `fiend_ideas`: three candidate villains in a row (kept for choosing). `fiend`: the chosen one, the sky-keeper, in four poses 2×2, painted with the third candidate (`raw/fiend_ref.png`) as the reference. `fiend_cycle` (one bounce in six poses) and `fiend_acts` (six actions). All with model `gpt-6.2-sol` | none any more: these were his thirteen whole-body paintings, which moved in steps. They stay in `raw/` as the references his rig parts were painted from | - |
+| `keeper_parts`, `keeper_faces` | `keeper_parts`: his body in eight pieces for a jointed rig, painted from `fiend_ref` and `fiend_cycle`: top row head (not used), torso with jetpack and scarf, net; bottom row upper arm, forearm and fist, thigh, lower leg, spring boot. `keeper_faces`: four heads in a row (scowling, shouting, gleeful, dazed), painted from an earlier three-head sheet (`raw/keeper_heads_ref.png`) so the helmet is the same in all four. Model `gpt-6.2-sol` | `keeper_torso/net/upperarm/forearm/thigh/shin/boot.png` and `keeper_face_0` … `3` (194×180, one canvas) | none for the parts: the rig sets each piece's joint and size (`KeeperShape` in Renderer.kt, read off gridded copies by eye). The faces are split at the emptiest column between each pair (a tuft can touch the next helmet) and shifted to the best overlap with the first (printed: 93–95%). Soft key, because his helmet is glass and the net is open: see-through pink is pulled back to white and the faint film the key leaves on the background is cleared. Cut about twice the size he is drawn at. |
+| `keeper_net_parts` | His net taken apart, three pieces in a row, painted from `keeper_parts` and `fiend_ref` with model `gpt-6.2-sol`: the frame (handle and hoop, nothing in the hoop), the bag hanging limp (a long teardrop of open cord mesh), and the bag full (a round sack with a gathered neck, empty). The net painted on `keeper_parts` is no longer used | `keeper_hoop` (106×260), `keeper_bag` (98×240), `keeper_sack` (276×340). The build prints each piece's width against its height; `KeeperRig.HOOP`, `NetBag` and `Sack` in the game are set from those |
+| `launcher_parts` | The spring launcher of the launcher puzzle taken apart, three pieces in a row seen side-on, painted from `clouds` with model `gpt-6.2-sol` so that it is made of the cloud it stands in: a cushion of cloud with a gold band and chevron, a coil of twisted cloud, and a low mound. (A first version in brass, wood and red leather looked out of place on the clouds; it is kept as `raw/launcher_parts_v1_brass.png`.) The build takes the three largest shapes left to right, saves them as `launcher_plate`, `launcher_spring` and `launcher_base`, and prints each one's width against its height (`Renderer.kt` draws the cushion and mound by width, squeezes the coil between them, tints all three like the cloud floor and draws a tuft of that floor across the foot). |
+| `beds2`, `beds2_luna`, `beds2_mars`, `beds2_storm`, `beds2_frost` | 2×2, painted from `trampolines` (the home set) and from `beds2` (the planets) as the reference | `bed_crumble`, `bed_blink`, `bed_bumper`, `bed_crumble_broken` and the same with `bed_luna_`, `bed_mars_`, `bed_storm_`, `bed_frost_` (640 wide) | the same mat line as the plain trampoline, measured from the top of the rim. Each has loose bits (rubble, sparkles), so the rim is found as the largest connected shape in its cell. Pink reflections of the key colour on springs and sparkles are pulled to rust or white. |
+| `tutor` | `tutor_thumb4` (a right hand reaching in with its thumb, as its owner sees it holding the right-hand edge of a phone; painted from `tutor_v1_pointing_hand.png` so that it keeps that hand's slender build, skin and plain cuff) and `tutor_tilt` (a phone held in a hand) | `icon_thumb.png` (576 tall): the hand of the tutorial's gesture hints and the How to play button, mirrored in the game for the left hand. `icon_tilt.png` (448 tall): the phone that leans in the tilt hint | each trimmed. The build prints where the thumb's pad and the middle of the phone's screen are, as fractions of the sprite: the game places and turns them by those points (`THUMB_PAD_*`, `TILT_MID_*` in `Coach.kt`), so copy them across after a repaint. Three earlier thumbs are kept in `raw/` only as a record of what not to do: `tutor_thumb_v1_back_of_fist` (could be taken for a rude gesture), `tutor_thumb_v2_thumbs_up` (shipped for an hour, cropped to the thumb: bloated, wrinkled and orange, and the owner called it an abomination) and `tutor_thumb_v3_hitchhiker` (clean, but reads as thumbing a lift) |
+| `trampolines` | 2×2 | `bed_normal/power/drift/rotate.png` (640 wide) | centre of the mat surface line (`BEDS.mat`) |
+| `pickups` | 2×2 | `pickup_*.png` (192×192) | orb centre |
+| `clouds` | 3×2 | `cloud_1..6.png` | trimmed |
+| `beds_luna`, `beds_mars`, `beds_storm`, `beds_frost` | 2×2, painted from `trampolines` as the reference | `bed_<world>_normal/power/drift/rotate.png` | the same mat line as the home sheet, measured as a fraction of the rim width |
+| `tokens` | 2×2 | `icon_star`, `icon_bigstar`, `icon_rank`, `icon_journal` (160×160) | centre |
+| `planets`, `planet_mars` | 2×2; one globe, painted from `planets` as the reference | `planet_earth/moon/storm/frost.png`, `planet_mars.png` (256×256) | centre |
+| `keepsakes1`, `keepsakes2`, `keepsakes3` | 2 rows × 4; 2 rows × 4; 1 row × 3 | `keepsake_0..18.png` (176×176), numbered by zone id: the third sheet is Mars's three (10–12), and the second sheet's last six are Jupiter's and Europa's (13–18) | centre |
+| `sights_earth`, `sights_orbit`, `sights_mars`, `sights_jove` | 2 rows × 4 each | `sight_0..31.png` (256×256): the background life, numbered in the order of `Sights.all` (Sights.kt) | centre. These sheets use the soft key, because several sprites are see-through (the comet, dust devils, the ice plume, a mesh dish). See-through paint comes out pink over the key colour, so the sprites listed in `SIGHT_TONE` have it pulled to white, a warm flame, gold or ochre. |
+| `fly_swallow`, `fly_goose`, `fly_hawk` | one bird in four wing positions in a row (up, level, down, half-way back); the hawk's second drawing has no wings at all, because its level wings are broad and showed as a second, still pair behind the beating ones | `fly_<bird>_body.png`, `_up.png`, `_down.png` (128 wide, all the same size): the body, the raised wings alone and the lowered wings alone | The game beats the wings itself (`drawBird` in Renderer.kt): it squashes the raised wings toward the shoulder line as they come down and grows the lowered wings below it. So the three pictures must lie exactly over one another. The body is the wings-level frame; the wings are what is left of the other two frames once the body is taken away. The swallow and the goose are registered on the tip of the beak, and their shoulder line is the middle row; the hawk's far wing passes its beak, so its frames are the same window of each column and its shoulder line is printed by the build (`BIRD_SHOULDER`). Check `art/review/fly_*` after regenerating: scraps of tail or wing tip left in a wing picture will flicker. |
+| `slings` | 2 rows × 3 | `sling_0..5.png` (224×224): the round bodies of the slingshot runs, one per world and a golden spare | centre |
+| `meteors` | 2×2, painted from `beds2` as the reference | `meteor_0..3.png` (400 wide): a round rock with a flat top and a small target trampoline on it | the mat's surface line, 0.078 of the width below the top (`METEOR.mat`). The trampoline is 0.71 of the rock's width (`METEOR_MAT_SHARE` in Renderer.kt). `meteors_v1.png` is the first painting (flat slabs with a full-width trampoline), not used. |
+| `hotair` | 2×2 | `hotair_1..4.png` (256×336): the hot air balloons of the balloon fields | the round envelope is the same circle in every sprite: centre (128, 124), radius 116 px. That circle is what she bounces off (`HOTAIR` in `build.mjs`, `HOTAIR_CY` / `HOTAIR_R` in Renderer.kt) |
+| `hoop` | one wide sprite | `hoop.png` (640 wide): the hoop of the hoop runs. Pink reflections of the key colour on its polished rim are pulled to brass | the middle of the ring (its widest row), so the sprite's full width is the hoop's rim |
+| `gate` | one wide sprite | `gate.png` (1024 wide) | trimmed; the garland along its top is hung at the gate's altitude |
+| `bg_*` | portrait 1024×1536 | `bg_*.jpg`: seven for the home sky, three each for the Moon (`luna`), Mars (`mars`), Jupiter (`storm`) and Europa (`frost`) | full-bleed backdrop |
+
+Sprites are painted on flat magenta (`#FF00FF`) and keyed out. Edge pixels are un-mixed so there is no pink fringe; clouds use a soft key that keeps their feathered edges. The small wisps under each trampoline are rebuilt as white cloud, because they were painted pink and the key would half-erase them.
+
+In play the character is drawn from the six `part_*` pieces as a jointed rig; the `pose_*` paintings are now used only for the turn-around frames and the dash afterimages. `parts_b.png` is an alternative parts sheet that is not used.
+
+The character's loose scarf tails are not in the art. `character*.png` are the first-generation sheets with painted tails; `body1..6` are the same poses with the tails painted out (generated from them as references), and `body7..8` were painted without tails. The game simulates and draws the tails (`Scarf.kt`), attached at the neck position listed per frame in the `Pose` enum.
+
+`pickup_bubble.png` (slow sky) is still produced but unused: slow sky was removed from the game.
+
+## Scarf and jacket colours
+
+The shop's colours are not repainted art. The last step of the build cuts grey masks from the finished sprites: `part_torso_scarf`, `part_torso_jacket`, `part_upperarm_jacket`, `part_forearm_jacket`, and a `_scarf` and `_jacket` mask for each of the four turn-around frames. A mask holds the garment's pixels with their shading but no colour; the game draws it over the sprite multiplied by the chosen colour. The garments are found by colour (the scarf is a strong orange, the jacket a muted green), and the scarf also by position, so the belt and her skin are left alone. `art/review/recolour_*.png` shows each sprite recoloured in test colours: check them after rebuilding, because a regenerated sheet may need the thresholds in `build.mjs` adjusted.
+
+The thermal's rising air and the best-height ribbon are drawn in code, not painted. Cloud cushions are rows of the painted `cloud_2` and `cloud_4` sprites.
+
+## Known rough edges
+
+- `body3` was painted about 10% larger than the other sheets and `body7` about 15% larger; `build.mjs` compensates with a per-pose `scale`.
+- Poses are separated by connected shape, so a sheet where two poses touch would be cut as one.
+- Backdrops are 1024 px wide. On large or high-density screens they are upscaled and look soft.
+
+## Seesaw (`seesaw_parts`)
+
+One sheet, two pieces on magenta: the plank lying level (a driftwood board with a cloud cushion tied to each end and a gold band at its middle) and the rock. `node art/build.mjs seesaw` cuts them into `seesaw_plank` and `seesaw_rock` and prints how far down the plank's picture the top of the bare board is; `Renderer.kt` (`SEESAW_BOARD_TOP`) lines that edge up with the line the rules land her on, so if the plank is repainted, copy the printed number there. The pivot is the launcher's cloud mound, shaded.
+
+
+## Lightning (`charge_arcs`)
+
+Eight electric arcs painted as light on pure black, in 2 rows of 4 (the prompt has a `.nostyle` file: it is meant to look like a photograph of a discharge, not like the storybook art). `node art/build.mjs charge` turns black into transparency (a pixel's opacity is its brightness), deepens the faint outer glow toward amber so an arc keeps an edge against a pale sky, and writes `charge_arc_0` to `charge_arc_7`. `drawCharge` in `Renderer.kt` plays them over her while she holds a charged bounce.

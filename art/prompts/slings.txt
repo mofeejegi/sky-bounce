@@ -1,0 +1,13 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 6 small round floating bodies arranged in a grid of 2 rows and 3 columns of equal cells, each one centred in its cell with generous empty space around it so none touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+Each body is a compact, almost perfectly round little world of exactly the same size, like a tiny moonlet a character could swing around, finely painted with a clear circular silhouette, a soft highlight on the upper left and gentle shading on the lower right. No rings, no glow, no orbit lines, nothing sticking far out from the circle.
+Top row, left to right:
+1. A round floating boulder of warm grey stone capped with sage green moss, a few tiny cream flowers and one small tuft of grass.
+2. A round pale grey moonlet covered in soft craters of different sizes.
+3. A round rust-red rock with ochre dust streaks, a few craters and fine cracks.
+Bottom row, left to right:
+4. A round ball of swirling amber, cream and russet storm bands, like a miniature gas planet, with one small oval red storm.
+5. A round ball of blue-white ice crossed by fine rust-brown cracks.
+6. A round golden asteroid of faceted amber crystal with a brass band around its middle.
+
+Do not use magenta or hot pink anywhere on the bodies.

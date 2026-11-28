@@ -1,0 +1,13 @@
+Use the attached image as the exact reference for painting style and colours: the game's clouds - soft, plump, voluminous cumulus with bright warm-white tops, cream highlights, gentle pale blue-grey and lavender shading underneath, softly feathered edges.
+
+Create a "cut-out animation parts sheet" of ONE small CLOUD SPRING: a bouncy launcher that grows out of a cloud floor and is itself made of cloud, so that it belongs to the clouds it sits on. It is taken apart into exactly 3 separate pieces for skeletal 2D animation, side by side in one row, with generous empty magenta space between them so that no piece touches or overlaps another or the edge of the image. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no sky. Landscape 1536x1024. Everything is seen exactly side-on (a flat front elevation, no perspective, not from above).
+
+Left to right:
+
+1. THE CUSHION (left third): the pad you land on: one plump little pillow of cloud, wide and low, about 560 pixels wide and 200 pixels tall, with a softly scalloped puffy top and a flatter underside. It is the same warm white and cream as the reference clouds, with lavender shading underneath. Along its lower front edge runs a thin band of soft gold, like a ribbon tied round the pillow, and in the middle of its front there is one clear upward-pointing chevron arrow in the same soft warm gold. Perfectly symmetrical left to right.
+
+2. THE COIL (middle third): a spring made of cloud: one thick rope of white vapour twisted into a vertical spiral of five fat, soft loops, like a spring made of whipped cream or spun candy floss, standing perfectly upright, about 300 pixels wide and 520 pixels tall. Warm white with pale lavender shading on the far side of each loop, so that the spiral reads clearly. Through the gaps between the loops the flat magenta background shows plainly. Flat at the very top and the very bottom.
+
+3. THE MOUND (right third): what it stands on: a low, wide mound of cloud, like a small soft hill, about 520 pixels wide and 200 pixels tall, puffy on top with a shallow dip in the middle where the coil sits, flat underneath, perfectly symmetrical left to right.
+
+All three pieces have clear, softly feathered silhouettes and are opaque (not see-through mist). No wood, no metal machinery, no rivets, no leather. No text, labels, numbers or guide lines (the one chevron and its gold band are the only markings). Do not use magenta or hot pink on any piece.

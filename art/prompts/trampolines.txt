@@ -1,0 +1,11 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 4 floating trampolines arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+All 4 are the SAME trampoline design drawn at the same size and from the same viewpoint; only the colours and small details differ. Design: a round trampoline seen from the side at a low viewing angle, so the dark woven jumping mat appears as a wide, thin, flat ellipse, level and perfectly horizontal. A slim padded rim circles the mat, with a row of small visible steel springs between rim and mat. Under the rim a short elegant brass-and-wood frame tapers down into a small inverted cone with a softly glowing crystal at its tip, with two or three tiny wisps of cloud around the base, so it clearly floats in the air. Nothing sticks out wider than the rim, and nothing rises above the rim. Each trampoline is about three times wider than it is tall.
+
+Variations:
+- Top left: sage green rim, pale mint crystal glow.
+- Top right: rich amber-gold rim with brighter golden springs and a warm golden crystal glow (a power trampoline).
+- Bottom left: sky-blue rim with a cool cyan crystal and two small fin-like stabilisers tucked under the frame (a drifting trampoline).
+- Bottom right: dusky indigo-violet rim with a visible round brass pivot joint under the mat and a lavender crystal (a tilting trampoline).
+
+Do not use magenta or hot pink anywhere on the trampolines.

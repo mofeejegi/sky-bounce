@@ -1,0 +1,12 @@
+Use the attached image as the exact reference: the same little alien sky-keeper's head in its glass bubble helmet, same colours, same painting style, same size helmet at the same angle.
+
+A sheet of exactly 4 versions of his HEAD ONLY for skeletal 2D animation, in a single horizontal row, left to right, with clear empty magenta space between them so that none touches another or the edge of the image. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows. Landscape 1536x1024.
+
+Each is his head inside the round glass bubble helmet with its small crack, sitting on the brass neck ring, nothing below the neck ring: deep teal skin, big dark brows, pointed ears, feathery teal tufts, two small fangs, in a slight three-quarter view turned a little to the right, exactly as in the reference. The helmet, the neck ring, the ears and the tufts are EXACTLY the same size, shape and angle in all four: only the face changes.
+
+1. First - SCOWLING: mouth shut in a wide grumpy frown with the two small fangs poking up over the lip, brows pulled down hard, amber eyes glaring up and to the right.
+2. Second - SHOUTING: mouth wide open in a furious yell, fangs and tongue showing, brows crushed down, amber eyes blazing.
+3. Third - GLEEFUL: a wide wicked toothy grin, one brow raised, amber eyes narrowed with delight, sure he has her.
+4. Fourth - DAZED: eyes turned to amber spirals, brows lifted and crooked, mouth hanging open and wobbly, tongue lolling out of one corner.
+
+No stars, no motion lines, no text, labels, numbers or arrows. Do not use magenta or hot pink anywhere.

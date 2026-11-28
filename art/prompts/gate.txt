@@ -1,0 +1,5 @@
+A single game sprite, landscape 1536x1024: one wide, low, elegant floating gateway seen straight on, centred, with empty space all around it. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+The gateway is about four times wider than it is tall and completely open in the middle: two slim ornate pylons of brass and pale wood at the far left and far right, each topped with a softly glowing amber lantern and resting on a tiny floating rock, joined across the top by a long, gently sagging garland of small triangular pennant flags in cream, amber gold and teal. Nothing fills the space between the pylons except the thin garland along the top. Perfectly symmetrical.
+
+Do not use magenta or hot pink anywhere on the gateway.

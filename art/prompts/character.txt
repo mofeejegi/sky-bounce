@@ -1,0 +1,11 @@
+A game sprite sheet, landscape 1536x1024, showing ONE and the same character in exactly 4 different poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props.
+
+The character: a young sky acrobat adventurer with lean athletic proportions (about 6 heads tall, stylized but not chibi or childish). Fitted deep teal-green jacket with a subtle cream trim, charcoal trousers, cream ankle boots, a slate knit beanie, and a long flowing amber-orange scarf that trails behind. Simple elegant face with minimal features. Full body visible in every pose, seen from the side in a slight three-quarter view, facing right. Same proportions, same outfit, same colours and same scale in all 4 poses.
+
+Poses, left to right:
+1. Launching upward: body stretched tall, both arms reaching overhead, legs together and slightly tucked, scarf streaming downward behind.
+2. Floating at the top of a jump: relaxed, arms open wide, one knee bent, scarf drifting sideways.
+3. Falling: leaning forward in a skydiver spread, arms and legs out, looking down, scarf whipping upward above the head.
+4. Landing crouch: knees deeply bent, feet together at the bottom, arms out for balance, scarf settling.
+
+Do not use magenta or pink anywhere on the character.

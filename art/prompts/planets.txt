@@ -1,0 +1,9 @@
+A game sprite sheet, square 1024x1024, containing exactly 4 small planets arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no stars.
+
+Each is a perfectly round globe of identical size, softly lit from the upper left with a gentle shadow on the lower right, painted like a premium game world-select icon. No rings.
+- Top left: a gentle home world with sage-green land, teal seas and soft cream clouds.
+- Top right: a pale silver-grey cratered moon with soft cream highlights.
+- Bottom left: a giant storm planet with swirling bands of amber, rust and cream and one great oval storm.
+- Bottom right: a frozen ice world in pale aqua and white with fine cracks of deeper blue and a soft lavender polar glow.
+
+Do not use magenta or hot pink anywhere on the planets.

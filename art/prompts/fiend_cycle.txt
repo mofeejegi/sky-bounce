@@ -1,0 +1,13 @@
+A game sprite sheet, landscape 1536x1024, showing ONE and the same character in exactly 6 different poses arranged in a grid of 3 columns and 2 rows of equal cells, each pose centred in its cell with clear empty space around it so no pose touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props.
+
+The character is EXACTLY the one in the reference image, painted in the same style: a cross little alien sky-keeper, small and stout, with deep teal skin, big scowling dark brows, glowing amber eyes and a wide grumpy mouth with two small fangs, inside a round glass bubble helmet with a small crack; a dented cream space suit with brass rings at the neck, wrists and waist, a round brass chest lamp, a brass star buckle, a ragged teal scarf tail at the back, and stubby legs ending in brass boots on coiled copper springs. He carries a long-handled butterfly net with a brass hoop; its bag is woven from pale cream cord with open gaps through which the flat magenta background shows plainly, untinted - it is NOT a translucent film. He is the SAME size in every cell: his helmet is exactly the same diameter in all 6 poses. Full body, net and springs visible in every pose, seen from the front in a slight three-quarter view, turned a little to the right.
+
+The 6 poses are consecutive moments of ONE bounce on a trampoline, for animation. In reading order:
+1. Top left - landing: deep squat, knees wide, springs squashed completely flat under the boots, body low and compressed, the net held low across his body in both hands, eyes glaring upward.
+2. Top middle - pushing off: legs half straightened and driving down, springs half extended, body leaning up and forward, the net starting to swing upward at his side.
+3. Top right - rising: body stretched tall, legs straight and together, springs fully extended and trailing below, one arm punching upward, the net held high beside his head.
+4. Bottom left - top of the jump: floating, knees tucked up, springs dangling loose, both arms spread for balance with the net out to one side, looking up eagerly.
+5. Bottom middle - falling: dropping feet first, legs slightly apart, arms raised above his head with the net trailing upward above him, looking down past his boots.
+6. Bottom right - about to land: legs reaching down and slightly bent, springs extended ready to take the landing, arms out wide, the net lowered behind him, eyes on the ground below.
+
+Do not use magenta or hot pink anywhere on the character or the net.

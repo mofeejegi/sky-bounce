@@ -1,0 +1,9 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 4 hot air balloons arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+Each hot air balloon is seen straight on from the side, upright and perfectly symmetrical: a plump, round, softly shaded fabric envelope with gently curved vertical panels, a narrow brass collar at its base, four short ropes, and a small woven wicker basket hanging close beneath it. The envelope is almost a sphere and is by far the largest part; the basket is small, about a fifth of the envelope's width. The whole balloon is about one and a half times taller than it is wide. All four are the same size and shape; only colours and small details change:
+- Top left: wide vertical stripes of warm cream and amber gold, with a thin teal band around the middle.
+- Top right: deep teal envelope with a ring of small cream diamonds around the middle and a gold collar.
+- Bottom left: sage green and cream alternating panels with a scalloped amber trim near the bottom of the envelope.
+- Bottom right: dusky violet envelope fading to warm orange at the base, sprinkled with a few small pale gold stars.
+
+Soft highlight on the upper left of each envelope, gentle shading on the lower right. No people, no flames, no flags, no sandbags. Do not use magenta or hot pink anywhere on the balloons.

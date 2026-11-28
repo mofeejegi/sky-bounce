@@ -1,0 +1,15 @@
+Use the attached images as the exact reference: the little alien sky-keeper's long-handled butterfly net (brass hoop, brass-and-wood handle, a bag woven from pale cream cord), in the same colours and the same painting style.
+
+Create a "cut-out animation parts sheet" of his NET ONLY, taken apart into exactly 3 separate pieces for skeletal 2D animation, side by side in one row, with generous empty magenta space between them so that no piece touches or overlaps another or the edge of the image. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground. Landscape 1536x1024. The character himself is NOT in the picture: no hands, no body.
+
+Left to right:
+
+1. NET FRAME (left third): the handle and hoop with NO bag on it. A straight thin brass-and-wood handle standing perfectly vertical at the bottom, with the round brass hoop on top of it, seen face-on so that the hoop is a clean circle. Inside the hoop there is nothing at all - no net, no cord, no film, no glass: the flat magenta background shows through the ring, untinted. About 800 pixels tall, the hoop about 300 pixels across.
+
+2. LIMP BAG (middle third): the net's bag on its own, taken off the hoop and hanging limp, perfectly straight and vertical, symmetrical left to right. It is shaped like a long soft teardrop or wind-sock: a smoothly rounded top exactly as wide as the hoop (about 300 pixels), narrowing gently all the way down to a soft closed rounded tip at the bottom. About 760 pixels tall. No hoop, no handle, no rim of brass.
+
+3. FULL SACK (right third): the same bag stretched round and bulging, as it looks when something big has been bundled up inside it - but it is EMPTY, there is nothing inside. A plump rounded sack, a little taller than wide (about 520 pixels wide and 640 tall), with a short gathered neck at the very top centre where the cords bunch together into a narrow throat about 130 pixels wide. The cords curve around its roundness so that it reads as a full, three-dimensional bundle, with a few cords pulled taut and a slightly lumpy outline. No hoop, no handle.
+
+Both bags are woven from the same pale cream cord in an open diamond mesh, with every gap between the cords clearly open. They are NOT a translucent film or fabric: through every gap the flat magenta background shows plainly, untinted, right across the whole bag from edge to edge. The cords are a little thicker and brighter along the outline, so that each bag has a clear silhouette.
+
+No text, labels, numbers, arrows or guide lines. Do not use magenta or hot pink on any piece.

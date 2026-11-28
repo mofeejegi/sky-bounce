@@ -1,0 +1,11 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours, same proportions, same painting style and the same scale as in those sheets. As in the references, her orange scarf is only a short cowl wrapped snugly around the neck: there are NO loose scarf ends hanging, trailing or flying anywhere.
+
+Create a NEW game sprite sheet, landscape 1536x1024, showing that same character in exactly 4 NEW poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses so that no pose touches or overlaps another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props. Full body visible in every pose, drawn at the same size as in the reference sheets, seen from the side in a slight three-quarter view, facing right. These are in-between animation frames of a trampoline jump, so keep them subtle and natural.
+
+Poses, left to right (the fall, in order):
+1. Starting to tip: body leaning forward only about 15 degrees, arms spread wide at shoulder height, both knees softly bent, eyes looking down.
+2. Deep in the dive: body leaning forward about 55 degrees, arms spread wide, legs trailing behind and almost straight, looking down.
+3. Coming out of the dive: body leaning forward about 40 degrees, arms spread wide, knees bending as the legs begin to swing forward underneath, looking down.
+4. Nearly upright: body leaning forward only about 10 degrees, legs almost straight and reaching downward together, arms spread wide at shoulder height, looking down at the feet.
+
+Do not use magenta or pink anywhere on the character.

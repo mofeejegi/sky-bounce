@@ -1,0 +1,11 @@
+Use the attached image as the exact design reference: the same floating trampoline design, in the same 2x2 layout, at the same size, from the same viewpoint, with the same shape and proportions. Paint four NEW variants of it.
+
+A game sprite sheet, landscape 1536x1024, containing exactly 4 floating trampolines arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+Each trampoline is seen from the side at a low viewing angle, so the woven jumping mat appears as a wide, thin, flat ellipse, level and perfectly horizontal, with a slim padded rim, a row of small steel springs, and a short frame underneath tapering to a softly glowing crystal tip. Nothing sticks out wider than the rim and nothing rises above the rim. Each is about three times wider than it is tall and all four are the same width. Every trampoline is fully opaque. Keep the overall silhouette identical to the reference; change only materials, colours and small details:
+- Top left: the CRUMBLING trampoline: an old, weathered rim of cracked terracotta clay and dry grey driftwood, chipped, with hairline cracks and two small chunks missing, a faded patched mat, rusty springs, a dim amber crystal, and a few crumbs of rubble falling beneath it.
+- Top right: the BLINKING trampoline: a rim of luminous pearl-white moonstone with a soft pale-cyan glow, a mat of pale glowing cyan-white woven light, silver springs, a bright white-cyan crystal and a few tiny four-point sparkles around the rim. Solid and opaque, not transparent.
+- Bottom left: the BUMPER trampoline: a thick padded rim in bold vermilion-orange and cream stripes like a circus drum, chunky bright brass springs, a cream ring-shaped target painted on the dark mat, a polished brass frame and a warm orange crystal.
+- Bottom right: the CRUMBLING trampoline again, at the moment it breaks: the same terracotta and driftwood rim split into four chunks that have drifted slightly apart with gaps between them, the mat torn through the middle, springs dangling, the crystal dark, and rubble and dust falling. It keeps roughly the same overall width.
+
+Do not paint cloud wisps under the trampolines. Do not use magenta, pink or purple-pink anywhere on the trampolines.

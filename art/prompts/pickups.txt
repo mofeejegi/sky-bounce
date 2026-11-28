@@ -1,0 +1,9 @@
+A game sprite sheet, square 1024x1024, containing exactly 4 collectible power-up tokens arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows.
+
+Each token is a polished round glass orb of identical size with a thin engraved gold ring around it, a soft inner glow and a single clear emblem inside, painted with refined highlights like a premium game collectible.
+- Top left: warm amber orb containing a coiled steel spring with a small upward chevron above it.
+- Top right: deep teal orb containing a swift forward-pointing arrow with motion streaks, like a dash.
+- Bottom left: indigo-violet orb containing an elegant hourglass.
+- Bottom right: coral-red orb containing a small hot-air balloon.
+
+Do not use magenta or hot pink anywhere on the tokens.

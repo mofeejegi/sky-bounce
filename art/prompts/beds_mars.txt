@@ -1,0 +1,11 @@
+Use the attached image as the exact design reference: the same four floating trampolines, in the same 2x2 layout, at the same size, from the same viewpoint, with the same shapes and proportions. Repaint them as a new set for Mars.
+
+A game sprite sheet, landscape 1536x1024, containing exactly 4 floating trampolines arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+Each trampoline is seen from the side at a low viewing angle, so the dark woven jumping mat appears as a wide, thin, flat ellipse, level and perfectly horizontal, with a slim padded rim, a row of small steel springs, and a short frame underneath tapering to a softly glowing crystal tip. Nothing sticks out wider than the rim and nothing rises above the rim. Each is about three times wider than it is tall. Keep the dark mat and the overall silhouette identical to the reference; change only materials, colours and small details:
+- Top left: a rim of rust-brown oxidised iron with copper rivets, a frame of ochre sandstone and dark iron, a warm amber crystal glow, a few tiny floating rust-brown pebbles under it.
+- Top right: the power trampoline: bright gold rim and golden springs, warm golden crystal glow, dark iron frame.
+- Bottom left: the drifting trampoline: a weathered copper rim with blue-green verdigris, a teal crystal, two small cream canvas sail fins under the frame.
+- Bottom right: the tilting trampoline: a dusky ochre and umber rim with a round bronze pivot joint under the mat and an orange crystal.
+
+Do not paint cloud wisps under the trampolines. Do not use magenta, pink or rose anywhere on the trampolines: every red is a brownish rust or terracotta.

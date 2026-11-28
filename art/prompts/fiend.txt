@@ -1,0 +1,13 @@
+A game sprite sheet, landscape 1536x1024, showing ONE and the same character in exactly 4 different poses arranged in a 2x2 grid of 4 equal cells, each pose centred in its cell with clear empty space around it so no pose touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props.
+
+The character is EXACTLY the one in the reference image: a cross little alien sky-keeper, small and stout, with deep teal skin, big scowling dark brows, glowing amber eyes and a wide grumpy mouth with two small fangs, inside a round glass bubble helmet with a small crack; a dented cream space suit with brass rings at the neck, wrists and waist, a round brass chest lamp, a brass star buckle, a ragged teal scarf tail at the back, and stubby legs ending in brass boots on coiled springs. He carries a long-handled butterfly net with a brass hoop. Same proportions, same outfit, same colours and same scale in all 4 poses. Full body, net and springs visible in every pose, seen from the front in a slight three-quarter view, turned a little to the right.
+
+The net's bag is woven from pale cream cord with open gaps: it is NOT a translucent film. Through its gaps the flat magenta background shows plainly, untinted.
+
+Poses:
+1. Top left - springing upward: body stretched tall, springs fully extended beneath the boots, the net held high above his head in both hands, looking up, scowling.
+2. Top right - coiled to spring: crouched low and wide, knees bent, springs squashed flat under the boots, the net held back over one shoulder, chin up, eyes fixed above him.
+3. Bottom left - the swipe: lunging upward with one arm fully stretched, swinging the net up and over in a wide arc so the hoop is at the very top, mouth wide open in a shout.
+4. Bottom right - thrown back, dazed: tumbling backwards and upside down with arms and legs flung out, the net trailing from one hand, eyes turned to little spirals, a few small amber stars circling his helmet.
+
+Do not use magenta or hot pink anywhere on the character or the net.

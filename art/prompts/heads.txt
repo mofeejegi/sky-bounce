@@ -1,0 +1,12 @@
+Use the attached image as the exact character reference: the same person, the same grey knit beanie, the same curly brown hair, the same colours and the same painting style as the HEAD piece at the far left of the reference sheet.
+
+Create a "facial expression sheet" for skeletal 2D animation: exactly 4 copies of her HEAD only, laid out in a single horizontal row, left to right, with generous empty magenta space between them so that no head touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024.
+
+Every head is drawn at exactly the same size, the same angle (three-quarter side view facing right), with the same beanie, the same hair shape and the same head outline as the reference head. No neck, no scarf, no shoulders. Only the face changes. The expressions are bold and easy to read even when the head is drawn very small:
+
+1. JOY: laughing with delight - a big open-mouthed smile, eyes squeezed shut into happy upward arcs, eyebrows raised, rosy cheek.
+2. WORRIED: alarmed - eye wide open with a large white and a small pupil, eyebrows raised and pinched together, mouth open in a small round "oh".
+3. DETERMINED: focused - eyebrow lowered, eye narrowed and looking ahead, a confident closed-mouth smirk.
+4. BLINK: exactly the calm gentle smile of the reference head, but with the eyes softly closed (a single curved lash line).
+
+No text, labels, numbers, arrows or guide lines. Do not use magenta or pink anywhere on the heads.

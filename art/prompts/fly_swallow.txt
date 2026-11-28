@@ -1,0 +1,10 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 4 drawings of the SAME single bird arranged in one row of 4 equal columns, each drawing centred in its column with generous empty space around it so no drawing touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+The bird is a barn swallow in flight seen from the side, flying to the right: small and sleek, dark teal back and wings, cream belly, rust-orange throat, long forked tail streamers.
+
+The four drawings are consecutive frames of one wing-beat for animation: the body, head, tail, size, colours and position are IDENTICAL in all four, drawn at exactly the same scale and at the same height in each column; ONLY the wings change. Left to right:
+1. Wings raised high above the body in a steep V.
+2. Wings stretched out level, seen edge-on as a thin line on each side of the body.
+3. Wings swept fully down below the body.
+4. Wings half-way back up, slightly bent, between frames 3 and 1.
+Soft light from the upper left, a clear silhouette that still reads when very small. No ground, no branches, no motion lines. Do not use magenta or hot pink anywhere on the bird.

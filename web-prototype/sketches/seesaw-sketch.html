@@ -1,0 +1,207 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seesaw sketch</title>
+<!-- A rough playable sketch of the seesaw puzzle as proposed on 2026-11-22 (not agreed, not built into the game).
+     Arrow keys or A/D steer, space boosts. "Show me" lets a scripted player do it. Open this file in a browser. -->
+<style>:root{--text-primary:#23392f;--text-secondary:#61756a;--bg-neutral:#e9eee9}body{font-family:system-ui,sans-serif;max-width:680px;margin:24px auto}button{padding:8px 14px;border-radius:8px;border:1px solid #9aa;background:#fff;font-size:14px}.sr-only{position:absolute;left:-9999px}#ss-left::after{content:"\2190"}#ss-right::after{content:"\2192"}</style>
+<h2 class="sr-only">A playable sketch of the seesaw puzzle: land on the high end to throw the rock, then be touching down on your end as the rock lands to be thrown to the trampoline above.</h2>
+<div id="ss-wrap" tabindex="0" style="outline: none; padding: 0.5rem 0;">
+<div style="display: flex; justify-content: center;"><canvas id="ss-cv" style="width: 420px; height: 530px; max-width: 100%; touch-action: none;"></canvas></div>
+<p id="ss-msg" style="text-align: center; font-size: 14px; margin: 8px 0 4px; min-height: 22px; color: var(--text-primary);">Land on the high end to throw the rock.</p>
+<p id="ss-stat" style="text-align: center; font-size: 13px; margin: 0 0 12px; color: var(--text-secondary);">Rock in the air 2.30 s</p>
+<div style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;">
+<button id="ss-left" aria-label="Steer left" style="min-width: 56px; touch-action: none;"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+<button id="ss-right" aria-label="Steer right" style="min-width: 56px; touch-action: none;"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
+<button id="ss-boost" style="touch-action: none;">Boost</button>
+<button id="ss-auto">Let me play</button>
+<button id="ss-rock">New rock</button>
+</div>
+</div>
+<script>
+function makeSeesaw() {
+  var G = 760, VMIN = 330, VMAX = 565, L = 150, P = 62, S = 52, XP = 380, W = 760;
+  var RD = 0.85 * L, VT = 1215, HT = 805, TX = XP - 90;
+  var s = { t: 0, clears: 0, tries: 0, msg: 'Land on the high end to throw the rock.', flat: 0, T: 2.3 };
+  function reset() {
+    s.x = 150; s.y = 210; s.vx = 0; s.vy = 0; s.a = 1; s.aT = 1; s.ride = 0; s.boost = true;
+    s.lastB = -9; s.lastSide = 0; s.rock = { fly: false, y: 0, vy: 0 }; s.done = 0; s.squash = 0; s.q = 0;
+  }
+  reset();
+  function side(x) { return x < XP ? -1 : 1; }
+  function dist(x) { return Math.min(L, Math.max(25, Math.abs(x - XP))); }
+  function onPlank(x) { return Math.abs(x - XP) <= L; }
+  function surf(x, a) { return onPlank(x) ? P - S * (dist(x) / L) * a * side(x) : 0; }
+  function hopV(x) { return VMIN + (VMAX - VMIN) * (dist(x) - 25) / (L - 25); }
+  function rockRest() { return P - S * 0.85 * s.a; }
+  function rockEta() {
+    if (!s.rock.fly) return -1;
+    var h = P + S * 0.85, v = s.rock.vy, d = s.rock.y - h;
+    var disc = v * v + 2 * G * d;
+    return disc < 0 ? 0 : (v + Math.sqrt(disc)) / G;
+  }
+  function bounce(v, sd) { s.vy = v; s.lastB = s.t; s.lastSide = sd; s.boost = true; s.squash = 1; }
+  function step(dt, dir, wantBoost) {
+    s.t += dt;
+    if (s.done > 0) { s.done -= dt; if (s.done <= 0) reset(); }
+    if (s.flat > 0) { s.flat -= dt; if (s.flat <= 0) reset(); return; }
+    s.squash = Math.max(0, s.squash - dt * 5);
+    s.vx += dir * 1500 * dt;
+    if (!dir) s.vx *= Math.exp(-7 * dt);
+    s.vx = Math.max(-270, Math.min(270, s.vx));
+    s.x = Math.max(20, Math.min(W - 20, s.x + s.vx * dt));
+    if (wantBoost && s.boost && s.y > surf(s.x, s.a) + 4) { s.vy = Math.max(s.vy, 490); s.boost = false; }
+    var py = s.y;
+    s.vy -= G * dt; s.y += s.vy * dt;
+    var sd = side(s.x);
+    if (s.ride) {
+      if (!onPlank(s.x) || side(s.x) !== s.ride) { s.aT = s.ride; s.ride = 0; }
+      else {
+        var k = (P - s.y) / (S * dist(s.x) / L);
+        if (k >= 1) {
+          s.a = s.aT = s.ride; s.y = surf(s.x, s.a); bounce(hopV(s.x), s.ride); s.ride = 0;
+          if (!s.rock.fly) { s.rock.fly = true; s.rock.y = rockRest(); s.rock.vy = G * s.T / 2; s.tries++; s.msg = 'Rock is up. Be touching down when it lands.'; }
+        } else s.a = s.aT = s.ride * Math.max(-1, k);
+      }
+    } else {
+      s.a += Math.max(-22 * dt, Math.min(22 * dt, s.aT - s.a));
+      var h = surf(s.x, s.a);
+      if (s.vy < 0 && s.y <= h && py >= h - 30) {
+        if (!onPlank(s.x)) { s.y = 0; bounce(VMAX, 0); }
+        else if (s.a * sd > 0.97) { s.y = h; bounce(hopV(s.x), sd); }
+        else s.ride = sd;
+      }
+      if (s.vy < 0 && py >= HT && s.y <= HT && Math.abs(s.x - TX) < 62 && !s.done) {
+        s.y = HT; bounce(VMAX, 0); s.clears++; s.done = 1.4; s.msg = 'Cleared: on the trampoline above.';
+      }
+    }
+    var r = s.rock, rx = XP + RD;
+    if (r.fly) {
+      r.vy -= G * dt; r.y += r.vy * dt;
+      if (r.vy < 0 && Math.abs(s.x - rx) < 30 && r.y - 18 < s.y + 60 && r.y > s.y) { s.flat = 1.3; s.msg = 'Flattened. That end is the rock\'s.'; return; }
+      var rh = rockRest();
+      if (r.vy < 0 && r.y <= rh) {
+        r.fly = false;
+        if (s.a < 0.5) {
+          s.aT = 1; s.ride = 0;
+          var q = 0, off = 9;
+          if (onPlank(s.x) && sd === -1) {
+            if (s.vy < 0) {
+              var low = P - S * dist(s.x) / L, d = Math.max(0, s.y - low);
+              off = (s.vy + Math.sqrt(s.vy * s.vy + 2 * G * d)) / G;
+            } else if (s.lastSide === -1) off = -(s.t - s.lastB);
+            var e = Math.abs(off);
+            q = e <= 0.07 ? 1 : e <= 0.22 ? 1 - 0.75 * (e - 0.07) / 0.15 : 0;
+          }
+          s.q = q;
+          if (q > 0) {
+            s.vy = Math.sqrt(q) * VT; s.squash = 1; s.boost = true; s.lastSide = 0;
+            s.msg = 'Thrown at ' + Math.round(q * 100) + '%' + (q >= 1 ? ': a clean double bounce.' : off > 0 ? ': the rock landed ' + off.toFixed(2) + ' s before you.' : ': the rock landed ' + (-off).toFixed(2) + ' s after you.');
+          } else s.msg = onPlank(s.x) && sd === -1 ? 'Missed: you were in the air when it landed.' : 'Missed: you were not on your end.';
+        } else s.msg = 'Seesaw set back. Land on the high end to throw the rock.';
+      }
+    }
+  }
+  return { s: s, step: step, surf: surf, rockEta: rockEta, rockRest: rockRest, hopV: hopV, reset: reset,
+    K: { G: G, L: L, P: P, S: S, XP: XP, W: W, RD: RD, HT: HT, TX: TX, VMIN: VMIN, VMAX: VMAX } };
+}
+function seesawPilot(m) {
+  var s = m.s, K = m.K, want = K.XP - 82;
+  if (s.vy > 700 || s.y > 300) want = K.TX;
+  else if (s.rock.fly && s.lastSide === -1 && s.vy !== 0) {
+    var eta = m.rockEta(), low = K.P - K.S * Math.min(K.L, Math.max(25, K.XP - s.x)) / K.L;
+    var d = Math.max(0, s.y - low), land = (s.vy + Math.sqrt(s.vy * s.vy + 2 * K.G * d)) / K.G;
+    var need = eta - land;
+    if (need > 0.8 && need < 1.5) { var v = K.G * need / 2; want = K.XP - (25 + (K.L - 25) * (v - K.VMIN) / (K.VMAX - K.VMIN)); }
+  }
+  var e = want - s.x - s.vx * 0.22;
+  return Math.abs(e) < 5 ? 0 : e > 0 ? 1 : -1;
+}
+(function () {
+  var m = makeSeesaw(), s = m.s, K = m.K, cv = document.getElementById('ss-cv'), g = cv.getContext('2d');
+  var dpr = window.devicePixelRatio || 1, CW = 420, CH = 530, SC = 0.55, BASE = 505;
+  cv.width = CW * dpr; cv.height = CH * dpr; g.scale(dpr, dpr);
+  var css = getComputedStyle(document.documentElement);
+  function col(n, d) { var v = css.getPropertyValue(n).trim(); return v || d; }
+  var INK = col('--text-primary', '#222'), SOFT = col('--text-secondary', '#666'), LINE = col('--border-strong', '#999'), FILL = col('--bg-neutral', '#eee');
+  var AMBER = '#BA7517', TEAL = '#1D9E75', CORAL = '#D85A30', STONE = '#888780';
+  var held = { l: false, r: false }, boostNow = false, auto = true, rocks = [2.3, 2.6, 2.15, 2.45], ri = 0;
+  var X = function (x) { return x * SC; }, Y = function (y) { return BASE - y * SC; };
+  var msgEl = document.getElementById('ss-msg'), statEl = document.getElementById('ss-stat'), autoEl = document.getElementById('ss-auto'), rockEl = document.getElementById('ss-rock');
+  function manual() { if (auto) { auto = false; autoEl.textContent = 'Show me'; } }
+  function hold(id, key) {
+    var el = document.getElementById(id);
+    el.addEventListener('pointerdown', function (e) { e.preventDefault(); manual(); held[key] = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { el.addEventListener(n, function () { held[key] = false; }); });
+  }
+  hold('ss-left', 'l'); hold('ss-right', 'r');
+  document.getElementById('ss-boost').addEventListener('pointerdown', function (e) { e.preventDefault(); manual(); boostNow = true; });
+  autoEl.addEventListener('click', function () { auto = !auto; autoEl.textContent = auto ? 'Let me play' : 'Show me'; held.l = held.r = false; });
+  rockEl.addEventListener('click', function () { ri = (ri + 1) % rocks.length; s.T = rocks[ri]; m.reset(); s.msg = 'New rock: ' + s.T.toFixed(2) + ' s in the air.'; });
+  var wrap = document.getElementById('ss-wrap');
+  wrap.addEventListener('pointerdown', function () { wrap.focus(); });
+  wrap.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { held.l = true; manual(); e.preventDefault(); }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { held.r = true; manual(); e.preventDefault(); }
+    else if (k === ' ') { boostNow = true; manual(); e.preventDefault(); }
+  });
+  wrap.addEventListener('keyup', function (e) {
+    var k = e.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') held.l = false;
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') held.r = false;
+  });
+  function draw() {
+    g.clearRect(0, 0, CW, CH);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.fillStyle = FILL;
+    for (var i = 0; i < 9; i++) { g.beginPath(); g.arc(24 + i * 47, BASE + 16, 30, Math.PI, 0); g.fill(); }
+    g.fillRect(0, BASE + 14, CW, CH);
+    g.strokeStyle = TEAL; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(X(K.TX - 62), Y(K.HT)); g.lineTo(X(K.TX + 62), Y(K.HT)); g.stroke();
+    g.fillStyle = SOFT; g.font = '12px sans-serif'; g.textAlign = 'center';
+    g.fillText('Next trampoline, 7 levels up', X(K.TX), Y(K.HT) - 12);
+    var px = X(K.XP), py = Y(K.P);
+    g.fillStyle = STONE; g.beginPath(); g.moveTo(px - 16, BASE + 2); g.lineTo(px, py + 3); g.lineTo(px + 16, BASE + 2); g.closePath(); g.fill();
+    var lx = X(K.XP - K.L), ly = Y(K.P + K.S * s.a), rx = X(K.XP + K.L), ry = Y(K.P - K.S * s.a);
+    g.strokeStyle = AMBER; g.lineWidth = 6; g.beginPath(); g.moveTo(lx, ly); g.lineTo(rx, ry); g.stroke();
+    g.fillStyle = SOFT; g.font = '11px sans-serif';
+    g.fillText('big hops', X(K.XP - K.L) + 4, BASE + 34); g.fillText('small hops', X(K.XP - 42), BASE + 34);
+    var rkx = X(K.XP + K.RD), rky = s.rock.fly ? Y(s.rock.y) : Y(m.rockRest());
+    var eta = m.rockEta();
+    if (eta > 0) {
+      g.strokeStyle = CORAL; g.lineWidth = 1.5; g.setLineDash([4, 4]);
+      g.beginPath(); g.moveTo(rkx, rky); g.lineTo(rkx, Y(K.P + K.S * 0.85)); g.stroke(); g.setLineDash([]);
+      g.lineWidth = 2; g.beginPath(); g.arc(rkx, Y(K.P + K.S * 0.85) - 12, 8 + eta * 16, 0, Math.PI * 2); g.stroke();
+    }
+    g.fillStyle = STONE; g.beginPath(); g.arc(rkx, rky - 13, 13, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = INK; g.lineWidth = 1; g.stroke();
+    if (s.flat > 0) return;
+    var hx = X(s.x), hy = Y(s.y), sq = 1 - 0.3 * s.squash, lean = Math.max(-0.35, Math.min(0.35, s.vx / 600));
+    g.save(); g.translate(hx, hy); g.rotate(lean); g.scale(1 + 0.25 * s.squash, sq);
+    g.strokeStyle = INK; g.lineWidth = 3;
+    var up = s.vy > 0;
+    g.beginPath(); g.moveTo(0, -12); g.lineTo(-5, 0); g.moveTo(0, -12); g.lineTo(5, 0); g.stroke();
+    g.beginPath(); g.moveTo(0, -12); g.lineTo(0, -26); g.stroke();
+    g.beginPath(); g.moveTo(0, -23); g.lineTo(-9, up ? -31 : -17); g.moveTo(0, -23); g.lineTo(9, up ? -31 : -17); g.stroke();
+    g.fillStyle = INK; g.beginPath(); g.arc(0, -32, 6, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = CORAL; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -26); g.lineTo(-s.vx / 22 - 4, -24 + (up ? 6 : -6)); g.stroke();
+    g.restore();
+    if (s.ride) { g.fillStyle = SOFT; g.font = '11px sans-serif'; g.fillText('riding it down', hx, hy - 48); }
+  }
+  var last = performance.now(), acc = 0, shown = '', shownStat = '';
+  function frame(now) {
+    acc += Math.min(0.1, (now - last) / 1000); last = now;
+    while (acc >= 1 / 120) {
+      var dir = auto ? seesawPilot(m) : (held.r ? 1 : 0) - (held.l ? 1 : 0);
+      m.step(1 / 120, dir, boostNow); boostNow = false; acc -= 1 / 120;
+    }
+    draw();
+    if (s.msg !== shown) { shown = s.msg; msgEl.textContent = shown; }
+    var st = 'Rock in the air ' + s.T.toFixed(2) + ' s · throws ' + s.tries + ' · cleared ' + s.clears;
+    if (st !== shownStat) { shownStat = st; statEl.textContent = st; }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>

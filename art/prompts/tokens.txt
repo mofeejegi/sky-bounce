@@ -1,0 +1,8 @@
+A game sprite sheet, square 1024x1024, containing exactly 4 game icons arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows.
+
+- Top left: a plump, rounded five-pointed star collectible in polished amber gold with a soft cream highlight and a thin darker gold edge, facing the viewer straight on, perfectly symmetrical.
+- Top right: a larger radiant five-pointed star in luminous white-gold with a pale teal glass core and a fine engraved gold rim, like a rare treasure star, facing the viewer straight on.
+- Bottom left: a round rank medal: a gold disc with a laurel wreath border and a small upward chevron in the middle, hanging from a short teal ribbon.
+- Bottom right: a small closed leather journal in deep teal with brass corners, a cream bookmark ribbon and a gold star embossed on the cover.
+
+Do not use magenta or hot pink anywhere on the icons.

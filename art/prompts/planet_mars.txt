@@ -1,0 +1,8 @@
+Use the attached image only as the style and size reference: its four globes show how a planet is painted for this game. Paint ONE new planet in exactly that style.
+
+A game sprite, square 1024x1024, containing exactly 1 small planet centred with generous empty space around it, filling about half the width of the image. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no stars.
+
+It is a perfectly round globe, softly lit from the upper left with a gentle shadow on the lower right, painted like a premium game world-select icon. No rings, no moons.
+The planet: a dry desert world in rust-brown, terracotta and ochre, with darker umber plains, one long dark canyon scar across its middle, a small white polar cap at the top and a few thin streaks of cream dust cloud.
+
+Do not use magenta, pink or rose anywhere on the planet: every red is a brownish rust or terracotta.

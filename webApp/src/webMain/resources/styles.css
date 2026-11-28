@@ -1,0 +1,118 @@
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    /* Touches belong to the game: the browser does not pan, zoom, go back, pull to refresh, select text
+       or open a long-press menu. (See also the canvas's own touch-action, set in index.html.) */
+    touch-action: none;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* The same sky as the game's own loading screen (Loading.kt), so the two read as one. */
+body {
+    background: linear-gradient(#BFE3F2, #E6F1DC, #FBE7C2);
+    font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: #23392F;
+}
+
+.boot {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.boot-title { font-size: 40px; font-weight: 900; letter-spacing: 3px; }
+.boot-sub { font-size: 11px; font-weight: 700; letter-spacing: 4px; opacity: 0.7; }
+.boot-note { margin-top: 14px; font-size: 12px; font-weight: 700; letter-spacing: 2px; color: #61756A; }
+
+.boot-bar {
+    margin-top: 36px;
+    width: 240px;
+    height: 10px;
+    border-radius: 5px;
+    background: rgba(35, 57, 47, 0.2);
+    overflow: hidden;
+}
+
+/* The code's size is not known up front, so this bar slides instead of filling. */
+.boot-bar div {
+    width: 35%;
+    height: 100%;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #3FAE86, #23664F);
+    animation: boot-slide 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes boot-slide {
+    from { transform: translateX(0); }
+    to { transform: translateX(186%); }
+}
+
+/* Shown over everything when the graphics are unavailable or lost (see index.html). */
+.boot-fail {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    background: linear-gradient(#BFE3F2, #E6F1DC, #FBE7C2);
+}
+
+.boot-fail p { max-width: 420px; margin: 24px 0 20px; font-size: 15px; line-height: 1.45; }
+
+.boot-fail button {
+    border: 0;
+    border-radius: 22px;
+    padding: 12px 28px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #fff;
+    background: linear-gradient(90deg, #3FAE86, #23664F);
+    cursor: pointer;
+}
+
+.boot-fail p { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* A failure report from the game's code (see index.html): a strip along the bottom. */
+.boot-problem {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 11;
+    max-height: 45%;
+    overflow: auto;
+    padding: 8px 12px;
+    font: 10px/1.35 ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: #fff;
+    background: rgba(120, 30, 30, 0.92);
+}
+
+/* The debug view's switches (debug.js). */
+.boot-switches { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.boot-switches button {
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 12px;
+    padding: 5px 9px;
+    font: inherit;
+    color: #fff;
+    background: transparent;
+}
+.boot-switches button.on { color: #5a1414; background: #fff; }

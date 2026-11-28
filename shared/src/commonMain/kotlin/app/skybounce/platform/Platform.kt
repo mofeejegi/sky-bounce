@@ -1,0 +1,74 @@
+package app.skybounce.platform
+
+/** Small string settings. Implementations must never throw: storage failures are ignored. */
+interface KeyValueStore {
+    fun get(key: String): String?
+    fun put(key: String, value: String)
+}
+
+/** In-memory store, used by previews, tests and as a fallback. */
+class MemoryStore(private val values: MutableMap<String, String> = HashMap()) : KeyValueStore {
+    override fun get(key: String): String? = values[key]
+    override fun put(key: String, value: String) { values[key] = value }
+}
+
+expect fun createStore(): KeyValueStore
+
+/** True when the primary input is touch, so on-screen controls should be shown. */
+expect val isTouchPlatform: Boolean
+
+/** The saved [app.skybounce.core.Profile]. */
+const val PROFILE_KEY = "skybounce-profile"
+
+/** The single personal best that earlier versions saved; read once to carry it into the profile. */
+const val BEST_KEY = "skybounce-best"
+
+/**
+ * The platform's back button. The game screen sets [handler]; a platform entry point (Android's
+ * activity) calls it and only leaves the app when it returns false.
+ */
+object AppBack {
+    var handler: (() -> Boolean)? = null
+}
+
+/**
+ * True where pictures are downloaded one by one after the app has started (the web), so the game
+ * waits behind a loading screen until they have all arrived. Elsewhere they ship inside the app.
+ */
+expect val artDownloads: Boolean
+
+/**
+ * Shows a failure of the game's own code to the player, where a crash would otherwise leave a blank
+ * page with nothing to report (the web). Returns false where the failure should simply be thrown.
+ */
+expect fun reportProblem(where: String, problem: Throwable): Boolean
+
+/**
+ * The web's debug view (webApp's debug.js, opened with ?debug). [debugSkip] is the set of
+ * [app.skybounce.render.RenderDebug] bits its switches have turned on, or -1 when the debug view is
+ * not open; [debugStat] hands it a line about what the game is doing. Elsewhere: -1 and nothing.
+ */
+expect fun debugSkip(): Int
+
+/**
+ * A try-out run: the trampoline level PLAY should start from, or -1 for an ordinary run. Only the web
+ * has it (`?try=slings`, `?try=meteors` or `?try=<level>`). A try-out is not banked: no stars, bests,
+ * missions or scores come of it.
+ */
+expect fun debugStart(): Int
+expect fun debugStat(text: String)
+
+/**
+ * The device's motion sensor, for steering by tilting it. [available] is true where there is one to
+ * read (a phone or tablet; never a desktop). [ask] asks the player's leave where the platform wants
+ * that (the web on an iPhone or iPad, which only allows it straight from a tap) and does nothing
+ * elsewhere. [listen] starts and stops the sensor, which is only on during a run. [degrees] is how far
+ * the device leans to the right of level, across the screen as it is held (negative: to the left), and
+ * 0 while it is not listening or nothing has been read yet.
+ */
+expect object Tilt {
+    val available: Boolean
+    fun ask()
+    fun listen(on: Boolean)
+    val degrees: Float
+}

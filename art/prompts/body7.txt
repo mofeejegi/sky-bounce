@@ -1,0 +1,11 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours, same proportions, same painting style and the same scale as in those sheets. As in the references, her orange scarf is only a short cowl wrapped snugly around the neck: there are NO loose scarf ends hanging, trailing or flying anywhere.
+
+Create a NEW game sprite sheet, landscape 1536x1024, showing that same character in exactly 4 NEW poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses so that no pose touches or overlaps another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props. Full body visible in every pose, drawn at the same size as in the reference sheets, seen from the side in a slight three-quarter view, facing right. These are in-between animation frames of a trampoline jump, so keep them subtle and natural.
+
+Poses, left to right (the take-off, in order):
+1. Coiled: a half crouch with knees bent a little more than halfway and feet flat together, torso leaning slightly forward, arms held low and slightly forward beside the knees.
+2. Driving up: legs about three-quarters straightened and pushing down through the feet, torso almost upright, both arms swinging forward and up, hands at chest height.
+3. Wide V: body fully stretched and upright, legs straight and together with toes pointed, both arms raised high and opened into a wide V, about 65 degrees above horizontal.
+4. Arms lowering: body upright and long, legs straight and together, both arms out to the sides just slightly above shoulder height, about 15 degrees above horizontal.
+
+Do not use magenta or pink anywhere on the character.

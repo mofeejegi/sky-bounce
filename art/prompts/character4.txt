@@ -1,0 +1,11 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours, same proportions, same painting style and the same scale as in those sheets.
+
+Create a NEW game sprite sheet, landscape 1536x1024, showing that same character in exactly 4 NEW poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props. Full body visible in every pose, seen from the side in a slight three-quarter view, facing right. These are in-between animation frames of a trampoline jump, so keep them subtle and natural.
+
+Poses, left to right:
+1. Starting to drop: body leaning forward about 45 degrees, arms spread wide, legs trailing behind and slightly apart, looking down, scarf lifting upward behind the head.
+2. Pulling out of the dive: torso swinging back toward upright at about 20 degrees of forward lean, arms spread wide, legs swinging down underneath the body, looking down, scarf streaming up.
+3. Bracing for the landing: upright, legs together and reaching down with knees very slightly bent, arms out to the sides slightly below shoulder height, looking down at the feet, scarf streaming straight up.
+4. Touching down: upright with knees bent about halfway, feet together and flat, arms lowering out to the sides for balance, head level, scarf starting to fall back down.
+
+Do not use magenta or pink anywhere on the character.

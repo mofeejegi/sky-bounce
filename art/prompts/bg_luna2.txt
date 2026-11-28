@@ -1,0 +1,3 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. No characters, no buildings, no trampolines, no spacecraft.
+
+Scene: high above a wide lunar crater field. In the lower third, a few tall pale rock spires and crater rims catch warm cream rim light at the left and right edges; fine dust drifts as faint silver haze. The sky is deep indigo-black with dense fine stars and a soft violet nebula glow near the top. Serene and weightless. Keep the centre of the image simple and low in contrast, because game objects are drawn over it.

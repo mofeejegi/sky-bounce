@@ -1,0 +1,31 @@
+*.iml
+.kotlin
+.gradle
+**/build/
+xcuserdata
+!src/**/build/
+local.properties
+.idea
+.DS_Store
+captures
+.externalNativeBuild
+.cxx
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+node_modules/
+
+# Art pipeline working files
+art/raw/*.log
+art/raw/*.err
+art/review/
+
+# Firebase CLI
+firebase-debug.log*
+.firebase/
+
+# Game Off: the zip uploaded to itch.io is built from the web build, not kept
+gameoff/*.zip

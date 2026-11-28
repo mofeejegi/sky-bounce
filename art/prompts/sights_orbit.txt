@@ -1,0 +1,15 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 8 small separate subjects arranged in a grid of 2 rows and 4 columns of equal cells, each subject centred in its cell with generous empty space around it so no subject touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds, no ground.
+
+Each subject is a finely painted spacecraft or space object for the night sky of a game, with a clear silhouette that still reads when small. They are friendly storybook versions of real machines: accurate overall shapes, simplified detail.
+Top row, left to right:
+1. A large orbiting space station: a long truss with four pairs of wide amber-gold solar panel wings and a cluster of cream cylindrical modules at the centre.
+2. A space telescope: a silver cylinder with an open lid at one end and two flat rectangular solar panels, one on each side.
+3. A comet: a small bright icy head with a long soft pale teal and cream tail fanning out to the left.
+4. A small boxy communications satellite wrapped in gold foil with two blue-teal solar panel wings and a little dish antenna.
+Bottom row, left to right:
+5. A four-legged lunar lander descending: a gold-foil lower stage with spindly legs and round footpads, a cream angular cabin on top, and a soft pale glow of engine exhaust beneath it.
+6. A small open four-wheeled moon rover with wire wheels and a dish antenna, driving along the flat top of a little floating slab of pale grey moon rock, with a puff of dust behind its wheels.
+7. A lunar orbiter: a cone-shaped silver capsule joined to a cylindrical service module with one engine bell at the back.
+8. A relay satellite: a small gold box with a very large open umbrella-like mesh dish antenna and two small solar panels.
+
+Soft light from the upper left. No people in close-up, no flags, no logos, no lettering or markings of any kind. Do not use magenta or hot pink anywhere on the subjects.

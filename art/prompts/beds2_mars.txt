@@ -1,0 +1,11 @@
+Use the attached image as the exact design reference: the same four floating trampolines, in the same 2x2 layout, at the same size, from the same viewpoint, with the same shapes, the same details and the same roles. Repaint them as a matching set for Mars.
+
+A game sprite sheet, landscape 1536x1024, containing exactly 4 floating trampolines arranged in a 2x2 grid of equal cells with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+Each trampoline is seen from the side at a low viewing angle, so the jumping mat appears as a wide, thin, flat ellipse, level and perfectly horizontal, with a slim padded rim, a row of small springs, and a short frame underneath tapering to a crystal tip. Nothing sticks out wider than the rim and nothing rises above the rim. All four are the same width. Every trampoline is fully opaque. Keep the silhouettes identical to the reference; change only materials, colours and small details:
+- Top left: the CRUMBLING trampoline: a rim of cracked ochre sandstone and pitted rust-brown iron, chipped with two small chunks missing, a faded mat, a dim amber crystal, a few brown pebbles falling beneath.
+- Top right: the BLINKING trampoline: a rim of luminous pale turquoise glass with a soft blue-green glow, a mat of pale glowing turquoise-white light, a bright white-turquoise crystal, tiny four-point sparkles.
+- Bottom left: the BUMPER trampoline: a thick padded rim in bold deep-teal and cream stripes, chunky bright brass springs, a cream ring target painted on the dark mat, a brass frame and a teal crystal.
+- Bottom right: the CRUMBLING trampoline at the moment it breaks: the same sandstone rim split into four chunks drifting slightly apart, the mat torn, the crystal dark, brown pebbles and dust falling.
+
+Do not paint cloud wisps under the trampolines. Do not use magenta, pink, rose or purple-pink anywhere on the trampolines: every red is a brownish rust or terracotta.

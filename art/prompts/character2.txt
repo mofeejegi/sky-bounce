@@ -1,0 +1,11 @@
+Use the attached image as the exact character reference: the same person, same outfit, same colours, same proportions, same painting style and the same scale.
+
+Create a NEW game sprite sheet, landscape 1536x1024, showing that same character in exactly 4 NEW in-between poses arranged in a single horizontal row of 4 equal cells, evenly spaced, with clear empty space between poses. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, no props. Full body visible in every pose, seen from the side in a slight three-quarter view, facing right.
+
+Poses, left to right:
+1. Push-off: rising out of a crouch, knees half bent, feet together pushing downward, torso leaning slightly forward, both arms swinging forward and up to shoulder height, scarf beginning to lift.
+2. Rising glide: body upright and long, legs straight and together with toes pointed, arms relaxed out to the sides and angled downward, chin lifted, scarf trailing downward behind.
+3. Tipping over the top of the jump: body leaning forward about 30 degrees, arms spread wide, both knees softly bent, looking down, scarf floating upward behind.
+4. Reaching for the landing: upright, both legs extended straight down and slightly apart with toes pointed, arms raised out to the sides for balance, looking down at the feet, scarf streaming straight up above the shoulders.
+
+Do not use magenta or pink anywhere on the character.

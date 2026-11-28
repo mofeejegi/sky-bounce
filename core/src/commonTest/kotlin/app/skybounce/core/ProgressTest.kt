@@ -1,0 +1,294 @@
+package app.skybounce.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Missions, rank, the shop, the daily sky, high scores and saving. */
+class ProgressTest {
+    private fun landed(perfect: Boolean = false, combo: Int = 0, newHigh: Boolean = true, type: BedType = BedType.Normal, stars: Int = 0) =
+        GameEvent.Landed(1, type, 0.0, 0.0, 0.0, perfect, combo, false, 0.0, 0.0, newHigh, stars)
+
+    private fun started(profile: Profile, daily: Boolean = false, day: Long = 100, world: Int = 0): Pair<Progression, Run> {
+        val prog = Progression(profile)
+        val cfg = prog.configFor(Config(), world, daily, day, 0)
+        val run = Run(cfg)
+        assertTrue(prog.begin(cfg, daily, day, 0))
+        run.start()
+        return prog to run
+    }
+
+    @Test fun missionListCyclesThroughEveryKindAndAsksForMore() {
+        val kinds = MissionKind.entries.size
+        assertEquals(MissionKind.entries, (0 until kinds).map { Missions.at(it).kind })
+        assertEquals("Reach 150 m in one run", Missions.at(0).title)
+        assertEquals("Reach 300 m in one run", Missions.at(kinds).title)
+        assertEquals("Climb 2,000 m in total", Missions.at(kinds - 1).title)
+        assertEquals("Get saved by a balloon once", Missions.at(MissionKind.BalloonSaves.ordinal).title)
+        for (i in 0 until kinds * 14) {
+            val a = Missions.at(i); val b = Missions.at(i + kinds)
+            assertTrue(b.target >= a.target && a.target > 0, "mission $i: ${a.target} -> ${b.target}")
+            assertTrue(b.reward >= a.reward)
+        }
+        assertEquals(4, Missions.at(MissionKind.Recover.ordinal + kinds * 9).target) // never deeper than four levels
+    }
+
+    @Test fun finishingThreeMissionsRaisesTheRankAndDealsNewOnes() {
+        val p = Profile()
+        val (prog, run) = started(p)
+        val done = ArrayList<Mission>()
+        prog.onEvents(listOf(landed(perfect = true, combo = 1), landed(perfect = true, combo = 2)), run, done)
+        assertEquals(listOf(MissionKind.PerfectChain), done.map { it.kind })
+        assertEquals(40, p.stars) // a mission's reward is banked at once
+        run.starCount = 30
+        run.peak = 160.0
+        prog.poll(run, done)
+        assertEquals(3, done.size)
+        assertEquals(1, p.rank - 1) // three missions = one rank
+        val summary = assertNotNull(prog.end(run))
+        assertEquals(listOf(1, 2), listOf(summary.rankBefore, summary.rankAfter))
+        assertEquals(33, summary.starsBanked) // 30 stars at the new rank's rate (rank 2 = x1.1)
+        assertEquals(listOf(3, 4, 5), p.slotIndex.toList())
+        assertEquals(listOf(0, 0, 0), p.slotProgress.toList())
+        assertEquals(6, p.nextMission)
+        assertNull(prog.end(run), "a run is banked once")
+    }
+
+    @Test fun rankMultipliesTheStarsARunPays() {
+        val p = Profile()
+        p.missionsDone = 12 // rank 5
+        assertEquals(5, p.rank)
+        assertEquals(1.4, p.multiplier, 1e-9)
+        val (prog, run) = started(p)
+        run.starCount = 50
+        assertEquals(70, prog.end(run)!!.starsBanked)
+        p.missionsDone = 3000
+        assertEquals(3.0, p.multiplier, 1e-9)
+    }
+
+    @Test fun perRunMissionsStartOverButTotalsCarryOn() {
+        val p = Profile()
+        p.slotIndex[0] = MissionKind.NoBoost.ordinal   // 8 landings in a row without boosting
+        p.slotIndex[1] = MissionKind.Dashes.ordinal    // 2 dashes, in total
+        p.slotIndex[2] = MissionKind.Recover.ordinal   // recover from a 2-level fall
+        val (prog, run) = started(p)
+        prog.onEvents(List(5) { landed() } + GameEvent.Rescue(0.0, 0.0) + List(3) { landed() } + GameEvent.Dash(1, 0.0, 0.0), run)
+        assertEquals(5, p.slotProgress[0], "the streak restarted after the boost; the best streak is kept")
+        assertEquals(1, p.slotProgress[1])
+        prog.end(run)
+
+        val (next, run2) = started(p)
+        assertEquals(0, p.slotProgress[0])
+        assertEquals(1, p.slotProgress[1])
+        // fall two levels below the best landing, then land again
+        run2.topLevel = 4
+        run2.player.y = -4 * 115.0 + 2 * 115.0 + 20
+        next.poll(run2)
+        val done = ArrayList<Mission>()
+        next.onEvents(listOf(landed(newHigh = false), GameEvent.Dash(-1, 0.0, 0.0)), run2, done)
+        assertEquals(setOf(MissionKind.Recover, MissionKind.Dashes), done.map { it.kind }.toSet())
+    }
+
+    @Test fun balloonBouncesCountForTheBalloonMission() {
+        val p = Profile()
+        p.slotIndex[0] = MissionKind.BalloonBounces.ordinal
+        val (prog, run) = started(p)
+        prog.onEvents(listOf(GameEvent.Star(0.0, 0.0, 1, 1)), run)
+        assertEquals(0, p.slotProgress[0])
+        prog.onEvents(listOf(GameEvent.Bumped(0.0, 0.0, 56), GameEvent.Bumped(0.0, 0.0, 57)), run)
+        assertEquals(2, p.slotProgress[0])
+        assertEquals("Bounce off 10 hot air balloons", Missions.at(MissionKind.BalloonBounces.ordinal).title)
+    }
+
+    @Test fun shopSpendsStarsAndChangesTheRules() {
+        val p = Profile()
+        assertFalse(p.buyUpgrade(Upgrade.Dash))
+        p.stars = 2000
+        assertTrue(p.buyUpgrade(Upgrade.Dash)); assertTrue(p.buyUpgrade(Upgrade.Dash)); assertFalse(p.buyUpgrade(Upgrade.Dash)) // two levels only
+        assertTrue(p.buyUpgrade(Upgrade.Magnet)); assertTrue(p.buyUpgrade(Upgrade.Springs)); assertTrue(p.buyUpgrade(Upgrade.Balloon))
+        assertEquals(2000 - 300 - 700 - 200 - 300 - 250, p.stars)
+        val cfg = Progression(p).configFor(Config(), 0, false, 0, 0)
+        assertEquals(listOf(5, 4, 7), listOf(cfg.dashCap, cfg.springChargesPerPickup, cfg.springChargeCap))
+        assertEquals(46.0, cfg.starRadius)
+        assertEquals(-1060.0, cfg.balloonVy)
+
+        assertTrue(p.chooseScarf(1)); assertEquals(1, p.scarf)
+        val left = p.stars
+        assertTrue(p.chooseScarf(0)); assertTrue(p.chooseScarf(1)) // already owned: free to switch
+        assertEquals(left, p.stars)
+        assertEquals(listOf(0, 1500, 2000, 2500, 4000), Shop.worldCosts.toList())
+        assertFalse(p.chooseWorld(4)); assertEquals(0, p.world)   // 4,000 stars
+        p.stars = 1500
+        assertTrue(p.chooseWorld(1)); assertEquals(0, p.stars); assertTrue(p.worldUnlocked(1))
+    }
+
+    @Test fun arrivingAtAWorldUnlocksItAndKeepsakesFillTheJournal() {
+        val p = Profile()
+        val (prog, run) = started(p)
+        prog.onEvents(listOf(GameEvent.Zone("SEA OF QUIET", 305, 7, 1, true, 100), GameEvent.Keepsake(4, 0.0, 0.0)), run)
+        assertTrue(p.worldUnlocked(1)); assertFalse(p.worldUnlocked(2))
+        assertEquals(1, p.keepsakeCount)
+        assertEquals(1 shl 4, Progression(p).configFor(Config(), 0, false, 0, 0).keepsakesOwned)
+    }
+
+    @Test fun headStartCostsStarsAndOnlyReachesWhereYouHaveBeen() {
+        val p = Profile()
+        val prog = Progression(p)
+        assertEquals(0, prog.configFor(Config(), 0, false, 0, 3).startLevel) // never been anywhere
+        p.furthest[0] = 2
+        val cfg = prog.configFor(Config(), 0, false, 0, 3)
+        assertEquals(348, cfg.startLevel) // clamped to zone 2, which starts at level 348 (4,000 m)
+        assertFalse(prog.begin(cfg, false, 0, 2), "200 stars needed")
+        p.stars = 250
+        assertTrue(prog.begin(cfg, false, 0, 2))
+        assertEquals(50, p.stars)
+        assertEquals(0, prog.configFor(Config(), 0, true, 5, 2).startLevel, "no head start in the daily sky")
+    }
+
+    @Test fun dailySkySharesASeedKeepsItsOwnBestAndBuildsAStreak() {
+        assertEquals(Daily.seed(20772), Daily.seed(20772))
+        assertTrue(Daily.seed(20772) != Daily.seed(20773))
+        // Earth every other day, each other world once in eight days
+        assertEquals(listOf(0, 1, 0, 2, 0, 3, 0, 4), (20776L..20783L).map { Daily.world(it) })
+        assertEquals("15 Nov 2026", Daily.label(20772))
+        assertEquals("29 Feb 2024", Daily.label(19782))
+        assertEquals("1 Jan 1970", Daily.label(0))
+        assertEquals(20772, Daily.dayOf(20772L * 86400 + 86399))
+
+        val p = Profile()
+        fun play(day: Long, score: Int): RunSummary {
+            val (prog, run) = started(p, daily = true, day = day)
+            assertEquals(Daily.seed(day), run.cfg.seed)
+            run.peak = score.toDouble()
+            return prog.end(run)!!
+        }
+        val first = play(20772, 120)
+        assertEquals(listOf(1, 10), listOf(first.streak, first.streakBonus))
+        assertEquals(0, play(20772, 90).streakBonus) // once a day
+        assertEquals(120, p.dailyBest)
+        assertEquals(listOf(2, 20), play(20773, 50).let { listOf(it.streak, it.streakBonus) })
+        assertEquals(50, p.dailyBest)             // a new day starts a new best
+        assertEquals(0, p.best[0])                // and never touches the world's best
+        assertEquals(1, play(20775, 10).streak)   // a missed day starts over
+        assertEquals(2, p.bestStreak)
+    }
+
+    @Test fun bestsAreKeptPerWorldAndTheTopTenIsSorted() {
+        val p = Profile()
+        p.worlds = 0b1111
+        for ((world, score) in listOf(0 to 300, 1 to 800, 0 to 200, 0 to 450)) {
+            val (prog, run) = started(p, world = world)
+            run.peak = score.toDouble()
+            val s = prog.end(run)!!
+            assertEquals(score == 300 || score == 800 || score == 450, s.newBest)
+        }
+        assertEquals(listOf(450, 800, 0, 0, 0), p.best.toList())
+        assertEquals(listOf(800, 450, 300, 200), p.scores.map { it.score })
+        repeat(20) { p.addScore(ScoreEntry(1000 + it, 0, 0, false)) }
+        assertEquals(10, p.scores.size)
+        assertEquals(1019, p.scores.first().score)
+        assertEquals(4, p.runs)
+        assertEquals(1750, p.totalClimb)
+    }
+
+    @Test fun profileSurvivesSavingAndBadData() {
+        val p = Profile()
+        p.stars = 1234; p.best[2] = 77; p.furthest[1] = 3; p.missionsDone = 7; p.nextMission = 12
+        p.slotIndex[1] = 9; p.slotProgress[1] = 4; p.slotDone[2] = true
+        p.upgrades[Upgrade.Magnet.ordinal] = 2; p.scarves = 0b101; p.scarf = 2; p.jackets = 0b11; p.jacket = 1
+        p.keepsakes = 0b1001; p.worlds = 0b11; p.world = 1; p.dailyDay = 20772; p.dailyBest = 55; p.streak = 3; p.bestStreak = 4; p.streakDay = 20772
+        p.addScore(ScoreEntry(900, 1, 20772, true)); p.addScore(ScoreEntry(40, 0, 20770, false))
+        // a mini-game's best time: the first one, then only a quicker one, kept apart for the no-boost mode
+        assertEquals(listOf(true, false, true, true, false, false), listOf(p.miniTime(0, 2142, false), p.miniTime(0, 2500, false), p.miniTime(0, 1980, false), p.miniTime(0, 3100, true), p.miniTime(0, 0, false), p.miniTime(99, 500, false)))
+        val q = Profile.decode(p.encode())
+        assertEquals(p.encode(), q.encode())
+        assertEquals(listOf(1980, 3100, 0), listOf(q.miniBest[0], q.miniBestNoBoost[0], q.miniBest[1]))
+        assertEquals(0, Profile.decode("miniBest=-5,x").miniBest[0])
+        // the aim dots are a setting that is off until it is turned on, and is kept
+        assertTrue(!Profile().aim && !Profile.decode("stars=5").aim && Profile().also { it.aim = true }.let { Profile.decode(it.encode()).aim })
+        // so is steering by tilt
+        assertTrue(!Profile().tilt && !Profile.decode("stars=5").tilt && Profile().also { it.tilt = true }.let { Profile.decode(it.encode()).let { q -> q.tilt && !q.aim } })
+        assertEquals(listOf(1234, 77, 3, 3, 2, 1, 55), listOf(q.stars, q.best[2], q.furthest[1], q.rank, q.scarf, q.jacket, q.dailyBest))
+        assertTrue(q.scores[0].daily && q.scores[0].score == 900)
+
+        for (bad in listOf(null, "", "nonsense", "stars=abc\nscarf=99\nworld=3\nupgrades=9,9,9,9\nscores=x:y,1:2", "=\n==\nbest=1,2,3,4,5,6")) {
+            val r = Profile.decode(bad)
+            assertTrue(r.stars >= 0 && r.scarf == 0 && r.world == 0)
+            assertTrue(Upgrade.entries.all { r.upgrade(it) <= it.costs.size })
+        }
+    }
+
+    @Test fun aSaveFromBeforeMarsKeepsEverythingInItsPlace() {
+        // version 1 had four worlds: Earth, the Moon, Jupiter (index 2), Europa (index 3), and 16 zones
+        val old = "v=1\nstars=900\nbest=5000,1200,640,90\nbestNoBoost=400,0,33,7\nfurthest=6,2,1,0\n" +
+            "worlds=${0b1101}\nworld=3\nkeepsakes=${(1 shl 2) or (1 shl 9) or (1 shl 10) or (1 shl 15)}\n" +
+            "scores=640:2:20770:0:0,90:3:20771:1:1,1200:1:20772:0:0"
+        val p = Profile.decode(old)
+        assertEquals(listOf(5000, 1200, 0, 640, 90), p.best.toList())
+        assertEquals(listOf(400, 0, 0, 33, 7), p.bestNoBoost.toList())
+        assertEquals(listOf(6, 2, 0, 1, 0), p.furthest.toList())
+        assertEquals(listOf(true, false, false, true, true), (0 until Profile.WORLDS).map { p.worldUnlocked(it) }) // Mars starts locked
+        assertEquals(4, p.world) // she was on Europa and still is
+        assertEquals(listOf(2, 9, 13, 18), (0 until 31).filter { p.owns(p.keepsakes, it) }) // Jupiter's and Europa's zones are three further on
+        assertEquals(listOf(1 to 1200, 3 to 640, 4 to 90), p.scores.map { it.world to it.score })
+        // saved again it is version 2, and reading that back moves nothing a second time
+        assertTrue(p.encode().startsWith("v=2\n"))
+        assertEquals(p.encode(), Profile.decode(p.encode()).encode())
+    }
+
+    @Test fun theTutorialIsForNewPlayersOnly() {
+        assertFalse(Profile().tutorial, "a new player has not seen it")
+        assertFalse(Profile.decode("stars=5").tutorial)
+        // someone who was already playing before the tutorial existed is not sent back to it
+        assertTrue(Profile.decode("runs=12").tutorial)
+        assertTrue(Profile.decode("best=640,0,0,0").tutorial)
+        val p = Profile()
+        p.tutorial = true
+        assertTrue(Profile.decode(p.encode()).tutorial)
+        // a saved "not yet" is kept, whatever else the profile holds
+        assertFalse(Profile.decode("runs=12\ntutorial=0").tutorial)
+    }
+
+    @Test fun noBoostRunsKeepTheirOwnBestAndAreMarkedOnTheScoreBoard() {
+        val p = Profile()
+        fun play(score: Int, noBoost: Boolean): RunSummary {
+            val prog = Progression(p)
+            val cfg = prog.configFor(Config(), 0, false, 100, 0, noBoost)
+            assertEquals(!noBoost, cfg.boost)
+            assertTrue(prog.begin(cfg, false, 100, 0))
+            val run = Run(cfg).also { it.start() }
+            run.peak = score.toDouble()
+            return prog.end(run)!!
+        }
+        assertTrue(play(500, noBoost = false).newBest)
+        // a first no-boost run is a new no-boost best even though it is below the ordinary best
+        val hard = play(200, noBoost = true)
+        assertTrue(hard.newBest && hard.noBoost)
+        assertEquals(listOf(500, 200), listOf(p.best[0], p.bestNoBoost[0]))
+        assertFalse(play(150, noBoost = true).newBest)
+        // the ribbon to beat is the mode's own best
+        assertEquals(200, Progression(p).configFor(Config(), 0, false, 100, 0, noBoost = true).bestToBeat)
+        assertEquals(500, Progression(p).configFor(Config(), 0, false, 100, 0).bestToBeat)
+        // a no-boost run that passes the ordinary best raises both
+        assertTrue(play(700, noBoost = true).newBest)
+        assertEquals(listOf(700, 700), listOf(p.best[0], p.bestNoBoost[0]))
+        // an ordinary run never touches the no-boost best
+        play(900, noBoost = false)
+        assertEquals(listOf(900, 700), listOf(p.best[0], p.bestNoBoost[0]))
+        assertEquals(listOf(900 to false, 700 to true, 500 to false, 200 to true, 150 to true), p.scores.map { it.score to it.noBoost })
+
+        // saved and read back, with the setting; scores saved before the mode existed still load
+        p.noBoost = true
+        val q = Profile.decode(p.encode())
+        assertTrue(q.noBoost)
+        assertEquals(700, q.bestNoBoost[0])
+        assertEquals(p.scores.map { it.score to it.noBoost }, q.scores.map { it.score to it.noBoost })
+        val old = Profile.decode("runs=3\nscores=640:1:20772:0,300:0:20770:1")
+        assertEquals(listOf(640 to false, 300 to false), old.scores.map { it.score to it.noBoost })
+        assertFalse(old.noBoost)
+        assertEquals(0, old.bestNoBoost[1])
+    }
+}
