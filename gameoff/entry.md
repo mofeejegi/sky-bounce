@@ -49,7 +49,7 @@ The design and every decision in it are mine. The code was written with AI assis
 
 ## Links
 
-- Source: (the public GitHub repository, once it exists)
+- Source: https://github.com/mofeejegi/sky-bounce (Apache License 2.0)
 - Also playable at: https://sky-bounce-2e2bb.web.app
 
 ## Suggested itch.io settings
