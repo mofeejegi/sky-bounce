@@ -29,6 +29,9 @@ firebase-debug.log*
 
 # Game Off: the zip uploaded to itch.io is built from the web build, not kept
 gameoff/*.zip
+gameoff/*.mp4
+gameoff/*.wav
+gameoff/*.log
 
 # Kept on this machine only, on purpose:
 # reference/ is the first browser prototype as it was handed over (its README has a private link);

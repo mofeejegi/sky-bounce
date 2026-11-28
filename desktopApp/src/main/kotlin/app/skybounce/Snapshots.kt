@@ -1,6 +1,11 @@
 package app.skybounce
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import app.skybounce.platform.AudioOut
+import app.skybounce.platform.SilentAudio
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
@@ -28,8 +33,12 @@ import java.io.File
  * Renders the real game screen offscreen and writes PNGs, driven by the deterministic autopilot.
  * Used to check visuals without a window: `./gradlew :desktopApp:snapshots` -> desktopApp/build/snapshots.
  */
-private class Shot(
+internal class Shot(
     val out: File, widthDp: Int, heightDp: Int, touch: Boolean, best: Int = 0, private val density: Float = 2f,
+    /** Where the game's sound goes: nowhere, unless the film is recording it. */
+    audio: AudioOut = SilentAudio,
+    /** Drawn over the game, in the same scene: the title on the cover. */
+    overlay: (@Composable () -> Unit)? = null,
     /** Edits the saved profile the shot starts from (stars, upgrades, colours, unlocked worlds). */
     profile: Profile.() -> Unit = {},
 ) {
@@ -37,9 +46,13 @@ private class Shot(
     val controller = GameController(
         MemoryStore(hashMapOf(PROFILE_KEY to Profile().apply { this.best[0] = best; tutorial = true; profile() }.encode())),
         now = { 20772L * 86400 + 3600 },
+        audio = audio,
     )
     private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
-        GameScreen(controller, touchControls = touch)
+        Box(Modifier.fillMaxSize()) {
+            GameScreen(controller, touchControls = touch)
+            overlay?.invoke()
+        }
     }
     private var nanos = 0L
     private var step = 0
@@ -52,6 +65,13 @@ private class Shot(
         if (input.rescue) controller.primary()
         if (input.dash) controller.dash()
         controller.keyHeld = input.hold
+    }
+
+    /** One more frame at 60 fps, as a picture: what the film is made of. */
+    fun frame(auto: Boolean = true): org.jetbrains.skia.Image {
+        if (auto) input()
+        nanos += 16_666_667L
+        return scene.render(nanos)
     }
 
     /** Advances [frames] rendered frames at 60 fps; the autopilot plays when [auto] is true. */
@@ -812,6 +832,8 @@ fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/snapshots").apply { mkdirs() }
     if (args.contains("bench")) { bench(out); return }
     if (args.contains("motion")) { motion(out); return }
+    if (args.contains("poster")) { poster(out); return }
+    if (args.contains("film")) { film(out); return }
     val only = args.firstOrNull { it.startsWith("only=") }?.removePrefix("only=")?.split(',')
     if (only == null || "tutorial" in only) tutorialShots(out)
     if (only == null || "actions" in only) actionShots(out)

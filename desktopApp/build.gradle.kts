@@ -35,6 +35,8 @@ tasks.register<JavaExec>("snapshots") {
     args(layout.buildDirectory.dir("snapshots").get().asFile.absolutePath)
     if (project.hasProperty("bench")) args("bench") // time the frame work instead of writing images
     if (project.hasProperty("motion")) args("motion") // measure how smoothly her joints move
+    if (project.hasProperty("poster")) args("poster") // the itch.io cover and its extra screenshot, into gameoff/
+    if (project.hasProperty("film")) args("film") // the trailer, into gameoff/ (needs ffmpeg)
     if (project.hasProperty("only")) args("only=" + project.property("only")) // e.g. -Ponly=tutorial,actions
     jvmArgs("-Djava.awt.headless=true")
 }
