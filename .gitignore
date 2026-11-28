@@ -29,3 +29,11 @@ firebase-debug.log*
 
 # Game Off: the zip uploaded to itch.io is built from the web build, not kept
 gameoff/*.zip
+
+# Kept on this machine only, on purpose:
+# reference/ is the first browser prototype as it was handed over (its README has a private link);
+# the other three are what `firebase init` wrote for services the game does not use.
+reference/
+public/
+firestore.rules
+firestore.indexes.json
