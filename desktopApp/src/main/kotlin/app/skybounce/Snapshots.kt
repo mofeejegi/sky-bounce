@@ -178,6 +178,19 @@ private fun bench(out: File) {
     RenderDebug.skip = 0
 }
 
+/**
+ * Clean frames for the Game Off entry's cover (`node gameoff/cover.mjs` cuts a slice from each): every
+ * world in a keyboard window, so with no touch buttons, a few landings up and on her way up from one.
+ */
+private fun coverShots(out: File) {
+    for (w in 0..4) Shot(out, 390, 844, touch = false, profile = { worlds = 0b11111; world = w }).apply {
+        controller.play(false)
+        run(900, until = { controller.run.topLevel >= 6 && controller.run.player.vy < -260 })
+        run(5); save("cover_world_$w")
+        close()
+    }
+}
+
 /** The first-time tutorial: every step's card, on a phone and in a keyboard window, and the menu that offers it. */
 private fun tutorialShots(out: File) {
     // (the snapshot machine has no motion sensor: pretend it has one, as a phone does, so the card offers the choice)
@@ -813,6 +826,7 @@ fun main(args: Array<String>) {
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)
     if (only == null || "keeper" in only) keeperShots(out)
+    if (only != null && "cover" in only) coverShots(out)
     if (only != null) return
 
     // Animation check: one full bounce as a filmstrip (every 5th frame at 60 fps)
