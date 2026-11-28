@@ -3,9 +3,12 @@
 package app.skybounce.platform
 
 // Web Audio, kept entirely on the JavaScript side: the page fetches and decodes each file itself, so
-// no sample data crosses from Kotlin. Browsers only allow sound after the player has touched the
-// page, so the audio context is created on the first tap or key press; files that have arrived by
-// then are decoded at that moment, and the music starts if it was already wanted.
+// no sample data crosses from Kotlin. Browsers only let sound out after the player has touched the
+// page, but they allow everything short of that: so the audio context is made as soon as the first
+// file is asked for and every file is decoded as it arrives, and the first touch, click or key press
+// only has to start it. (It used to be made on the first touch, with all forty files decoded then:
+// the first seconds of play were silent.) What counts as "the player touched the page" differs
+// between browsers and between a mouse and a finger, so every kind of press and release is listened for.
 private fun audioInit() {
     js(
         """(function () {
@@ -33,14 +36,30 @@ private fun audioInit() {
       }
     } else if (A.gain) { A.gain.gain.setTargetAtTime(A.vol, c.currentTime, 0.12); }
   }
+  function make() {
+    if (A.ctx || !AC) return;
+    try { A.ctx = new AC(); } catch (e) { return; }
+    for (var k in A.raw) decode(k);
+  }
   function unlock() {
     if (!AC || A.held || document.hidden) return;
-    if (!A.ctx) { try { A.ctx = new AC(); } catch (e) { return; } for (var k in A.raw) decode(k); }
-    if (A.ctx.state === 'suspended') A.ctx.resume().then(sync, function () {}); else sync();
+    make();
+    var c = A.ctx;
+    if (!c) return;
+    if (c.state !== 'running') { try { c.resume().then(sync, function () {}); } catch (e) {} } else sync();
   }
   A.load = function (name, url) {
     if (!AC) return;
-    fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (d) { A.raw[name] = d; decode(name); }).catch(function () {});
+    // The address Compose gives is the page's own address with the resource's path stuck on the end,
+    // which is wrong whenever the page's address ends in a file name (".../index.html./composeResources/...",
+    // as on itch.io, where every sound then failed to load). Take the resource's path and let the
+    // browser work it out against the page.
+    var at = url.indexOf('composeResources/');
+    if (at >= 0) { try { url = new URL(url.slice(at), document.baseURI).href; } catch (e) {} }
+    make();
+    fetch(url).then(function (r) { if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer(); })
+      .then(function (d) { A.raw[name] = d; decode(name); })
+      .catch(function (e) { if (window.console) console.warn('Sky Bounce: sound not loaded: ' + (e && e.message ? e.message : name)); });
   };
   A.play = function (name, vol) {
     var c = A.ctx, b = A.bufs[name];
@@ -56,7 +75,7 @@ private fun audioInit() {
     if (!c) return;
     if (on || document.hidden) c.suspend(); else c.resume().then(sync, function () {});
   };
-  ['pointerdown', 'keydown', 'touchend'].forEach(function (e) { window.addEventListener(e, unlock, true); });
+  ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend', 'keydown', 'keyup'].forEach(function (e) { window.addEventListener(e, unlock, true); });
   document.addEventListener('visibilitychange', function () { A.hold(A.held); });
   window.__skyAudio = A;
 })()""",
