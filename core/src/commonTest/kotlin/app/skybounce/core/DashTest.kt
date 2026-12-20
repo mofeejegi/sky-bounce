@@ -32,7 +32,7 @@ class DashTest {
             run.step(autopilot(run, step++), cfg.fixedStep, events)
             assertEquals(RunStatus.Playing, run.status)
         }
-        assertTrue(run.score > 50, "the pilot climbs in a minute: ${run.score} m")
+        assertTrue(run.score > 50, "the pilot climbs in a turn: ${run.score} m")
     }
 
     @Test fun twoTurnsWithTheSameInputAreTheSameTurn() {
@@ -47,12 +47,12 @@ class DashTest {
     }
 
     @Test fun theClockCountsDownInWholeSeconds() {
-        assertEquals(60, Dash.secondsLeft(0.0))
-        assertEquals(60, Dash.secondsLeft(0.01))
-        assertEquals(59, Dash.secondsLeft(1.0))
-        assertEquals(1, Dash.secondsLeft(59.5))
-        assertEquals(0, Dash.secondsLeft(60.0))
-        assertEquals(0, Dash.secondsLeft(75.0))
+        assertEquals(90, Dash.secondsLeft(0.0))
+        assertEquals(90, Dash.secondsLeft(0.01))
+        assertEquals(89, Dash.secondsLeft(1.0))
+        assertEquals(1, Dash.secondsLeft(89.5))
+        assertEquals(0, Dash.secondsLeft(90.0))
+        assertEquals(0, Dash.secondsLeft(105.0))
     }
 
     @Test fun theBoardKeepsTheTenBestInOrder() {

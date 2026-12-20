@@ -460,14 +460,14 @@ private fun miniShots(out: File) {
     }
 }
 
-/** The 60-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
+/** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
 private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         run(10, auto = false); save("dash_0_menu")
         controller.open(Screen.Dash); run(10, auto = false); save("dash_1_start_touch")
         controller.playRace(1); run(60, auto = false); save("dash_2_count")
         run(60 * 30); save("dash_3_turn")
-        run(60 * 60, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
+        run(60 * 90, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
         println("dash 1p: ${controller.overlay}, entry ${controller.entryPlayer}, time ${controller.run.time}")
         "MOF".forEach { controller.typeInitial(it) }; run(5, auto = false); save("dash_5_typed")
         controller.confirmInitials(); run(10, auto = false); save("dash_6_board")
@@ -506,7 +506,7 @@ private fun dashShots(out: File) {
             run(1)
         }
         both(60 * 25); save("dash2_2_turn")
-        both(60 * 60); run(10, auto = false); save("dash2_3_result")
+        both(60 * 90); run(10, auto = false); save("dash2_3_result")
         println("dash 2p: ${controller.overlay}, entry ${controller.entryPlayer}, queue places ${controller.places.toList()}")
         while (controller.entryPlayer >= 0) { "PL".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
         run(10, auto = false); save("dash2_4_board")

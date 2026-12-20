@@ -7,7 +7,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 /**
- * `--event` starts the game for a stand at an event: it opens on the 60-Second Dash, in a wide window,
+ * `--event` starts the game for a stand at an event: it opens on the 90-Second Dash, in a wide window,
  * and always returns to it (see `eventStart`).
  */
 fun main(args: Array<String>) {

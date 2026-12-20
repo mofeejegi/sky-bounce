@@ -316,7 +316,7 @@ private fun KickerPill(text: String) {
         modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x29F2A541)).padding(horizontal = 12.dp, vertical = 6.dp))
 }
 
-// ---------------------------------------------------------------- the 60-Second Dash
+// ---------------------------------------------------------------- the 90-Second Dash
 
 private val Coral = Color(0xFFD9604C)
 
@@ -387,7 +387,7 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
     val entering = controller.entryPlayer
     val two = o.scores.size == 2
     OverlayCard {
-        KickerPill(if (two) "60-SECOND DASH · 2 PLAYERS" else "60-SECOND DASH")
+        KickerPill(if (two) "90-SECOND DASH · 2 PLAYERS" else "90-SECOND DASH")
         Spacer(Modifier.height(8.dp))
         if (two) {
             val lead = if (o.scores[0] == o.scores[1]) -1 else if (o.scores[0] > o.scores[1]) 0 else 1

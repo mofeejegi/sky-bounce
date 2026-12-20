@@ -1,6 +1,6 @@
 # Sky Bounce
 
-An endless trampoline climb, and a sixty-second race up the same sky for one or two players, built with Kotlin Multiplatform and Compose Multiplatform for Android, iOS, desktop and the web, from one codebase and with no game engine.
+An endless trampoline climb, and a ninety-second race up the same sky for one or two players, built with Kotlin Multiplatform and Compose Multiplatform for Android, iOS, desktop and the web, from one codebase and with no game engine.
 
 She bounces by herself; you only steer. Climb a sky of floating trampolines, land in the middle for a PERFECT, and keep going up, from Earth to the Moon, Mars, Jupiter and Europa.
 
@@ -14,11 +14,11 @@ The worlds are there because I love planetary bodies and other worlds. A run cli
 
 It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026), whose theme is **SHIFT**. That is a happy coincidence. The game was not made for the jam: it was already being built, worlds and all, when I came across it, and my liking for planets happened to line up with the theme: the whole journey is a shift from one world to the next.
 
-## The 60-Second Dash: made for a stand at an event
+## The 90-Second Dash: made for a stand at an event
 
-The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and walk away from.
+The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and a half and walk away from.
 
-- **One minute, one sky.** Every turn is the same sky from the same trampoline, for exactly sixty seconds after a count of three. The score is how high she got.
+- **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, for exactly ninety seconds after a count of three. The score is how high she got.
 - **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached.
 - **A board on the machine.** A turn that makes the top ten asks for three initials. The ten best are kept on that machine and can be cleared at the start of a day.
 - **A ghost to beat.** The run at the top of the board is replayed beside the next player, as a pale shape with its initials, and its height is the ribbon across the sky.
@@ -40,7 +40,7 @@ On the web, add `?event` to the address: <https://sky-bounce-2e2bb.web.app/?even
 - **A fall is not the end.** A run only ends five trampolines below her highest landing.
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
-- **The 60-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
+- **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that put one section of the sky against the clock.
 - **A one-minute practice sky** teaches all of it the first time, with a thumb on the sky, a tilted phone or a keyboard.
 
@@ -72,7 +72,7 @@ What the experiment has shown so far:
 
 ```sh
 ./gradlew :desktopApp:run                         # desktop window
-./gradlew :desktopApp:run --args="--event"        # desktop, opening on the 60-Second Dash for a stand
+./gradlew :desktopApp:run --args="--event"        # desktop, opening on the 90-Second Dash for a stand
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun     # web (Wasm); jsBrowserDevelopmentRun for JS
 ./gradlew :androidApp:installDebug                # Android, debug
 ./gradlew :androidApp:installProfile              # Android, optimised and non-debuggable

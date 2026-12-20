@@ -23,12 +23,12 @@ const val PROFILE_KEY = "skybounce-profile"
 /** The single personal best that earlier versions saved; read once to carry it into the profile. */
 const val BEST_KEY = "skybounce-best"
 
-/** The 60-Second Dash's leaderboard, and the run of whoever is at the top of it (its ghost). */
+/** The 90-Second Dash's leaderboard, and the run of whoever is at the top of it (its ghost). */
 const val DASH_BOARD_KEY = "skybounce-dash-board"
 const val DASH_GHOST_KEY = "skybounce-dash-ghost"
 
 /**
- * True where the game was started for a stand at an event: it opens on the 60-Second Dash and always
+ * True where the game was started for a stand at an event: it opens on the 90-Second Dash and always
  * returns to it, with no way into the shop, the settings or anybody's save. The web has it as `?event`
  * and the desktop as the `--event` argument; a phone app never starts this way.
  */

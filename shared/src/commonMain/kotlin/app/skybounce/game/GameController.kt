@@ -90,11 +90,11 @@ sealed interface Overlay {
     data class GameOver(val summary: RunSummary) : Overlay
     /** A mini-game ended: [won] in [centis] hundredths of a second, or lost. [best] is its best time after this one (0: none yet). */
     data class MiniOver(val game: MiniGame, val won: Boolean, val centis: Int, val best: Int, val newBest: Boolean) : Overlay
-    /** A turn of the 60-Second Dash ended: the height each player reached (one or two of them). */
+    /** A turn of the 90-Second Dash ended: the height each player reached (one or two of them). */
     data class DashOver(val scores: List<Int>) : Overlay
 }
 
-/** A turn of the 60-Second Dash in progress: how many are playing it side by side (1 or 2). */
+/** A turn of the 90-Second Dash in progress: how many are playing it side by side (1 or 2). */
 class Race(val players: Int)
 
 /**
@@ -571,7 +571,7 @@ class GameController(
     }
 
 
-    // ---- The 60-Second Dash ------------------------------------------------------
+    // ---- The 90-Second Dash ------------------------------------------------------
 
     /** The Dash's leaderboard, kept on this machine, and the run of whoever is at the top of it. */
     val board: DashBoard = DashBoard.decode(store.get(DASH_BOARD_KEY))
@@ -617,7 +617,7 @@ class GameController(
     private val entryQueue = ArrayDeque<Int>()
 
     /**
-     * Starts a turn of the Dash for [players] (1 or 2): the fixed sky, a count of three, then sixty
+     * Starts a turn of the Dash for [players] (1 or 2): the fixed sky, a count of three, then ninety
      * seconds. Like a mini-game it is not banked: no stars, bests, scores or missions come of it.
      */
     fun playRace(players: Int, ribbon: Int = board.best) {

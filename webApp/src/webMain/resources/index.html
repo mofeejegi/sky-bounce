@@ -213,7 +213,7 @@
             // PLAY then starts on the trampoline just under it, and nothing from that run is saved.
             var tryAt = /[?&]try=(\w+)/.exec(location.search);
             if (tryAt) window.__skyStart = tryAt[1] === "hoops" ? 95 : tryAt[1] === "meteors" ? 125 : tryAt[1] === "chase" ? 377 : tryAt[1] === "springs" ? 113 : tryAt[1] === "seesaw" ? 287 : (parseInt(tryAt[1], 10) >= 0 ? parseInt(tryAt[1], 10) : -1);
-            // ?event: for a stand at an event. The game opens on the 60-Second Dash and always returns to it.
+            // ?event: for a stand at an event. The game opens on the 90-Second Dash and always returns to it.
             if (/[?&]event\b/.test(location.search)) window.__skyEvent = true;
             var script = document.createElement("script");
             script.src = /[?&]js\b/.test(location.search) ? "originJsWebApp.js" : "webApp.js";

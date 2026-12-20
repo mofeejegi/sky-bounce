@@ -5,14 +5,14 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The 60-Second Dash: one fixed sky, the same for everybody, climbed against the clock. A turn always
+ * The 90-Second Dash: one fixed sky, the same for everybody, climbed against the clock. A turn always
  * lasts [SECONDS]; the score is the highest she got. A fall never ends it (the presentation layer
  * carries her back to her highest trampoline, which costs time). Nothing of a profile goes into it:
  * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
  * a stand, all play exactly the same turn.
  */
 object Dash {
-    const val SECONDS = 60.0
+    const val SECONDS = 90.0
     /** The count before a turn starts, in seconds: time to find the keys. */
     const val COUNTDOWN = 3.0
     /** How many levels she may fall before she is carried back up. */
@@ -31,7 +31,7 @@ object Dash {
         keepsakesOwned = -1,
     )
 
-    /** Whole seconds left on the clock, as it is shown: 60 at the start, 0 when the turn is over. */
+    /** Whole seconds left on the clock, as it is shown: 90 at the start, 0 when the turn is over. */
     fun secondsLeft(time: Double): Int = kotlin.math.ceil(max(0.0, SECONDS - time) - 1e-9).toInt()
 }
 
@@ -95,7 +95,7 @@ class DashBoard {
 /**
  * Where she was through one turn of the Dash, [RATE] times a second: enough to show that turn again as
  * a ghost beside a later one. Everybody plays the same sky on the same clock, so a place and a time are
- * all a ghost needs. Positions are whole world units; a turn is about 3,600 characters when saved.
+ * all a ghost needs. Positions are whole world units; a turn is about 5,400 characters when saved.
  */
 class DashTrace {
     private val xs = ArrayList<Int>()

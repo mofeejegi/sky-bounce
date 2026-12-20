@@ -300,7 +300,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             // Everything below the two big buttons is one of three things, each drawn one way wherever it
             // is: a row (somewhere to go, or a switch), the missions panel, or a tile.
             MenuRow(
-                "60-SECOND DASH", if (controller.board.best > 0) "one sky, one minute · top of the board ${grouped(controller.board.best)} m" else "one sky, one minute · how high can you get?",
+                "90-SECOND DASH", if (controller.board.best > 0) "one sky, ninety seconds · top of the board ${grouped(controller.board.best)} m" else "one sky, ninety seconds · how high can you get?",
                 icon = { Image(art.pickups.getValue(PickupKind.Dash), null, Modifier.size(28.dp)) },
                 trailing = { RowNote(if (touch) "1 player" else "1 or 2 players") },
             ) { controller.open(Screen.Dash) }
@@ -482,7 +482,7 @@ private fun SettingRow(title: String, about: String, on: Boolean, onClick: () ->
     }
 }
 
-// ---------------------------------------------------------------- the 60-Second Dash
+// ---------------------------------------------------------------- the 90-Second Dash
 
 /**
  * Where a turn of the Dash starts: what it is, one player or two, and the board. Two players need a
@@ -493,8 +493,8 @@ private fun SettingRow(title: String, about: String, on: Boolean, onClick: () ->
 fun BoxScope.DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
     var sure by remember { mutableIntStateOf(0) }
     controller.boardVersion // read: recompose when the board changes
-    SubScreen("60-SECOND DASH", controller, art, top = 170.dp, home = controller.event) {
-        Text("Sixty seconds. One sky. How high can you get?", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp)
+    SubScreen("90-SECOND DASH", controller, art, top = 170.dp, home = controller.event) {
+        Text("Ninety seconds. One sky. How high can you get?", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp)
         Spacer(Modifier.height(3.dp))
         Text(
             "Everybody climbs the same sky from the same trampoline. A fall costs time, never the turn: the clouds carry her back up. Stars, bests and missions are not counted here.",

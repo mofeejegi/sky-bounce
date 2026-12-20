@@ -1770,7 +1770,7 @@ private fun DrawScope.drawGhosts(f: Frame) {
 private val RACE_GHOST = ColorFilter.tint(Color(0xFFFFE9A8), BlendMode.SrcIn)
 
 /**
- * The 60-Second Dash's ghost: where whoever is at the top of the board was at this moment of their own
+ * The 90-Second Dash's ghost: where whoever is at the top of the board was at this moment of their own
  * turn. A pale gold shape of her with their initials over it, faint enough never to be taken for her.
  */
 private fun DrawScope.drawRaceGhost(f: Frame) {
