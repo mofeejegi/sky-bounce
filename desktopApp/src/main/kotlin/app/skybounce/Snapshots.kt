@@ -50,7 +50,7 @@ internal class Shot(
     )
     private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
         Box(Modifier.fillMaxSize()) {
-            GameScreen(controller, touchControls = touch)
+            GameScreen(controller, touchControls = touch, staged = false)
             overlay?.invoke()
         }
     }
@@ -460,6 +460,61 @@ private fun miniShots(out: File) {
     }
 }
 
+/** The 60-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
+private fun dashShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        run(10, auto = false); save("dash_0_menu")
+        controller.open(Screen.Dash); run(10, auto = false); save("dash_1_start_touch")
+        controller.playRace(1); run(60, auto = false); save("dash_2_count")
+        run(60 * 30); save("dash_3_turn")
+        run(60 * 60, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
+        println("dash 1p: ${controller.overlay}, entry ${controller.entryPlayer}, time ${controller.run.time}")
+        "MOF".forEach { controller.typeInitial(it) }; run(5, auto = false); save("dash_5_typed")
+        controller.confirmInitials(); run(10, auto = false); save("dash_6_board")
+        println("dash board: ${controller.board.encode()}, places ${controller.places.toList()}")
+        controller.restart(); run(60 * 12); save("dash_7_ghost")
+        println("ghost at ${controller.ghost}, she at ${controller.run.player.x}, ${controller.run.player.y}")
+        controller.togglePause(); run(10, auto = false); save("dash_8_paused"); controller.togglePause()
+        controller.open(Screen.Dash); run(10, auto = false); save("dash_9_start_board")
+        close()
+    }
+    // the loading screen where pictures ship inside the app, and the game that follows it
+    run {
+        var nanos = 0L
+        val c = GameController(MemoryStore())
+        val scene = ImageComposeScene(780, 1688, Density(2f)) { GameScreen(c, touchControls = true) }
+        fun save(name: String) { File(out, "$name.png").writeBytes(scene.render(nanos).encodeToData(EncodedImageFormat.PNG)!!.bytes); println("wrote $name.png") }
+        repeat(12) { nanos += 16_666_667L; scene.render(nanos) }
+        save("dash_load_0")
+        var frames = 12
+        while (c.frame == 0L && frames < 600) { nanos += 16_666_667L; scene.render(nanos); frames++ }
+        println("loading screen: the game drew its first frame after $frames frames")
+        repeat(10) { nanos += 16_666_667L; scene.render(nanos) }
+        save("dash_load_1")
+        scene.close()
+    }
+    Shot(out, 1280, 800, touch = false).apply {
+        controller.open(Screen.Dash); run(10, auto = false); save("dash2_0_start")
+        controller.playRace(2); run(90, auto = false); save("dash2_1_count")
+        val second = controller.rival!!
+        var step = 0
+        fun both(frames: Int) = repeat(frames) {
+            if (controller.overlay is Overlay.DashOver) return@repeat
+            // the second player's pilot is a worse one: it plays every other frame
+            if (second.run.status == RunStatus.Playing && step % 2 == 0) autopilot(second.run, step).let { second.buttonSteer = if (it.steer > 0.3) 1 else if (it.steer < -0.3) -1 else 0; if (it.rescue) second.boost() }
+            step++
+            run(1)
+        }
+        both(60 * 25); save("dash2_2_turn")
+        both(60 * 60); run(10, auto = false); save("dash2_3_result")
+        println("dash 2p: ${controller.overlay}, entry ${controller.entryPlayer}, queue places ${controller.places.toList()}")
+        while (controller.entryPlayer >= 0) { "PL".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
+        run(10, auto = false); save("dash2_4_board")
+        println("dash 2p board: ${controller.board.encode()}")
+        close()
+    }
+}
+
 /** The launcher puzzle on the hoop run's cloud: at rest, as each trampoline is thrown up, the climb, and the top. */
 private fun liftShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
@@ -844,6 +899,7 @@ fun main(args: Array<String>) {
     if (only == null || "chase" in only) chaseShots(out)
     if (only == null || "lifts" in only) liftShots(out)
     if (only == null || "minis" in only) miniShots(out)
+    if (only == null || "dash" in only) dashShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)

@@ -144,6 +144,8 @@ fun BoxScope.Hud(controller: GameController, art: GameArt, touchControls: Boolea
     val bottomPad = if (touchControls) 128.dp else 52.dp // clear of the BOOST button (100 dp tall), or of the keyboard's boost marker
     val playing = hud.status == RunStatus.Playing
 
+    // two players have a HUD of their own: one clock, and a height for each half
+    if (controller.rival != null) { RaceHud(controller, two = true); return }
     val coach = controller.coach
     if (coach != null) {
         // the tutorial: its coach card takes the place of the height, stars and run buttons
@@ -151,7 +153,8 @@ fun BoxScope.Hud(controller: GameController, art: GameArt, touchControls: Boolea
     } else {
         TopBar(hud.status == RunStatus.Paused, controller, art)
     }
-    Box(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = bottomPad)) { FallMeter(hud.fall) }
+    if (controller.race != null) RaceHud(controller, two = false)
+    else Box(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = bottomPad)) { FallMeter(hud.fall) }
     if (touchControls) TouchControls(controller, hud.dash, playing, hud.rescue && playing, hud.boost)
     else if (coach == null) KeyMarkers(hud.dash, hud.rescue && playing, hud.boost)
     // the tutorial's thumb goes over the buttons it taps
@@ -261,6 +264,10 @@ fun RunOverlays(controller: GameController, art: GameArt) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
             Box(safe, contentAlignment = Alignment.Center) { SummaryCard(overlay.summary, controller, art) }
         }
+    } else if (overlay is Overlay.DashOver) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
+            Box(safe, contentAlignment = Alignment.Center) { DashCard(overlay, controller) }
+        }
     } else if (overlay is Overlay.MiniOver) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
             Box(safe, contentAlignment = Alignment.Center) { MiniCard(overlay, controller) }
@@ -272,7 +279,7 @@ fun RunOverlays(controller: GameController, art: GameArt) {
                 Spacer(Modifier.height(10.dp))
                 Text("Taking a breath.", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                if (controller.coach == null) {
+                if (controller.coach == null && controller.race == null) {
                     Kicker("MISSIONS", Modifier.fillMaxWidth())
                     MissionList(controller.observedProfile(), art)
                     Spacer(Modifier.height(12.dp))
@@ -281,7 +288,7 @@ fun RunOverlays(controller: GameController, art: GameArt) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     BigButton("CONTINUE", Modifier.weight(1f)) { controller.togglePause() }
-                    BigButton(if (controller.coach != null) "MENU" else "END RUN", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(Screen.Menu) }
+                    BigButton(if (controller.coach != null) "MENU" else if (controller.race != null) "END TURN" else "END RUN", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(if (controller.race != null) Screen.Dash else Screen.Menu) }
                 }
             } }
         }
@@ -307,6 +314,170 @@ private fun OverlayCard(content: @Composable ColumnScope.() -> Unit) {
 private fun KickerPill(text: String) {
     Text(text, color = Gold, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x29F2A541)).padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+// ---------------------------------------------------------------- the 60-Second Dash
+
+private val Coral = Color(0xFFD9604C)
+
+/**
+ * What the Dash adds to a run's HUD: the clock at the top, the count of three before it starts and,
+ * for two players, each half's height and keys in place of the one-player readout and buttons.
+ */
+@Composable
+private fun BoxScope.RaceHud(controller: GameController, two: Boolean) {
+    val left = controller.raceSeconds
+    val count = controller.raceCount
+    val paused = controller.hud.status == RunStatus.Paused
+    // the clock: plain until the last ten seconds, then the colour of a warning
+    // (one player keeps the height and the run buttons along the top, so the clock sits under them)
+    Column(Modifier.align(Alignment.TopCenter).padding(top = if (two) 10.dp else 58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "${left / 60}:${(left % 60).toString().padStart(2, '0')}",
+            color = if (left <= 10) Color.White else Ink, fontSize = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (left <= 10) Coral else Color(0xD9FFFFFF)).padding(horizontal = 18.dp, vertical = 4.dp)
+                .semantics { contentDescription = "$left seconds left" },
+        )
+        if (!two && controller.board.best > 0 && controller.ghostName.isNotEmpty()) {
+            controller.boardVersion // read: the board can change between turns
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "GHOST · ${controller.ghostName} · ${grouped(controller.board.best)} m", color = Ink.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(Glass).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+    if (two) {
+        val second = controller.rival
+        Row(Modifier.fillMaxSize()) {
+            for ((i, half) in listOf(controller, second).withIndex()) Box(Modifier.weight(1f).fillMaxSize().padding(12.dp)) {
+                // the best height so far, which is what the turn is scored on; the second player's sits clear of the clock and the pause button
+                if (half != null) Text(
+                    "P${i + 1}  ·  ${grouped(half.peak)} m", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp,
+                    modifier = Modifier.align(if (i == 0) Alignment.TopStart else Alignment.TopEnd).padding(end = if (i == 0) 0.dp else 52.dp).clip(RoundedCornerShape(50)).background(Color(0x99FFFFFF)).padding(horizontal = 13.dp, vertical = 7.dp),
+                )
+                Text(
+                    if (i == 0) "A  D  STEER  ·  W  BOOST  ·  S  DASH" else "←  →  STEER  ·  ↑  BOOST  ·  ↓  DASH",
+                    color = Ink.copy(alpha = 0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(50)).background(Glass).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+            IconChip(if (paused) HudIcon.Play else HudIcon.Pause, if (paused) "Resume" else "Pause") { controller.togglePause() }
+        }
+    }
+    if (count > 0 && !paused) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("GET READY", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB323392F)).padding(horizontal = 14.dp, vertical = 6.dp))
+        Spacer(Modifier.height(8.dp))
+        Text("$count", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Black, style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC142620), Offset(0f, 4f), 18f)))
+    }
+}
+
+/**
+ * How a turn of the Dash ended: the height (or both heights and who won), initials for a turn that made
+ * the board, and the board itself with the new turn marked on it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DashCard(o: Overlay.DashOver, controller: GameController) {
+    controller.boardVersion // read: recompose when a turn goes on the board
+    val board = controller.board
+    val entering = controller.entryPlayer
+    val two = o.scores.size == 2
+    OverlayCard {
+        KickerPill(if (two) "60-SECOND DASH · 2 PLAYERS" else "60-SECOND DASH")
+        Spacer(Modifier.height(8.dp))
+        if (two) {
+            val lead = if (o.scores[0] == o.scores[1]) -1 else if (o.scores[0] > o.scores[1]) 0 else 1
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (i in 0..1) Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (lead == i) Color(0x33F2A541) else Color(0x1423392F)).padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Kicker(if (lead == i) "PLAYER ${i + 1} WINS" else if (lead < 0) "PLAYER ${i + 1} · A DRAW" else "PLAYER ${i + 1}", color = if (lead == i) Gold else Muted)
+                    Text("${grouped(o.scores[i])} m", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
+                }
+            }
+        } else {
+            Text("${grouped(o.scores[0])} m", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+            val place = controller.places[0]
+            Text(
+                when {
+                    entering == 0 -> "That is on the board."
+                    place == 0 -> "Top of the board. Your run is the ghost now."
+                    place > 0 -> "Number ${place + 1} on the board."
+                    board.entries.size >= app.skybounce.core.DashBoard.SIZE -> "The board starts at ${grouped(board.entries.last().score)} m."
+                    else -> "Land a trampoline to get on the board."
+                },
+                color = if (place >= 0 || entering == 0) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+            )
+        }
+        if (entering >= 0) {
+            Spacer(Modifier.height(12.dp))
+            Kicker(if (two) "PLAYER ${entering + 1}: YOUR INITIALS" else "YOUR INITIALS", Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (i in 0 until app.skybounce.core.DashBoard.NAME_LENGTH) Box(
+                    Modifier.size(width = 46.dp, height = 54.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x1423392F))
+                        .border(2.dp, if (i == controller.entryName.length) Palette.amber else Color.Transparent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(controller.entryName.getOrNull(i)?.toString() ?: "", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Black) }
+            }
+            Spacer(Modifier.height(10.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                for (c in 'A'..'Z') LetterKey(c.toString()) { controller.typeInitial(c) }
+                LetterKey("DEL", wide = true) { controller.eraseInitial() }
+            }
+            Spacer(Modifier.height(12.dp))
+            BigButton("PUT IT ON THE BOARD", Modifier.fillMaxWidth()) { controller.confirmInitials() }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Kicker("THE BOARD", Modifier.fillMaxWidth())
+            Spacer(Modifier.height(4.dp))
+            DashBoardList(controller, marked = controller.places.filter { it >= 0 }, rows = 5)
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton(if (two) "REMATCH" else "PLAY AGAIN", Modifier.weight(1f)) { controller.restart() }
+                BigButton("DONE", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(Screen.Dash) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LetterKey(text: String, wide: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = if (wide) 62.dp else 36.dp, height = 38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x1F23392F))
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = if (wide) "Delete" else text },
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = Ink, fontSize = if (wide) 11.sp else 16.sp, fontWeight = FontWeight.ExtraBold) }
+}
+
+/** The Dash's board, best first: place, initials and height. [marked] places are the turns just made. */
+@Composable
+internal fun DashBoardList(controller: GameController, marked: List<Int> = emptyList(), rows: Int = app.skybounce.core.DashBoard.SIZE) {
+    controller.boardVersion // read: recompose when the board changes
+    val entries = controller.board.entries
+    if (entries.isEmpty()) {
+        Text("Nobody yet. The first turn goes straight to the top.", color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        return
+    }
+    // the top of the board, and always the rows just made, wherever they are
+    val shown = (entries.indices.take(rows) + marked).distinct().sorted()
+    for (i in shown) {
+        val e = entries.getOrNull(i) ?: continue
+        val mine = i in marked
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(10.dp)).background(if (mine) Color(0x33F2A541) else Color.Transparent).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${i + 1}", color = if (i == 0) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(26.dp))
+            Text(e.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
+            Text("${grouped(e.score)} m", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
 }
 
 /** How a mini-game ended: the time it was beaten in and the best time, or the goal again after a loss. */

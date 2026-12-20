@@ -1,6 +1,6 @@
 # Sky Bounce
 
-An endless trampoline climb, built with Kotlin Multiplatform and Compose Multiplatform for Android, iOS, desktop and the web, from one codebase and with no game engine.
+An endless trampoline climb, and a sixty-second race up the same sky for one or two players, built with Kotlin Multiplatform and Compose Multiplatform for Android, iOS, desktop and the web, from one codebase and with no game engine.
 
 She bounces by herself; you only steer. Climb a sky of floating trampolines, land in the middle for a PERFECT, and keep going up, from Earth to the Moon, Mars, Jupiter and Europa.
 
@@ -12,7 +12,26 @@ I built Sky Bounce to find out how far Kotlin Multiplatform (KMP) and Compose Mu
 
 The worlds are there because I love planetary bodies and other worlds. A run climbs outward through real places, from Earth to the Moon, Mars, Jupiter and Europa, and each one has its own gravity, air and ground.
 
-It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026), whose theme is **SHIFT**. That is a happy coincidence. The game was not made for the jam: it was already being built, worlds and all, when I came across it, and my liking for planets happened to line up with the theme: the whole journey is a shift from one world to the next. The project began on 15 November 2026, inside the jam's month.
+It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026), whose theme is **SHIFT**. That is a happy coincidence. The game was not made for the jam: it was already being built, worlds and all, when I came across it, and my liking for planets happened to line up with the theme: the whole journey is a shift from one world to the next.
+
+## The 60-Second Dash: made for a stand at an event
+
+The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and walk away from.
+
+- **One minute, one sky.** Every turn is the same sky from the same trampoline, for exactly sixty seconds after a count of three. The score is how high she got.
+- **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached.
+- **A board on the machine.** A turn that makes the top ten asks for three initials. The ten best are kept on that machine and can be cleared at the start of a day.
+- **A ghost to beat.** The run at the top of the board is replayed beside the next player, as a pale shape with its initials, and its height is the ribbon across the sky.
+- **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
+- **It looks after itself.** Started for a stand, the game opens on the Dash and always returns to it: a result nobody has touched for 25 seconds gives way to the start screen, and there is no way from it into the shop, the settings or anybody's save.
+
+To start it for a stand:
+
+```sh
+./gradlew :desktopApp:run --args="--event"     # desktop, in a wide window
+```
+
+On the web, add `?event` to the address: <https://sky-bounce-2e2bb.web.app/?event>. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
 
 ## What is in the game
 
@@ -21,6 +40,7 @@ It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026)
 - **A fall is not the end.** A run only ends five trampolines below her highest landing.
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
+- **The 60-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that put one section of the sky against the clock.
 - **A one-minute practice sky** teaches all of it the first time, with a thumb on the sky, a tilted phone or a keyboard.
 
@@ -31,7 +51,7 @@ Every rule, number and control is in **[GAME_RULES.md](GAME_RULES.md)**.
 What the experiment has shown so far:
 
 - **Almost all of it is shared.** About 11,000 lines of Kotlin are common to every platform: 3,300 for the simulation (`core/`) and 7,750 for the renderer, HUD, menus and input (`shared/`). The code that is written per platform comes to about 700 lines of Kotlin and Swift, plus the web page that loads the game.
-- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 87 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
+- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 95 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
 - **One renderer.** A run is drawn on a single Compose canvas: painted sprites, a jointed character, text and effects. There is no game engine underneath.
 - **What each platform still needed for itself:** a way to play sound (SoundPool and AudioTrack on Android, AVAudioPlayer on iOS, Web Audio in a browser, a software mixer on the desktop), the motion sensor for tilt steering, somewhere to keep the save, and an entry point.
 - **The web took the most work.** A first visit downloads about 26 MB, so the game has its own loading screen that retries pictures; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -52,6 +72,7 @@ What the experiment has shown so far:
 
 ```sh
 ./gradlew :desktopApp:run                         # desktop window
+./gradlew :desktopApp:run --args="--event"        # desktop, opening on the 60-Second Dash for a stand
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun     # web (Wasm); jsBrowserDevelopmentRun for JS
 ./gradlew :androidApp:installDebug                # Android, debug
 ./gradlew :androidApp:installProfile              # Android, optimised and non-debuggable
@@ -71,7 +92,7 @@ What the tests cover, how the web version is published, how the sound is made an
 
 ## How it was made
 
-The design and every decision in it are mine. The code was written with AI assistance: the game began on 15 November 2026 as a small browser prototype made with ChatGPT (called Springbound), and was rebuilt and grown from there in Kotlin with Claude Code. The pictures were painted by GPT image generation from the written prompts in `art/prompts` and cut into sprites by `art/build.mjs`. Every sound and the music are synthesized by `audio/build.mjs`; nothing is sampled or downloaded.
+The design and every decision in it are mine. The code was written with AI assistance: the game began as a small browser prototype made with ChatGPT (called Springbound), and was rebuilt and grown from there in Kotlin with Claude Code. The pictures were painted by GPT image generation from the written prompts in `art/prompts` and cut into sprites by `art/build.mjs`. Every sound and the music are synthesized by `audio/build.mjs`; nothing is sampled or downloaded.
 
 ## Licence
 

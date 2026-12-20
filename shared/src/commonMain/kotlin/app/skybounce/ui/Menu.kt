@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.skybounce.core.Daily
 import app.skybounce.core.Mission
+import app.skybounce.core.PickupKind
 import app.skybounce.core.Profile
 import app.skybounce.core.Shop
 import app.skybounce.core.Upgrade
@@ -208,7 +209,7 @@ private fun RowScope.Toggle(label: String, on: Boolean, onClick: () -> Unit) {
  * bar, and its scrolling content ends with that much padding so the last row can be scrolled clear.
  */
 @Composable
-private fun BoxScope.SubScreen(title: String, controller: GameController, art: GameArt, top: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+private fun BoxScope.SubScreen(title: String, controller: GameController, art: GameArt, top: Dp = 0.dp, home: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val profile = controller.observedProfile()
     val edges = WindowInsets.safeDrawing
     Column(
@@ -216,7 +217,8 @@ private fun BoxScope.SubScreen(title: String, controller: GameController, art: G
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            // (a screen that is the game's first screen, as the Dash is at a stand, has nowhere to go back to and no stars to show)
+            if (!home) Text(
                 "‹  BACK", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Glass).clickable(role = Role.Button) { controller.open(Screen.Menu) }.padding(horizontal = 14.dp, vertical = 9.dp),
             )
@@ -224,7 +226,7 @@ private fun BoxScope.SubScreen(title: String, controller: GameController, art: G
             Text(title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Glass).padding(horizontal = 14.dp, vertical = 8.dp))
             Spacer(Modifier.weight(1f))
-            StarBalance(profile.stars, art)
+            if (!home) StarBalance(profile.stars, art)
         }
         Spacer(Modifier.height(top))
         // a screen that leaves room above its panel (the shop) shows her there
@@ -245,6 +247,7 @@ private fun BoxScope.SubScreen(title: String, controller: GameController, art: G
 fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
     val profile = controller.observedProfile()
     var viewing by remember { mutableIntStateOf(profile.world) }
+    controller.boardVersion // read: the Dash's row shows the top of its board
     val day = controller.day
     Column(
         // the scroll area is the whole window; the safe-area padding is inside it, so the content
@@ -294,35 +297,28 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
                 ) { controller.play(true) }
             }
             Spacer(Modifier.height(10.dp))
-            // the hard mode: a switch for the runs that follow (both PLAY and the daily sky)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(if (profile.noBoost) NoBoostBrush else Brush.linearGradient(listOf(Glass, Glass)))
-                    .clickable(role = Role.Switch) { controller.toggleNoBoost() }
-                    .semantics { contentDescription = "No boost mode ${if (profile.noBoost) "on" else "off"}" }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(if (profile.noBoost) Color.White else Color(0x4D23392F)))
-                Spacer(Modifier.width(8.dp))
-                Text("NO BOOST MODE ${if (profile.noBoost) "ON" else "OFF"}", color = if (profile.noBoost) Color.White else Ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                Text("  ·  hard: no second wind", color = if (profile.noBoost) Color(0xD9FFFFFF) else Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(10.dp))
+            // Everything below the two big buttons is one of three things, each drawn one way wherever it
+            // is: a row (somewhere to go, or a switch), the missions panel, or a tile.
+            MenuRow(
+                "60-SECOND DASH", if (controller.board.best > 0) "one sky, one minute · top of the board ${grouped(controller.board.best)} m" else "one sky, one minute · how high can you get?",
+                icon = { Image(art.pickups.getValue(PickupKind.Dash), null, Modifier.size(28.dp)) },
+                trailing = { RowNote(if (touch) "1 player" else "1 or 2 players") },
+            ) { controller.open(Screen.Dash) }
+            Spacer(Modifier.height(8.dp))
             // one section of the sky at a time, against the clock
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card)
-                    .clickable(role = Role.Button) { controller.open(Screen.Minis) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(art.launcher[0], null, Modifier.height(26.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("MINI-GAMES", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                    Text(MiniGame.entries.joinToString(" · ") { it.title.lowercase() }, color = Muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                val beaten = MiniGame.entries.count { controller.miniBest(it) > 0 }
-                Text("$beaten of ${MiniGame.entries.size} beaten", color = Muted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-            }
+            MenuRow(
+                "MINI-GAMES", MiniGame.entries.joinToString(" · ") { it.title.lowercase() },
+                icon = { Image(art.launcher[0], null, Modifier.height(26.dp)) },
+                trailing = { RowNote("${MiniGame.entries.count { controller.miniBest(it) > 0 }} of ${MiniGame.entries.size} beaten") },
+            ) { controller.open(Screen.Minis) }
+            Spacer(Modifier.height(8.dp))
+            // the hard mode: a switch for the runs that follow (both PLAY and the daily sky)
+            MenuRow(
+                "NO BOOST MODE", "hard: no second wind",
+                icon = { RowIcon(RowGlyph.NoBoost, if (profile.noBoost) Color(0xFF8E5BD0) else Ink) },
+                trailing = { Switch(profile.noBoost, Color(0xFF8E5BD0)) },
+                role = Role.Switch, description = "No boost mode ${if (profile.noBoost) "on" else "off"}",
+            ) { controller.toggleNoBoost() }
             Spacer(Modifier.height(10.dp))
             Panel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,28 +338,15 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             }
             Spacer(Modifier.height(10.dp))
             // every setting has a screen of its own
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Glass)
-                    .clickable(role = Role.Button) { controller.open(Screen.Settings) }.padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Text("SETTINGS", color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                Text(
-                    "  ·  sound, music, aim dots${if (controller.tiltAvailable) ", tilt to steer" else ""}",
-                    color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Glass)
-                    .clickable(role = Role.Button) { controller.startTutorial() }.padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
-            ) {
-                Image(art.thumb, null, Modifier.height(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("HOW TO PLAY", color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                Text("  ·  a one-minute practice sky", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
+            MenuRow(
+                "SETTINGS", "sound, music, aim dots${if (controller.tiltAvailable) ", tilt to steer" else ""}",
+                icon = { RowIcon(RowGlyph.Settings, Ink) },
+            ) { controller.open(Screen.Settings) }
+            Spacer(Modifier.height(8.dp))
+            MenuRow(
+                "HOW TO PLAY", "a one-minute practice sky",
+                icon = { Image(art.thumb, null, Modifier.height(26.dp)) },
+            ) { controller.startTutorial() }
             Spacer(Modifier.height(10.dp))
             Text(
                 if (touch && controller.tilting) "TILT TO STEER · DASH · BOOST ONCE PER LANDING" else if (touch) "TAP LEFT OR RIGHT OF HER TO STEER · DASH · BOOST ONCE PER LANDING" else "← → STEER · SPACE BOOST · SHIFT DASH · P PAUSE · ENTER PLAY",
@@ -372,6 +355,73 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             )
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+/**
+ * One row of the main menu: a picture, a name, a line about it and, at the end, a note, a switch or
+ * the arrow that says it leads somewhere. Every row that is somewhere to go or something to switch is
+ * this, so they are all one height, one shape and one type.
+ */
+@Composable
+private fun MenuRow(
+    title: String, sub: String, icon: @Composable () -> Unit, trailing: (@Composable () -> Unit)? = null,
+    role: Role = Role.Button, description: String? = null, onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).clickable(role = role, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp, maxLines = 1)
+            Text(sub, color = Muted, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (trailing != null) trailing() else RowIcon(RowGlyph.Go, Muted, 14.dp)
+    }
+}
+
+/** The short note at the end of a menu row. */
+@Composable
+private fun RowNote(text: String) {
+    Text(text, color = Muted, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+}
+
+private enum class RowGlyph { Go, Settings, NoBoost }
+
+/** The few menu pictures that are drawn, not painted: an arrow, two sliders, a boost struck out. */
+@Composable
+private fun RowIcon(glyph: RowGlyph, color: Color, size: Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.minDimension
+        val line = w * 0.11f
+        when (glyph) {
+            RowGlyph.Go -> {
+                drawLine(color, Offset(w * 0.35f, w * 0.2f), Offset(w * 0.68f, w * 0.5f), line, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.68f, w * 0.5f), Offset(w * 0.35f, w * 0.8f), line, StrokeCap.Round)
+            }
+            RowGlyph.Settings -> for ((y, knob) in listOf(0.3f to 0.68f, 0.7f to 0.32f)) {
+                drawLine(color, Offset(w * 0.08f, w * y), Offset(w * 0.92f, w * y), line, StrokeCap.Round)
+                drawCircle(Color.White, w * 0.17f, Offset(w * knob, w * y))
+                drawCircle(color, w * 0.17f, Offset(w * knob, w * y), style = androidx.compose.ui.graphics.drawscope.Stroke(line))
+            }
+            RowGlyph.NoBoost -> {
+                drawCircle(color, w * 0.4f, style = androidx.compose.ui.graphics.drawscope.Stroke(line))
+                drawLine(color, Offset(w * 0.22f, w * 0.78f), Offset(w * 0.78f, w * 0.22f), line, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+/** A switch: a track with a knob at the end it is set to. */
+@Composable
+private fun Switch(on: Boolean, color: Color = Color(0xFF3FAE86)) {
+    Box(Modifier.size(width = 46.dp, height = 26.dp).clip(RoundedCornerShape(50)).background(if (on) color else Color(0x3323392F)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.padding(horizontal = 3.dp).size(20.dp).clip(CircleShape).background(Color.White))
     }
 }
 
@@ -428,10 +478,52 @@ private fun SettingRow(title: String, about: String, on: Boolean, onClick: () ->
             Text(about, color = Muted, fontSize = 11.5.sp, lineHeight = 15.sp)
         }
         Spacer(Modifier.width(12.dp))
-        // the switch: a track with a knob at the end it is set to
-        Box(Modifier.size(width = 46.dp, height = 26.dp).clip(RoundedCornerShape(50)).background(if (on) Color(0xFF3FAE86) else Color(0x3323392F)), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.padding(horizontal = 3.dp).size(20.dp).clip(CircleShape).background(Color.White))
+        Switch(on)
+    }
+}
+
+// ---------------------------------------------------------------- the 60-Second Dash
+
+/**
+ * Where a turn of the Dash starts: what it is, one player or two, and the board. Two players need a
+ * keyboard, so that button is only offered where there is one ([twoPlayers]). At a stand this is the
+ * game's first screen and the only one.
+ */
+@Composable
+fun BoxScope.DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
+    var sure by remember { mutableIntStateOf(0) }
+    controller.boardVersion // read: recompose when the board changes
+    SubScreen("60-SECOND DASH", controller, art, top = 170.dp, home = controller.event) {
+        Text("Sixty seconds. One sky. How high can you get?", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp)
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Everybody climbs the same sky from the same trampoline. A fall costs time, never the turn: the clouds carry her back up. Stars, bests and missions are not counted here.",
+            color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigButton("1 PLAYER", Modifier.weight(1f), sub = if (controller.board.best > 0) "against the board's ghost" else "set the first height") { controller.playRace(1) }
+            if (twoPlayers) BigButton("2 PLAYERS", Modifier.weight(1f), brush = Amber, color = Color(0xFF4A3008), sub = "side by side, one keyboard") { controller.playRace(2) }
         }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (twoPlayers) "1 PLAYER: ← → STEER · SPACE BOOST · SHIFT DASH\n2 PLAYERS: A D · W · S  AND  ← → · ↑ · ↓" else "TOUCH LEFT OR RIGHT OF HER TO STEER · DASH · BOOST ONCE PER LANDING",
+            color = Ink.copy(alpha = 0.75f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Soft).padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+        Divider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Kicker("THE BOARD")
+            Spacer(Modifier.weight(1f))
+            // emptied at the start of a day at a stand: asked twice, since it cannot be undone
+            if (controller.board.entries.isNotEmpty()) Text(
+                if (sure == 0) "CLEAR" else "TAP AGAIN TO CLEAR", color = if (sure == 0) Muted else Color(0xFFD9604C), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { if (sure == 0) sure = 1 else { sure = 0; controller.clearBoard() } }.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        DashBoardList(controller)
+        Spacer(Modifier.height(4.dp))
     }
 }
 

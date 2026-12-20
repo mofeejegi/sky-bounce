@@ -1,0 +1,117 @@
+package app.skybounce.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class DashTest {
+    @Test fun theSkyIsTheSameForEverybody() {
+        // nothing of a profile goes into it: two fresh runs are the same sky, level for level
+        val a = Run().also { it.configure(Dash.config()); it.start() }
+        val b = Run().also { it.configure(Dash.config(Config(dashCap = 5, starRadius = 99.0))); it.start() }
+        assertEquals(a.platforms.size, b.platforms.size)
+        for (i in a.platforms.indices) {
+            assertEquals(a.platforms[i].x, b.platforms[i].x)
+            assertEquals(a.platforms[i].type, b.platforms[i].type)
+        }
+        assertEquals(Dash.SEED, a.cfg.seed)
+        assertEquals(0, a.cfg.startWorld)
+        assertTrue(a.cfg.boost)
+    }
+
+    @Test fun nothingButTheClockEndsATurn() {
+        val cfg = Dash.config()
+        assertTrue(!cfg.chases, "no Keeper in a turn")
+        // the pilot plays a whole turn: the run is still going when the clock runs out
+        val run = Run().also { it.configure(cfg); it.start() }
+        val events = ArrayList<GameEvent>()
+        var step = 0
+        while (run.time < Dash.SECONDS) {
+            run.step(autopilot(run, step++), cfg.fixedStep, events)
+            assertEquals(RunStatus.Playing, run.status)
+        }
+        assertTrue(run.score > 50, "the pilot climbs in a minute: ${run.score} m")
+    }
+
+    @Test fun twoTurnsWithTheSameInputAreTheSameTurn() {
+        fun turn(): Int {
+            val run = Run().also { it.configure(Dash.config()); it.start() }
+            val events = ArrayList<GameEvent>()
+            var step = 0
+            while (run.time < 20.0) run.step(autopilot(run, step++), run.cfg.fixedStep, events)
+            return run.score
+        }
+        assertEquals(turn(), turn())
+    }
+
+    @Test fun theClockCountsDownInWholeSeconds() {
+        assertEquals(60, Dash.secondsLeft(0.0))
+        assertEquals(60, Dash.secondsLeft(0.01))
+        assertEquals(59, Dash.secondsLeft(1.0))
+        assertEquals(1, Dash.secondsLeft(59.5))
+        assertEquals(0, Dash.secondsLeft(60.0))
+        assertEquals(0, Dash.secondsLeft(75.0))
+    }
+
+    @Test fun theBoardKeepsTheTenBestInOrder() {
+        val board = DashBoard()
+        assertEquals(-1, board.placeOf(0), "a turn that never left the ground is not on the board")
+        assertEquals(0, board.add("abc", 300))
+        assertEquals(0, board.add("ZED", 400))
+        assertEquals(2, board.add("q", 100))
+        assertEquals("ZED", board.entries[0].name)
+        assertEquals("ABC", board.entries[1].name)
+        assertEquals("QAA", board.entries[2].name, "missing letters are A")
+        assertEquals(400, board.best)
+        // an equal height goes under the one that was there first
+        assertEquals(2, board.add("NEW", 300))
+        for (i in 0 until 10) board.add("FIL", 200)
+        assertEquals(DashBoard.SIZE, board.entries.size)
+        assertEquals(-1, board.placeOf(150), "below the last row of a full board")
+        assertEquals(-1, board.add("LOW", 200), "level with the last row of a full board")
+        assertTrue(board.entries.zipWithNext().all { (a, b) -> a.score >= b.score })
+    }
+
+    @Test fun theBoardIsSavedAndReadBack() {
+        val board = DashBoard()
+        board.add("AAA", 120); board.add("BOB", 480); board.add("x1!y", 250)
+        val back = DashBoard.decode(board.encode())
+        assertEquals(listOf("BOB", "XYA", "AAA"), back.entries.map { it.name })
+        assertEquals(listOf(480, 250, 120), back.entries.map { it.score })
+        // rubbish is left out, never thrown on
+        assertEquals(0, DashBoard.decode(null).entries.size)
+        assertEquals(0, DashBoard.decode("").entries.size)
+        assertEquals(1, DashBoard.decode("AAA:x,BBB:50,:70,CCC").entries.size)
+    }
+
+    @Test fun aTurnIsTracedAndShownAgain() {
+        val trace = DashTrace()
+        assertNull(trace.at(1.0))
+        // climbing 100 units a second, drifting right
+        var t = 0.0
+        while (t <= 10.0) { trace.record(t, 380.0 + t * 10, -t * 100); t += 1.0 / 120 }
+        val mid = assertNotNull(trace.at(5.0))
+        assertEquals(430f, mid.first, 2f)
+        assertEquals(-500f, mid.second, 10f)
+        assertNull(trace.at(11.0), "the ghost is gone once its turn is over")
+        // saved and read back, it is the same ghost
+        val back = DashTrace.decode(trace.encode())
+        assertEquals(trace.size, back.size)
+        val again = assertNotNull(back.at(5.0))
+        assertEquals(mid.first, again.first, 0.01f)
+        assertEquals(mid.second, again.second, 0.01f)
+        assertEquals(0, DashTrace.decode("not a trace").size)
+        assertEquals(0, DashTrace.decode("!!!!!").size)
+    }
+
+    @Test fun aWholeTurnFitsWhereASaveGoes() {
+        val trace = DashTrace()
+        var t = 0.0
+        while (t <= Dash.SECONDS + 5) { trace.record(t, 760.0, -t * 300); t += 1.0 / 120 }
+        assertEquals(DashTrace.MAX, trace.size, "no more than one turn is kept")
+        // (the desktop keeps a save in Java preferences, which hold 8,192 characters a value)
+        assertTrue(trace.encode().length < 8192, "${trace.encode().length} characters")
+    }
+}

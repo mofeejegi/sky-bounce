@@ -16,3 +16,5 @@ actual fun reportProblem(where: String, problem: Throwable): Boolean = false
 actual fun debugSkip(): Int = -1
 actual fun debugStart(): Int = -1
 actual fun debugStat(text: String) {}
+
+actual fun eventStart(): Boolean = false

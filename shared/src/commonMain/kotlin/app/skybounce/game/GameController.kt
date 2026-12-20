@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import app.skybounce.core.BedType
 import app.skybounce.core.Config
 import app.skybounce.core.Daily
+import app.skybounce.core.Dash
+import app.skybounce.core.DashBoard
+import app.skybounce.core.DashTrace
 import app.skybounce.core.GameEvent
 import app.skybounce.core.Mission
 import app.skybounce.core.PickupKind
@@ -28,6 +31,10 @@ import app.skybounce.platform.debugStart
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.BEST_KEY
 import app.skybounce.platform.KeyValueStore
+import app.skybounce.platform.MemoryStore
+import app.skybounce.platform.DASH_BOARD_KEY
+import app.skybounce.platform.DASH_GHOST_KEY
+import app.skybounce.platform.eventStart
 import app.skybounce.platform.PROFILE_KEY
 import app.skybounce.platform.SilentAudio
 import kotlin.math.abs
@@ -42,7 +49,7 @@ import kotlin.time.ExperimentalTime
 fun epochSeconds(): Long = Clock.System.now().epochSeconds
 
 /** Which full screen is showing. [Game] is a run in progress (or its summary); the rest are menus. */
-enum class Screen { Menu, Game, Shop, Journal, Scores, Minis, Settings }
+enum class Screen { Menu, Game, Shop, Journal, Scores, Minis, Settings, Dash }
 
 /**
  * A mini-game: one section of the sky played by itself, against the clock. The run starts on trampoline
@@ -83,13 +90,24 @@ sealed interface Overlay {
     data class GameOver(val summary: RunSummary) : Overlay
     /** A mini-game ended: [won] in [centis] hundredths of a second, or lost. [best] is its best time after this one (0: none yet). */
     data class MiniOver(val game: MiniGame, val won: Boolean, val centis: Int, val best: Int, val newBest: Boolean) : Overlay
+    /** A turn of the 60-Second Dash ended: the height each player reached (one or two of them). */
+    data class DashOver(val scores: List<Int>) : Overlay
 }
+
+/** A turn of the 60-Second Dash in progress: how many are playing it side by side (1 or 2). */
+class Race(val players: Int)
 
 /**
  * Composition root for one game session: owns the pure simulation, the fixed-step driver, the
  * presentation scene and the saved profile, and adapts normalized input and lifecycle to them.
  */
-class GameController(private val store: KeyValueStore, private val now: () -> Long = ::epochSeconds, audio: AudioOut = SilentAudio) {
+class GameController(
+    private val store: KeyValueStore, private val now: () -> Long = ::epochSeconds, audio: AudioOut = SilentAudio,
+    /** True for the second player's half of a two-player Dash: a silent game with no save, driven by the first player's. */
+    val guest: Boolean = false,
+    /** True where the game was started for a stand at an event: it opens on the Dash and always returns to it. */
+    val event: Boolean = !guest && eventStart(),
+) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
     val profile: Profile = Profile.decode(store.get(PROFILE_KEY)).also { p ->
         // carry over the single best score that versions before the profile saved
@@ -101,7 +119,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     val stepper = Stepper()
     val scene = Scene()
 
-    var screen by mutableStateOf(Screen.Menu)
+    var screen by mutableStateOf(if (event) Screen.Dash else Screen.Menu)
         private set
 
     /** Bumped whenever the profile changes, so menus that show it recompose. */
@@ -185,9 +203,11 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
 
     /** The best height the current run is trying to pass (the ribbon in the sky). */
     val bestToBeat: Int get() = run.cfg.bestToBeat
+    /** What the ribbon is called: the player's own best, or in the Dash the height at the top of its board. */
+    val ribbonLabel: String get() = if (race != null) "TOP OF THE BOARD" else "YOUR BEST"
 
     /** The shop shows her near the top of the screen, above its panel, so new colours can be seen. */
-    val previewHigh: Boolean get() = screen == Screen.Shop || screen == Screen.Menu
+    val previewHigh: Boolean get() = screen == Screen.Shop || screen == Screen.Menu || screen == Screen.Dash
 
     /**
      * Set by the menu layout: the y (in pixels from the top of the window) of the top edge of the panel
@@ -327,10 +347,12 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
         if (run.status != RunStatus.Playing) preview() // cannot happen over a trampoline, but never leave her gone
     }
 
-    fun open(target: Screen) {
-        if (target == Screen.Game) return
+    fun open(to: Screen) {
+        if (to == Screen.Game) return
+        // at a stand the Dash's start screen is home: there is no way from it into the rest of the game
+        val target = if (event && to != Screen.Dash) Screen.Dash else to
         sound.tap()
-        if (screen == Screen.Game) { bank(); tutorial = null; coach = null; mini = null; miniPending = null; preview(); overlay = Overlay.None }
+        if (screen == Screen.Game) { bank(); endRace(); tutorial = null; coach = null; mini = null; miniPending = null; preview(); overlay = Overlay.None }
         previewLinePx = Float.NaN
         screen = target
     }
@@ -412,19 +434,27 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     fun primary() {
         when {
             screen == Screen.Menu -> play(false)
+            screen == Screen.Dash -> playRace(1)
             screen != Screen.Game -> {}
             // the tutorial's last card only explains; the same key that boosts says "ready" (after a moment to read it)
             tutorial?.step == TutorialStep.Fall && run.status == RunStatus.Playing -> { if ((tutorial?.stepTime ?: 0.0) > 1.5) finishTutorial() }
             overlay is Overlay.MiniOver -> restart()
+            // (not at once: whoever was still pressing boost as the clock ran out should see the result)
+            overlay is Overlay.DashOver -> { if (entryPlayer < 0 && raceIdle > 1.2f) restart() }
             run.status == RunStatus.Over || run.status == RunStatus.Ready -> restart()
             run.status == RunStatus.Paused -> togglePause()
-            else -> { coachIdle = 0f; stepper.queueRescue(run) }
+            else -> boost()
         }
     }
+
+    /** The rescue boost, and nothing else: what a player's boost key does in a two-player Dash. */
+    fun boost() { if (!demo && raceWait <= 0f) { coachIdle = 0f; stepper.queueRescue(run) } }
 
     /** Escape / back: leave a menu, or pause and resume a run. Returns false if there was nothing to do. */
     fun back(): Boolean = when {
         screen == Screen.Shop || screen == Screen.Journal || screen == Screen.Scores || screen == Screen.Minis || screen == Screen.Settings -> { open(Screen.Menu); true }
+        screen == Screen.Dash -> { if (!event) open(Screen.Menu); true }
+        screen == Screen.Game && overlay is Overlay.DashOver -> { open(Screen.Dash); true }
         screen == Screen.Game && overlay is Overlay.MiniOver -> { open(Screen.Minis); true }
         screen == Screen.Game && run.status == RunStatus.Over -> { open(Screen.Menu); true }
         screen == Screen.Game -> { togglePause(); true }
@@ -432,7 +462,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     }
 
     /** [dir] -1 or 1 dashes that way; 0 follows the held steering, then the current velocity. */
-    fun dash(dir: Int = 0) { if (!demo) { coachIdle = 0f; stepper.queueDash(run, dir) } }
+    fun dash(dir: Int = 0) { if (!demo && raceWait <= 0f) { coachIdle = 0f; stepper.queueDash(run, dir) } }
 
     /**
      * A finger is down on the sky, or the main key is held. Swinging round a slingshot body this winds
@@ -446,7 +476,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     /** Starts a run in the selected world, or today's daily sky. A new player's first run is the tutorial. */
     fun play(daily: Boolean) {
         if (!daily && !profile.tutorial && debugStart() < 0) { startTutorial(); return }
-        tutorial = null; coach = null; mini = null; miniPending = null
+        tutorial = null; coach = null; mini = null; miniPending = null; endRace()
         if (profile.tilt) Tilt.ask() // (PLAY is a tap, which is when a browser lets the page ask)
         sound.tap()
         bank() // a run that was abandoned still counts
@@ -477,7 +507,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     }
 
     /** Another run of the same kind. */
-    fun restart() { val game = mini; if (tutorial != null) startTutorial() else if (game != null) playMini(game) else play(daily) }
+    fun restart() { val game = mini; val r = race; if (tutorial != null) startTutorial() else if (r != null) playRace(r.players) else if (game != null) playMini(game) else play(daily) }
 
     // ---- Mini-games ------------------------------------------------------------
 
@@ -487,7 +517,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
      * scores or missions); it is timed, and ends when the section is beaten or she is lost.
      */
     fun playMini(game: MiniGame) {
-        tutorial = null; coach = null
+        tutorial = null; coach = null; endRace()
         if (profile.tilt) Tilt.ask()
         sound.tap()
         bank() // a run that was abandoned still counts
@@ -540,6 +570,194 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
         }
     }
 
+
+    // ---- The 60-Second Dash ------------------------------------------------------
+
+    /** The Dash's leaderboard, kept on this machine, and the run of whoever is at the top of it. */
+    val board: DashBoard = DashBoard.decode(store.get(DASH_BOARD_KEY))
+    private var champion: DashTrace = DashTrace.decode(store.get(DASH_GHOST_KEY))
+    /** Bumped whenever the board changes, so that screens that show it recompose. */
+    var boardVersion by mutableIntStateOf(0)
+        private set
+
+    /** The turn of the Dash being played (or just ended), or null in every other run. */
+    var race by mutableStateOf<Race?>(null)
+        private set
+    /** The second player's game in a two-player Dash: the same sky, in its own half of the window. */
+    var rival by mutableStateOf<GameController?>(null)
+        private set
+    /** The count before a turn starts (3, 2, 1), or 0 once it is under way. */
+    var raceCount by mutableIntStateOf(0)
+        private set
+    /** Whole seconds left on the clock. */
+    var raceSeconds by mutableIntStateOf(Dash.SECONDS.toInt())
+        private set
+    private var raceWait = 0f
+    /** True once this turn's clock has run out. */
+    var raceDone = false
+        private set
+    private val trace = DashTrace()
+    /** Seconds since anybody touched anything on the Dash's result card. At a stand, a card left alone goes back to the start. */
+    private var raceIdle = 0f
+
+    /** Where the ghost of the board's best turn is now, in world units, or null when there is none to show. */
+    var ghost: Pair<Float, Float>? = null
+        private set
+    val ghostName: String get() = board.entries.firstOrNull()?.name ?: ""
+
+    /**
+     * Whose initials are being asked for on the result card (0 or 1), or -1 when nobody's are; what has
+     * been typed so far; and the place each player's turn took on the board (-1: it did not make it).
+     */
+    var entryPlayer by mutableIntStateOf(-1)
+        private set
+    var entryName by mutableStateOf("")
+        private set
+    val places = IntArray(2) { -1 }
+    private val entryQueue = ArrayDeque<Int>()
+
+    /**
+     * Starts a turn of the Dash for [players] (1 or 2): the fixed sky, a count of three, then sixty
+     * seconds. Like a mini-game it is not banked: no stars, bests, scores or missions come of it.
+     */
+    fun playRace(players: Int, ribbon: Int = board.best) {
+        tutorial = null; coach = null; mini = null; miniPending = null
+        if (!guest) { if (profile.tilt) Tilt.ask(); sound.tap(); bank() }
+        daily = false
+        demo = false
+        race = Race(players)
+        raceDone = false; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
+        entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
+        trace.clear()
+        ghost = null
+        run.configure(Dash.config().copy(bestToBeat = ribbon))
+        events.clear()
+        run.start(events)
+        stepper.reset()
+        clearInput()
+        overlay = Overlay.None
+        screen = Screen.Game
+        runStars = 0
+        handle(events)
+        scene.bannerT = 99f // the count sits where the zone banner would show
+        if (!guest) {
+            // the second player wears other colours, so the two can be told apart at a glance
+            rival = if (players < 2) null else (rival ?: GameController(MemoryStore(), now, SilentAudio, guest = true).also { it.profile.jacket = 3; it.profile.scarf = 2 })
+            rival?.playRace(1, ribbon)
+        }
+    }
+
+    /** Leaves the Dash: called wherever another kind of run starts or a menu opens. Initials still being asked for are filled in. */
+    private fun endRace() {
+        if (race == null) return
+        while (entryPlayer >= 0) confirmInitials()
+        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null
+    }
+
+    /** The count before the clock starts: she hangs over the first trampoline and nothing moves. */
+    private fun countDown(dt: Double) {
+        if (run.status != RunStatus.Playing) return
+        raceWait -= dt.toFloat()
+        val count = max(0, ceil(raceWait).toInt())
+        if (count != raceCount) { raceCount = count; if (!guest) { if (count > 0) sound.tap() else sound.play("gate", 0.8f) } }
+    }
+
+    /** One frame of a turn, after the simulation: the clock, the ghost, and the clouds that carry her back up after a fall. */
+    private fun followRace(dt: Double) {
+        val r = race ?: return
+        if (overlay is Overlay.DashOver) {
+            raceIdle += dt.toFloat()
+            if (event && raceIdle > EVENT_IDLE) open(Screen.Dash)
+            return
+        }
+        if (raceDone || run.status != RunStatus.Playing) return
+        trace.record(run.time, run.player.x, run.player.y)
+        ghost = if (r.players == 1 && !guest) champion.at(run.time) else null
+        if (run.fallDepth >= Dash.FALL && run.player.vy > 0) {
+            // back to just above the highest trampoline (or cloud) under her best landing that is still there
+            val bed = run.platforms.lastOrNull { it.i <= run.topLevel && !it.ghost && !it.broken } ?: run.platforms.first()
+            val fromX = run.player.x.toFloat(); val fromY = run.player.y.toFloat()
+            run.player.x = bed.x; run.player.y = bed.y - 170.0; run.player.vx = 0.0; run.player.vy = 0.0
+            run.prevPlayer.x = run.player.x; run.prevPlayer.y = run.player.y
+            scene.whisk(fromX, fromY, run.player.x.toFloat(), run.player.y.toFloat())
+            if (!guest) sound.play("save", 0.7f)
+        }
+        val left = Dash.secondsLeft(run.time)
+        if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
+        if (run.time >= Dash.SECONDS) finishRace()
+    }
+
+    /** Time is up: stop the sky where it is and show how high each player got. */
+    private fun finishRace() {
+        val r = race ?: return
+        if (raceDone) return
+        raceDone = true
+        raceSeconds = 0
+        if (run.status == RunStatus.Playing) { run.togglePause(); stepper.reset() }
+        clearInput()
+        if (guest) return
+        val other = rival
+        // (the second player's clock is the same clock, so it has stopped too; this only makes sure of it)
+        other?.finishRace()
+        val scores = if (r.players == 2 && other != null) listOf(run.score, other.run.score) else listOf(run.score)
+        // the higher turn goes on the board first, so that the place it is given is not moved by the other
+        entryQueue.clear()
+        for (i in scores.indices.sortedByDescending { scores[it] }) if (board.placeOf(scores[i]) >= 0) entryQueue += i
+        nextEntry()
+        raceIdle = 0f
+        overlay = Overlay.DashOver(scores)
+        scene.celebrate(run)
+        sound.play("mission", 0.9f)
+        refreshHud()
+    }
+
+    private fun nextEntry() {
+        entryPlayer = entryQueue.removeFirstOrNull() ?: -1
+        entryName = ""
+    }
+
+    /** A letter for the initials being asked for (a key, or a button on the card). */
+    fun typeInitial(c: Char) {
+        raceIdle = 0f
+        val letter = c.uppercaseChar()
+        if (entryPlayer < 0 || letter !in 'A'..'Z' || entryName.length >= DashBoard.NAME_LENGTH) return
+        entryName += letter
+        sound.tap()
+    }
+
+    fun eraseInitial() {
+        raceIdle = 0f
+        if (entryPlayer >= 0 && entryName.isNotEmpty()) { entryName = entryName.dropLast(1); sound.tap() }
+    }
+
+    /** Puts the turn on the board under the initials typed (missing letters are A), and moves on to the next player's, if any. */
+    fun confirmInitials() {
+        raceIdle = 0f
+        val who = entryPlayer
+        val over = overlay as? Overlay.DashOver
+        if (who < 0 || over == null) { entryPlayer = -1; return }
+        val place = board.add(entryName, over.scores[who])
+        places[who] = place
+        store.put(DASH_BOARD_KEY, board.encode())
+        if (place == 0) {
+            // the new best turn is the ghost from now on
+            val best = if (who == 0) trace else rival?.trace ?: trace
+            champion = DashTrace.decode(best.encode())
+            store.put(DASH_GHOST_KEY, champion.encode())
+        }
+        boardVersion++
+        sound.play("buy", 0.8f)
+        nextEntry()
+    }
+
+    /** Empties the Dash's board and forgets its ghost: for whoever is running a stand, at the start of a day. */
+    fun clearBoard() {
+        board.clear(); champion = DashTrace()
+        store.put(DASH_BOARD_KEY, ""); store.put(DASH_GHOST_KEY, "")
+        boardVersion++
+        sound.tap()
+    }
+
     // ---- Tutorial ----------------------------------------------------------------
 
     /** Starts the tutorial in its practice sky: for a new player's first PLAY, and from How to play. */
@@ -548,7 +766,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
         bank()
         daily = false
         demo = false
-        mini = null; miniPending = null
+        mini = null; miniPending = null; endRace()
         run.configure(Tutorial.config())
         events.clear()
         run.start(events)
@@ -606,7 +824,8 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
     }
 
     fun togglePause() {
-        if (demo || overlay is Overlay.MiniOver) return
+        if (demo || overlay is Overlay.MiniOver || overlay is Overlay.DashOver || raceDone) return
+        rival?.togglePause()
         sound.tap()
         events.clear()
         run.togglePause(events)
@@ -643,13 +862,17 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
         val dt = seconds.coerceIn(0.0, 0.25)
         // the motion sensor is only read during a run that is being steered by tilt
         Tilt.listen(!demo && screen == Screen.Game && run.status == RunStatus.Playing && tilting)
+        // the second player's game runs on the first player's clock
+        rival?.frame(seconds)
         if (demo) demoFrame(dt)
+        else if (race != null && raceWait > 0f) countDown(dt)
         else {
             events.clear()
             stepper.hold = pointerHeld || keyHeld
             stepper.advance(run, steer, null, dt, events)
             handle(events)
             followMini(dt, events)
+            followRace(dt)
             tutorial?.let { coachFrame(it, dt) }
         }
 
@@ -727,6 +950,7 @@ class GameController(private val store: KeyValueStore, private val now: () -> Lo
                 is GameEvent.RunEnded -> {
                     val summary = progression.end(run)
                     // (a mini-game is not banked, so it has no summary: it has a card of its own)
+                    if (race != null) { finishRace(); continue } // (nothing but the clock should end a turn; if something does, it is over)
                     val over: Overlay? = if (summary != null) Overlay.GameOver(summary) else mini?.let { Overlay.MiniOver(it, false, 0, miniBest(it), false) }
                     // caught by the fiend: the results wait a moment, so that his net is seen coming down over her
                     if (over != null && scene.fiendMode == FiendMode.Caught) { overPending = over; overDelay = CAUGHT_HOLD }
@@ -761,3 +985,6 @@ fun miniClock(centis: Int): String = "${centis / 100}.${(centis % 100).toString(
 
 /** How long a run that ended in the Keeper's net waits before its results appear: time to see her caught and struggling in it. */
 private const val CAUGHT_HOLD = 2.4f
+
+/** At a stand, a result card nobody has touched for this many seconds gives way to the Dash's start screen. */
+private const val EVENT_IDLE = 25f

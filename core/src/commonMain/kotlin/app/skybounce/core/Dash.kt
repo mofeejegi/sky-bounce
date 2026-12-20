@@ -1,0 +1,158 @@
+package app.skybounce.core
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * The 60-Second Dash: one fixed sky, the same for everybody, climbed against the clock. A turn always
+ * lasts [SECONDS]; the score is the highest she got. A fall never ends it (the presentation layer
+ * carries her back to her highest trampoline, which costs time). Nothing of a profile goes into it:
+ * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
+ * a stand, all play exactly the same turn.
+ */
+object Dash {
+    const val SECONDS = 60.0
+    /** The count before a turn starts, in seconds: time to find the keys. */
+    const val COUNTDOWN = 3.0
+    /** How many levels she may fall before she is carried back up. */
+    const val FALL = 3
+    const val SEED = 90_210L
+
+    /** The Dash's sky: Earth from the ground, with a fixed seed and nothing bought. */
+    fun config(base: Config = Config()): Config = base.copy(
+        seed = SEED,
+        startWorld = 0, startLevel = 0,
+        boost = true,
+        // the Keeper and a fall both end an ordinary run; nothing ends a turn but the clock
+        chase = base.chase.copy(chases = false),
+        fallLevels = 400,
+        bestToBeat = 0,
+        keepsakesOwned = -1,
+    )
+
+    /** Whole seconds left on the clock, as it is shown: 60 at the start, 0 when the turn is over. */
+    fun secondsLeft(time: Double): Int = kotlin.math.ceil(max(0.0, SECONDS - time) - 1e-9).toInt()
+}
+
+/** One line of the Dash's leaderboard: three initials and a height in metres. */
+class DashEntry(val name: String, val score: Int)
+
+/**
+ * The Dash's leaderboard, kept on the machine: the ten best turns, best first. Equal heights keep the
+ * order they were made in, so the first to reach a height stays above those who matched it.
+ */
+class DashBoard {
+    val entries = ArrayList<DashEntry>()
+
+    val best: Int get() = entries.firstOrNull()?.score ?: 0
+
+    /** The place (0 is the top) a turn of [score] would take, or -1 if it does not make the board. */
+    fun placeOf(score: Int): Int {
+        if (score <= 0) return -1
+        val at = entries.indexOfFirst { score > it.score }.let { if (it < 0) entries.size else it }
+        return if (at < SIZE) at else -1
+    }
+
+    /** Adds a turn. Returns its place, or -1 if it did not make the board. */
+    fun add(name: String, score: Int): Int {
+        val at = placeOf(score)
+        if (at < 0) return -1
+        entries.add(at, DashEntry(cleanName(name), score))
+        while (entries.size > SIZE) entries.removeAt(entries.size - 1)
+        return at
+    }
+
+    fun clear() = entries.clear()
+
+    fun encode(): String = entries.joinToString(",") { "${it.name}:${it.score}" }
+
+    companion object {
+        const val SIZE = 10
+        const val NAME_LENGTH = 3
+
+        /** Initials as they are kept: exactly three of A to Z, padded with A. */
+        fun cleanName(name: String): String =
+            name.uppercase().filter { it in 'A'..'Z' }.take(NAME_LENGTH).padEnd(NAME_LENGTH, 'A')
+
+        /** Never throws: anything unreadable is left out. */
+        fun decode(text: String?): DashBoard {
+            val board = DashBoard()
+            if (text.isNullOrBlank()) return board
+            for (part in text.split(',')) {
+                val f = part.split(':')
+                val score = f.getOrNull(1)?.toIntOrNull() ?: continue
+                if (f[0].isEmpty() || score <= 0) continue
+                board.entries += DashEntry(cleanName(f[0]), score)
+            }
+            board.entries.sortByDescending { it.score } // (stable: equal heights keep their order)
+            while (board.entries.size > SIZE) board.entries.removeAt(board.entries.size - 1)
+            return board
+        }
+    }
+}
+
+/**
+ * Where she was through one turn of the Dash, [RATE] times a second: enough to show that turn again as
+ * a ghost beside a later one. Everybody plays the same sky on the same clock, so a place and a time are
+ * all a ghost needs. Positions are whole world units; a turn is about 3,600 characters when saved.
+ */
+class DashTrace {
+    private val xs = ArrayList<Int>()
+    private val ys = ArrayList<Int>()
+    val size: Int get() = xs.size
+
+    /** Call every step of a turn with the run's clock: a sample is taken whenever one is due. */
+    fun record(time: Double, x: Double, y: Double) {
+        while (xs.size <= (time * RATE).toInt() && xs.size < MAX) {
+            xs += x.roundToInt().coerceIn(0, X_MAX)
+            ys += (-y).roundToInt().coerceIn(Y_MIN, Y_MAX)
+        }
+    }
+
+    fun clear() { xs.clear(); ys.clear() }
+
+    /** Where the ghost is at [time], or null once the trace has run out (or has nothing in it). */
+    fun at(time: Double): Pair<Float, Float>? {
+        if (xs.isEmpty() || time < 0) return null
+        val t = time * RATE
+        val i = t.toInt()
+        if (i >= xs.size) return null
+        val j = min(i + 1, xs.size - 1)
+        val k = (t - i).toFloat()
+        return (xs[i] + (xs[j] - xs[i]) * k) to -(ys[i] + (ys[j] - ys[i]) * k)
+    }
+
+    /** Five characters a sample: two for x and three for the height, in base 36. */
+    fun encode(): String = buildString(xs.size * 5) {
+        for (i in xs.indices) {
+            append(xs[i].toString(36).padStart(2, '0'))
+            append((ys[i] - Y_MIN).toString(36).padStart(3, '0'))
+        }
+    }
+
+    companion object {
+        const val RATE = 12
+        /** A full turn and no more. */
+        const val MAX = (Dash.SECONDS * RATE).toInt() + 1
+        private const val X_MAX = 36 * 36 - 1
+        /** She can be a little below the ground line at the start; the top is far above any turn. */
+        private const val Y_MIN = -600
+        private const val Y_MAX = 36 * 36 * 36 - 1 + Y_MIN
+
+        /** Never throws: a trace that cannot be read is an empty one. */
+        fun decode(text: String?): DashTrace {
+            val trace = DashTrace()
+            if (text.isNullOrBlank() || text.length % 5 != 0) return trace
+            var i = 0
+            while (i < text.length && trace.xs.size < MAX) {
+                val x = text.substring(i, i + 2).toIntOrNull(36)
+                val y = text.substring(i + 2, i + 5).toIntOrNull(36)
+                if (x == null || y == null) { trace.clear(); return trace }
+                trace.xs += x; trace.ys += y + Y_MIN
+                i += 5
+            }
+            return trace
+        }
+    }
+}

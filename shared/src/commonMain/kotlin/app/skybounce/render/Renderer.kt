@@ -243,6 +243,8 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             // The fiend is in the sky with her, behind her; once his net is over her, in front.
             RenderDebug.stage = "the fiend"
             if (live && !RenderDebug.off(RenderDebug.FIEND)) drawFiend(f, front = false)
+            RenderDebug.stage = "the ghost"
+            if (live) drawRaceGhost(f)
             RenderDebug.stage = "her"
             if (!RenderDebug.off(RenderDebug.PLAYER)) drawPlayer(f)
             if (live && !RenderDebug.off(RenderDebug.FIEND)) drawFiend(f, front = true)
@@ -794,7 +796,7 @@ private fun DrawScope.drawBestRibbon(f: Frame) {
     // a pennant at the left, and the height
     val py = wave(22f)
     drawPath(Path().apply { moveTo(14f, py - 3f); lineTo(14f, py + 22f); lineTo(22f, py + 16f); lineTo(30f, py + 22f); lineTo(30f, py - 3f); close() }, Palette.amber, alpha = alpha)
-    label(f, "YOUR BEST · $best m", 38f, py - 12f, 10f, f.ink.copy(alpha = 0.9f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.6f, alpha = alpha)
+    label(f, "${f.c.ribbonLabel} · $best m", 38f, py - 12f, 10f, f.ink.copy(alpha = 0.9f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.6f, alpha = alpha)
 }
 
 private val GATE_GOLD = ColorFilter.tint(Color(0xFFFFE9A8), BlendMode.Modulate)
@@ -1763,6 +1765,20 @@ private fun DrawScope.drawGhosts(f: Frame) {
     for (g in f.c.scene.ghosts) {
         sprite(f.art.poses.getValue(g.pose), g.x, f.sy(g.y), PLAYER_SPRITE_SIZE, flipX = g.face < 0, alpha = g.life * 0.4f, colorFilter = filter)
     }
+}
+
+private val RACE_GHOST = ColorFilter.tint(Color(0xFFFFE9A8), BlendMode.SrcIn)
+
+/**
+ * The 60-Second Dash's ghost: where whoever is at the top of the board was at this moment of their own
+ * turn. A pale gold shape of her with their initials over it, faint enough never to be taken for her.
+ */
+private fun DrawScope.drawRaceGhost(f: Frame) {
+    val at = f.c.ghost ?: return
+    val y = f.sy(at.second)
+    if (y < -60f || y > f.h + 60f) return
+    sprite(f.art.poses.getValue(Pose.Float), at.first, y, PLAYER_SPRITE_SIZE, alpha = 0.42f, colorFilter = RACE_GHOST)
+    label(f, f.c.ghostName, at.first, y - 44f, 11f, f.ink.copy(alpha = 0.85f), weight = FontWeight.ExtraBold, spacing = 1.2f, outline = f.halo)
 }
 
 private fun DrawScope.drawPlayer(f: Frame) {

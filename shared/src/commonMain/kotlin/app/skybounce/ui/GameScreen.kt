@@ -35,6 +35,14 @@ import kotlinx.coroutines.delay
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.skybounce.game.GameController
+import app.skybounce.game.Overlay
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import org.jetbrains.compose.resources.imageResource
+import skybounce.shared.generated.resources.Res
+import skybounce.shared.generated.resources.allDrawableResources
 import app.skybounce.game.Screen
 import app.skybounce.platform.AppBack
 import app.skybounce.platform.artDownloads
@@ -58,6 +66,8 @@ import app.skybounce.render.rememberGameArt
 fun GameScreen(
     controller: GameController = remember { GameController(createStore(), audio = createAudioOut()) },
     touchControls: Boolean = isTouchPlatform,
+    /** False skips the loading screen where pictures ship inside the app: for offscreen rendering, which counts frames. */
+    staged: Boolean = true,
 ) {
     if (artDownloads) {
         val download = remember { ArtDownload() }
@@ -66,6 +76,21 @@ fun GameScreen(
         if (!download.finished) {
             // the last tenth of the bar is the decoding that follows
             LoadingScreen(0.9f * download.done / download.total.coerceAtLeast(1), download.failed) { round++ }
+            return
+        }
+    }
+    // Where pictures ship inside the app they are decoded the first time each is asked for, which is
+    // a second or two of work for all of them: done in one go it is a frozen, empty window. Here they
+    // are decoded a few to a frame behind the same loading screen, and the game then finds them ready.
+    if (!artDownloads && staged) {
+        val files = remember { Res.allDrawableResources.values.toList() }
+        var decoded by remember { mutableStateOf(0) }
+        if (decoded < files.size) {
+            for (i in 0 until decoded) key(i) { imageResource(files[i]) }
+            LaunchedEffect(Unit) {
+                while (decoded < files.size) { withFrameNanos { }; decoded = minOf(files.size, decoded + DECODE_PER_FRAME) }
+            }
+            LoadingScreen(decoded.toFloat() / files.size, failed = false) {}
             return
         }
     }
@@ -82,6 +107,14 @@ fun GameScreen(
 }
 
 private const val DECODE_PATIENCE_MS = 10_000L
+/** Pictures decoded per frame behind the loading screen, where they ship inside the app. */
+private const val DECODE_PER_FRAME = 6
+
+/** The letter keys, for typing initials onto the Dash's board. */
+private val LETTER_KEYS: Map<Key, Char> = listOf(
+    Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
+    Key.N, Key.O, Key.P, Key.Q, Key.R, Key.S, Key.T, Key.U, Key.V, Key.W, Key.X, Key.Y, Key.Z,
+).mapIndexed { i, k -> k to ('A' + i) }.toMap()
 
 /** How often the playfield has been drawn, for the web's debug view. */
 private object DebugCount {
@@ -96,6 +129,7 @@ private object DebugCount {
 private fun Game(controller: GameController, art: GameArt, touchControls: Boolean) {
     val text = rememberTextMeasurer(cacheSize = 160)
     val focus = remember { FocusRequester() }
+    val held = remember { HashSet<Key>() }
 
     // The touch controls and status row cover the bottom of the screen; tell the renderer how much.
     val density = LocalDensity.current
@@ -141,6 +175,34 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { e ->
                 val down = e.type == KeyEventType.KeyDown
+                // a key that is held repeats; the keys below act once for each press
+                val fresh = if (down) held.add(e.key) else { held.remove(e.key); false }
+                // initials for the Dash's board: letters, backspace, and Enter to put them up
+                if (controller.entryPlayer >= 0) {
+                    if (down) when (e.key) {
+                        Key.Backspace, Key.Delete -> controller.eraseInitial()
+                        Key.Enter, Key.NumPadEnter -> { if (fresh) controller.confirmInitials() }
+                        else -> LETTER_KEYS[e.key]?.let { if (fresh) controller.typeInitial(it) }
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                // two players on one keyboard: A D W S on the left, the arrow keys on the right
+                val second = controller.rival
+                if (second != null && controller.screen == Screen.Game && controller.overlay == Overlay.None) {
+                    val used = when (e.key) {
+                        Key.A -> { controller.leftHeld = down; true }
+                        Key.D -> { controller.rightHeld = down; true }
+                        Key.W -> { if (fresh) controller.boost(); true }
+                        Key.S -> { if (fresh) controller.dash(); true }
+                        Key.DirectionLeft -> { second.leftHeld = down; true }
+                        Key.DirectionRight -> { second.rightHeld = down; true }
+                        Key.DirectionUp -> { if (fresh) second.boost(); true }
+                        Key.DirectionDown -> { if (fresh) second.dash(); true }
+                        Key.Spacebar, Key.Enter, Key.ShiftLeft, Key.ShiftRight, Key.R -> true // (nobody's key in a two-player turn)
+                        else -> false
+                    }
+                    if (used) return@onPreviewKeyEvent true
+                }
                 when (e.key) {
                     Key.DirectionLeft -> { controller.leftHeld = down; true }
                     Key.DirectionRight -> { controller.rightHeld = down; true }
@@ -154,7 +216,23 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 }
             },
     ) {
-        Canvas(
+        val second = controller.rival.takeIf { controller.screen == Screen.Game }
+        if (second != null) {
+            // two players: the same sky twice, side by side, each half following its own player
+            Row(Modifier.fillMaxSize()) {
+                for (half in listOf(controller, second)) {
+                    Canvas(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                        controller.frame // read: redraw every frame
+                        try {
+                            drawGame(half, art, text)
+                        } catch (e: Throwable) {
+                            if (!reportProblem("draw (${RenderDebug.stage})", e)) throw e
+                        }
+                    }
+                    if (half === controller) Box(Modifier.width(4.dp).fillMaxHeight().background(Color(0xFF23392F)))
+                }
+            }
+        } else Canvas(
             Modifier.fillMaxSize().pointerInput(controller) {
                 // Touch or drag anywhere on the sky and she steers toward that finger. Every finger is
                 // followed, not only the first: the one that touched down last steers, and when it lifts an
@@ -226,6 +304,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 Screen.Scores -> ScoresScreen(controller, art)
                 Screen.Minis -> MiniGamesScreen(controller, art)
                 Screen.Settings -> SettingsScreen(controller, art)
+                Screen.Dash -> DashScreen(controller, art, twoPlayers = !touchControls)
             }
         }
     }

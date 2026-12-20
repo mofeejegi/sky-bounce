@@ -31,3 +31,6 @@ private fun writeStat(text: String) { js("window.__skyStat = text") }
 actual fun debugSkip(): Int = readSkip()
 actual fun debugStart(): Int = readStart()
 actual fun debugStat(text: String) = writeStat(text)
+
+private fun readEvent(): Boolean = js("(window.__skyEvent === true)")
+actual fun eventStart(): Boolean = readEvent()
