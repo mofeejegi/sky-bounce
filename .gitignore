@@ -5,7 +5,10 @@
 xcuserdata
 !src/**/build/
 local.properties
-.idea
+# .idea is committed on purpose: the hackathon asks for it as evidence of the JetBrains IDE used
+# .idea
+# (except which phone was last run on: it holds that device's serial number)
+.idea/deploymentTargetSelector.xml
 .DS_Store
 captures
 .externalNativeBuild
