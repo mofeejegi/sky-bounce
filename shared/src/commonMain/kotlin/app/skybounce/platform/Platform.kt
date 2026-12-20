@@ -23,9 +23,12 @@ const val PROFILE_KEY = "skybounce-profile"
 /** The single personal best that earlier versions saved; read once to carry it into the profile. */
 const val BEST_KEY = "skybounce-best"
 
-/** The 90-Second Dash's leaderboard, and the run of whoever is at the top of it (its ghost). */
-const val DASH_BOARD_KEY = "skybounce-dash-board"
-const val DASH_GHOST_KEY = "skybounce-dash-ghost"
+/**
+ * The 90-Second Dash's leaderboard for [world], and the run of whoever is at the top of it (its ghost).
+ * Earth's are under the names used before each world had a board of its own.
+ */
+fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash-board" else "skybounce-dash-board-$world"
+fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash-ghost" else "skybounce-dash-ghost-$world"
 
 /**
  * True where the game was started for a stand at an event: it opens on the 90-Second Dash and always

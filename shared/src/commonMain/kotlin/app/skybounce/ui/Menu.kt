@@ -300,7 +300,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             // Everything below the two big buttons is one of three things, each drawn one way wherever it
             // is: a row (somewhere to go, or a switch), the missions panel, or a tile.
             MenuRow(
-                "90-SECOND DASH", if (controller.board.best > 0) "one sky, ninety seconds · top of the board ${grouped(controller.board.best)} m" else "one sky, ninety seconds · how high can you get?",
+                "90-SECOND DASH", "ninety seconds up any world · a board for each",
                 icon = { Image(art.pickups.getValue(PickupKind.Dash), null, Modifier.size(28.dp)) },
                 trailing = { RowNote(if (touch) "1 player" else "1 or 2 players") },
             ) { controller.open(Screen.Dash) }
@@ -494,12 +494,36 @@ fun BoxScope.DashScreen(controller: GameController, art: GameArt, twoPlayers: Bo
     var sure by remember { mutableIntStateOf(0) }
     controller.boardVersion // read: recompose when the board changes
     SubScreen("90-SECOND DASH", controller, art, top = 170.dp, home = controller.event) {
+        val world = controller.dashWorld
         Text("Ninety seconds. One sky. How high can you get?", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 21.sp)
         Spacer(Modifier.height(3.dp))
         Text(
             "Everybody climbs the same sky from the same trampoline. A fall costs time, never the turn: the clouds carry her back up. Stars, bests and missions are not counted here.",
             color = Muted, fontSize = 12.sp, lineHeight = 16.sp,
         )
+        Spacer(Modifier.height(12.dp))
+        // Every world is open here, whatever has been unlocked in the rest of the game: each has its own
+        // gravity and air, so each is a different turn, with a board and a ghost of its own.
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Soft).padding(vertical = 8.dp)) {
+            for (w in 0 until Profile.WORLDS) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                val selected = w == world
+                Box(
+                    Modifier.widthIn(max = 58.dp).fillMaxWidth().aspectRatio(1f).clip(CircleShape)
+                        .background(if (selected) Color(0x33F2A541) else Color.Transparent)
+                        .border(2.dp, if (selected) Palette.amber else Color.Transparent, CircleShape)
+                        .clickable(role = Role.Button) { controller.chooseDashWorld(w) }
+                        .semantics { contentDescription = Catalog.worlds[w].title + if (selected) ", chosen" else "" },
+                    contentAlignment = Alignment.Center,
+                ) { Image(art.planets[w], null, Modifier.fillMaxSize(0.8f)) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(Catalog.worlds[world].title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            if (controller.board.best > 0) Text("TOP ${grouped(controller.board.best)} m", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+        }
+        Text(Catalog.worlds[world].rule, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton("1 PLAYER", Modifier.weight(1f), sub = if (controller.board.best > 0) "against the board's ghost" else "set the first height") { controller.playRace(1) }
@@ -513,7 +537,7 @@ fun BoxScope.DashScreen(controller: GameController, art: GameArt, twoPlayers: Bo
         )
         Divider()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Kicker("THE BOARD")
+            Kicker("THE BOARD · ${Catalog.worlds[world].title.uppercase()}")
             Spacer(Modifier.weight(1f))
             // emptied at the start of a day at a stand: asked twice, since it cannot be undone
             if (controller.board.entries.isNotEmpty()) Text(

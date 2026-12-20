@@ -387,7 +387,8 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
     val entering = controller.entryPlayer
     val two = o.scores.size == 2
     OverlayCard {
-        KickerPill(if (two) "90-SECOND DASH · 2 PLAYERS" else "90-SECOND DASH")
+        val where = Catalog.worlds[controller.dashWorld].title.uppercase()
+        KickerPill(if (two) "90-SECOND DASH · $where · 2 PLAYERS" else "90-SECOND DASH · $where")
         Spacer(Modifier.height(8.dp))
         if (two) {
             val lead = if (o.scores[0] == o.scores[1]) -1 else if (o.scores[0] > o.scores[1]) 0 else 1
@@ -434,7 +435,7 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
             BigButton("PUT IT ON THE BOARD", Modifier.fillMaxWidth()) { controller.confirmInitials() }
         } else {
             Spacer(Modifier.height(12.dp))
-            Kicker("THE BOARD", Modifier.fillMaxWidth())
+            Kicker("THE BOARD · $where", Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             DashBoardList(controller, marked = controller.places.filter { it >= 0 }, rows = 5)
             Spacer(Modifier.height(14.dp))

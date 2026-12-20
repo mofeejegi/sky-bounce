@@ -5,7 +5,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The 90-Second Dash: one fixed sky, the same for everybody, climbed against the clock. A turn always
+ * The 90-Second Dash: one fixed sky for each world, the same for everybody, climbed against the clock. A turn always
  * lasts [SECONDS]; the score is the highest she got. A fall never ends it (the presentation layer
  * carries her back to her highest trampoline, which costs time). Nothing of a profile goes into it:
  * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
@@ -19,10 +19,13 @@ object Dash {
     const val FALL = 3
     const val SEED = 90_210L
 
-    /** The Dash's sky: Earth from the ground, with a fixed seed and nothing bought. */
-    fun config(base: Config = Config()): Config = base.copy(
+    /**
+     * The Dash's sky in [world]: that world from its first trampoline, with its own gravity, air and
+     * ground, a fixed seed and nothing bought. Every world is open here, whatever a profile has unlocked.
+     */
+    fun config(world: Int = 0, base: Config = Config()): Config = base.copy(
         seed = SEED,
-        startWorld = 0, startLevel = 0,
+        startWorld = world.coerceIn(0, base.worlds.size - 1), startLevel = 0,
         boost = true,
         // the Keeper and a fall both end an ordinary run; nothing ends a turn but the clock
         chase = base.chase.copy(chases = false),

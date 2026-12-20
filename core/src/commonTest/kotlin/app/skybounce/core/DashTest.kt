@@ -10,7 +10,7 @@ class DashTest {
     @Test fun theSkyIsTheSameForEverybody() {
         // nothing of a profile goes into it: two fresh runs are the same sky, level for level
         val a = Run().also { it.configure(Dash.config()); it.start() }
-        val b = Run().also { it.configure(Dash.config(Config(dashCap = 5, starRadius = 99.0))); it.start() }
+        val b = Run().also { it.configure(Dash.config(base = Config(dashCap = 5, starRadius = 99.0))); it.start() }
         assertEquals(a.platforms.size, b.platforms.size)
         for (i in a.platforms.indices) {
             assertEquals(a.platforms[i].x, b.platforms[i].x)
@@ -22,17 +22,29 @@ class DashTest {
     }
 
     @Test fun nothingButTheClockEndsATurn() {
-        val cfg = Dash.config()
-        assertTrue(!cfg.chases, "no Keeper in a turn")
-        // the pilot plays a whole turn: the run is still going when the clock runs out
-        val run = Run().also { it.configure(cfg); it.start() }
-        val events = ArrayList<GameEvent>()
-        var step = 0
-        while (run.time < Dash.SECONDS) {
-            run.step(autopilot(run, step++), cfg.fixedStep, events)
-            assertEquals(RunStatus.Playing, run.status)
+        // the pilot plays a whole turn in every world: the run is still going when the clock runs out
+        for (world in 0 until Profile.WORLDS) {
+            val cfg = Dash.config(world)
+            assertTrue(!cfg.chases, "no Keeper in a turn")
+            assertEquals(world, cfg.startWorld)
+            val run = Run().also { it.configure(cfg); it.start() }
+            val events = ArrayList<GameEvent>()
+            var step = 0
+            while (run.time < Dash.SECONDS) {
+                run.step(autopilot(run, step++), cfg.fixedStep, events)
+                assertEquals(RunStatus.Playing, run.status, "world $world at ${run.time} s")
+            }
+            assertTrue(run.score > 50, "the pilot climbs in a turn in world $world: ${run.score} m")
         }
-        assertTrue(run.score > 50, "the pilot climbs in a turn: ${run.score} m")
+    }
+
+    @Test fun eachWorldIsItsOwnSky() {
+        // the same trampolines (one seed), under each world's own gravity
+        val earth = Run().also { it.configure(Dash.config(0)); it.start() }
+        val moon = Run().also { it.configure(Dash.config(1)); it.start() }
+        assertEquals(earth.platforms[3].x, moon.platforms[3].x)
+        assertTrue(moon.cfg.worlds[moon.worldAt(0)].gravity < earth.cfg.worlds[earth.worldAt(0)].gravity)
+        assertEquals(Profile.WORLDS - 1, Dash.config(99).startWorld, "a world that does not exist is the last one")
     }
 
     @Test fun twoTurnsWithTheSameInputAreTheSameTurn() {

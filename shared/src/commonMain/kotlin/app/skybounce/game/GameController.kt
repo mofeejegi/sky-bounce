@@ -32,8 +32,8 @@ import app.skybounce.platform.AudioOut
 import app.skybounce.platform.BEST_KEY
 import app.skybounce.platform.KeyValueStore
 import app.skybounce.platform.MemoryStore
-import app.skybounce.platform.DASH_BOARD_KEY
-import app.skybounce.platform.DASH_GHOST_KEY
+import app.skybounce.platform.dashBoardKey
+import app.skybounce.platform.dashGhostKey
 import app.skybounce.platform.eventStart
 import app.skybounce.platform.PROFILE_KEY
 import app.skybounce.platform.SilentAudio
@@ -310,9 +310,10 @@ class GameController(
         profileVersion++
     }
 
-    /** Sets the idle scene behind the menus to the selected world. */
+    /** Sets the idle scene behind the menus to the selected world (behind the Dash's start screen, the world the Dash is set to). */
     private fun preview() {
-        run.configure(progression.configFor(Config(), profile.world, false, day, 0).copy(
+        run.configure(progression.configFor(Config(), if (screen == Screen.Dash) dashWorld else profile.world, false, day, 0).copy(
+            startLevel = 0,
             setPieces = false, bestToBeat = 0,
             // a gentle hop about her own height, so she stays between the title and the menu
             launchNormal = 340.0, launchMinUpSpeed = 300.0, comboLift = 0.0, spawnVy = -340.0,
@@ -353,9 +354,12 @@ class GameController(
         // at a stand the Dash's start screen is home: there is no way from it into the rest of the game
         val target = if (event && to != Screen.Dash) Screen.Dash else to
         sound.tap()
-        if (screen == Screen.Game) { bank(); endRace(); tutorial = null; coach = null; mini = null; miniPending = null; preview(); overlay = Overlay.None }
+        val from = screen
+        if (from == Screen.Game) { bank(); endRace(); tutorial = null; coach = null; mini = null; miniPending = null; overlay = Overlay.None }
         previewLinePx = Float.NaN
         screen = target
+        // the scene behind the menus is the chosen world's; behind the Dash's start screen it is the Dash's
+        if (from == Screen.Game || ((from == Screen.Dash) != (target == Screen.Dash) && dashWorld != profile.world)) preview()
     }
 
     /** Selects a starting world, buying it first if it is locked. False if the stars are missing. */
@@ -574,9 +578,28 @@ class GameController(
 
     // ---- The 90-Second Dash ------------------------------------------------------
 
-    /** The Dash's leaderboard, kept on this machine, and the run of whoever is at the top of it. */
-    val board: DashBoard = DashBoard.decode(store.get(DASH_BOARD_KEY))
-    private var champion: DashTrace = DashTrace.decode(store.get(DASH_GHOST_KEY))
+    /**
+     * The world the Dash is played in: chosen on its start screen, and every world is open there. It is
+     * not part of the save, so it never moves the world PLAY starts from.
+     */
+    var dashWorld by mutableIntStateOf(0)
+        private set
+    /** The Dash's leaderboards, kept on this machine: one for each world, and the run of whoever is at the top of each. */
+    private val boards = List(Profile.WORLDS) { DashBoard.decode(store.get(dashBoardKey(it))) }
+    private val champions = Array(Profile.WORLDS) { DashTrace.decode(store.get(dashGhostKey(it))) }
+    /** The board of the world the Dash is set to. */
+    val board: DashBoard get() = boards[dashWorld]
+    private var champion: DashTrace
+        get() = champions[dashWorld]
+        set(value) { champions[dashWorld] = value }
+
+    /** Sets the world the Dash is played in, and shows it behind the start screen. */
+    fun chooseDashWorld(w: Int) {
+        if (w !in 0 until Profile.WORLDS || w == dashWorld || screen == Screen.Game) return
+        dashWorld = w
+        sound.tap()
+        preview()
+    }
     /** Bumped whenever the board changes, so that screens that show it recompose. */
     var boardVersion by mutableIntStateOf(0)
         private set
@@ -634,7 +657,7 @@ class GameController(
      * Starts a turn of the Dash for [players] (1 or 2): the fixed sky, a count of three, then ninety
      * seconds. Like a mini-game it is not banked: no stars, bests, scores or missions come of it.
      */
-    fun playRace(players: Int, ribbon: Int = board.best) {
+    fun playRace(players: Int, ribbon: Int = board.best, world: Int = dashWorld) {
         tutorial = null; coach = null; mini = null; miniPending = null
         if (!guest) { if (profile.tilt) Tilt.ask(); sound.tap(); bank() }
         daily = false
@@ -644,7 +667,8 @@ class GameController(
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
         trace.clear()
         ghost = null
-        run.configure(Dash.config().copy(bestToBeat = ribbon))
+        dashWorld = world
+        run.configure(Dash.config(world).copy(bestToBeat = ribbon))
         events.clear()
         run.start(events)
         stepper.reset()
@@ -657,7 +681,7 @@ class GameController(
         if (!guest) {
             // the second player wears other colours, so the two can be told apart at a glance
             rival = if (players < 2) null else (rival ?: GameController(MemoryStore(), now, SilentAudio, guest = true).also { it.profile.jacket = 3; it.profile.scarf = 2 })
-            rival?.playRace(1, ribbon)
+            rival?.playRace(1, ribbon, world)
         }
     }
 
@@ -769,22 +793,22 @@ class GameController(
         if (who < 0 || over == null) { entryPlayer = -1; return }
         val place = board.add(entryName, over.scores[who])
         places[who] = place
-        store.put(DASH_BOARD_KEY, board.encode())
+        store.put(dashBoardKey(dashWorld), board.encode())
         if (place == 0) {
             // the new best turn is the ghost from now on
             val best = if (who == 0) trace else rival?.trace ?: trace
             champion = DashTrace.decode(best.encode())
-            store.put(DASH_GHOST_KEY, champion.encode())
+            store.put(dashGhostKey(dashWorld), champion.encode())
         }
         boardVersion++
         sound.play("buy", 0.8f)
         nextEntry()
     }
 
-    /** Empties the Dash's board and forgets its ghost: for whoever is running a stand, at the start of a day. */
+    /** Empties the board of the world the Dash is set to and forgets its ghost: for whoever is running a stand, at the start of a day. */
     fun clearBoard() {
         board.clear(); champion = DashTrace()
-        store.put(DASH_BOARD_KEY, ""); store.put(DASH_GHOST_KEY, "")
+        store.put(dashBoardKey(dashWorld), ""); store.put(dashGhostKey(dashWorld), "")
         boardVersion++
         sound.tap()
     }

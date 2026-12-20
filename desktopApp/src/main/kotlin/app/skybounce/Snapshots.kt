@@ -478,6 +478,12 @@ private fun dashShots(out: File) {
         println("ghost at ${controller.ghost}, she at ${controller.run.player.x}, ${controller.run.player.y}")
         controller.togglePause(); run(10, auto = false); save("dash_8_paused"); controller.togglePause()
         controller.open(Screen.Dash); run(10, auto = false); save("dash_9_start_board")
+        // another world: its own sky behind the start screen, an empty board of its own, and a turn under its gravity
+        controller.chooseDashWorld(3); run(20, auto = false); save("dash_10_jupiter_start")
+        println("jupiter: board ${controller.board.encode()}, world ${controller.dashWorld}")
+        controller.playRace(1); run(60 * 20); save("dash_11_jupiter_turn")
+        controller.open(Screen.Menu); run(10, auto = false); save("dash_12_menu_after")
+        println("menu after: preview world ${controller.run.cfg.startWorld}, profile world ${controller.profile.world}")
         close()
     }
     // the loading screen where pictures ship inside the app, and the game that follows it
