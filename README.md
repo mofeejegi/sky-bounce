@@ -21,7 +21,7 @@ The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hacka
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, for exactly ninety seconds after a count of three. The score is how high she got.
 - **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached.
 - **A board on the machine.** A turn that makes the top ten asks for three initials. The ten best are kept on that machine and can be cleared at the start of a day.
-- **A ghost to beat.** The run at the top of the board is replayed beside the next player, as a pale shape with its initials, and its height is the ribbon across the sky.
+- **A ghost to beat.** The run at the top of the board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
 - **It looks after itself.** Started for a stand, the game opens on the Dash and always returns to it: a result nobody has touched for 25 seconds gives way to the start screen, and there is no way from it into the shop, the settings or anybody's save.
 
@@ -51,7 +51,7 @@ Every rule, number and control is in **[GAME_RULES.md](GAME_RULES.md)**.
 What the experiment has shown so far:
 
 - **Almost all of it is shared.** About 11,000 lines of Kotlin are common to every platform: 3,300 for the simulation (`core/`) and 7,750 for the renderer, HUD, menus and input (`shared/`). The code that is written per platform comes to about 700 lines of Kotlin and Swift, plus the web page that loads the game.
-- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 95 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
+- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 96 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
 - **One renderer.** A run is drawn on a single Compose canvas: painted sprites, a jointed character, text and effects. There is no game engine underneath.
 - **What each platform still needed for itself:** a way to play sound (SoundPool and AudioTrack on Android, AVAudioPlayer on iOS, Web Audio in a browser, a software mixer on the desktop), the motion sensor for tilt steering, somewhere to keep the save, and an entry point.
 - **The web took the most work.** A first visit downloads about 26 MB, so the game has its own loading screen that retries pictures; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).

@@ -51,6 +51,29 @@ enum class Pose(val neckX: Float, val neckY: Float) {
     TurnQuarterRise(-0.4f, -16.5f), TurnFrontRise(0f, -16.5f), TurnQuarterFall(5.3f, -12f), TurnFrontFall(0f, -13.5f),
 }
 
+/** The painting for a body in the air moving at [vy] (up is negative): arms overhead on the way up, tipping into a dive on the way down. */
+fun airPose(vy: Float): Pose = when {
+    vy < -380 -> Pose.Launch
+    vy < -320 -> Pose.WideV
+    vy < -265 -> Pose.Sweep
+    vy < -210 -> Pose.Lower
+    vy < -155 -> Pose.Settle
+    vy < -95 -> Pose.Ease
+    vy < 20 -> Pose.Float
+    vy < 80 -> Pose.Weightless
+    vy < 135 -> Pose.Lean
+    vy < 190 -> Pose.Tip
+    vy < 245 -> Pose.Tilt
+    vy < 300 -> Pose.Drop
+    vy < 360 -> Pose.Dive
+    else -> Pose.Fall
+}
+
+/** The squash and take-off paintings, in the order they play in the first [TAKE_OFF] seconds after a landing. */
+private val TAKE_OFF_POSES = listOf(Pose.Sink, Pose.Land, Pose.Coil, Pose.PushOff, Pose.Drive, Pose.Extend)
+const val TAKE_OFF = 0.15f
+fun takeOffPose(sinceLanding: Float): Pose = TAKE_OFF_POSES[(sinceLanding / TAKE_OFF * TAKE_OFF_POSES.size).toInt().coerceIn(0, TAKE_OFF_POSES.size - 1)]
+
 /**
  * Her face. Calm is her everyday head; the others are painted reaction faces that fade in for a
  * moment when something happens and fade back out.
@@ -967,20 +990,7 @@ class Scene {
             gapToMat < 116f && diving -> Pose.Pullout
             gapToMat < 150f && diving -> Pose.Straighten
             gapToMat < 190f && diving -> Pose.Recover
-            vy < -380 -> Pose.Launch
-            vy < -320 -> Pose.WideV
-            vy < -265 -> Pose.Sweep
-            vy < -210 -> Pose.Lower
-            vy < -155 -> Pose.Settle
-            vy < -95 -> Pose.Ease
-            vy < 20 -> Pose.Float
-            vy < 80 -> Pose.Weightless
-            vy < 135 -> Pose.Lean
-            vy < 190 -> Pose.Tip
-            vy < 245 -> Pose.Tilt
-            vy < 300 -> Pose.Drop
-            vy < 360 -> Pose.Dive
-            else -> Pose.Fall
+            else -> airPose(vy)
         }
         // Mid-turn she shows a three-quarter view, then the front view, then three-quarter the other way.
         // Feet-on-the-mat frames are left alone so landings always read clearly.

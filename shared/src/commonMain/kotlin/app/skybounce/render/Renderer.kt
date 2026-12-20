@@ -38,6 +38,7 @@ import app.skybounce.game.CHASE_FOCUS_SHORT
 import app.skybounce.game.FOCUS_LINE
 import app.skybounce.game.FiendMode
 import app.skybounce.game.GameController
+import app.skybounce.game.GHOST_TAIL
 import app.skybounce.game.KeeperRig
 import app.skybounce.game.NetBag
 import app.skybounce.game.Sack
@@ -1777,7 +1778,15 @@ private fun DrawScope.drawRaceGhost(f: Frame) {
     val at = f.c.ghost ?: return
     val y = f.sy(at.second)
     if (y < -60f || y > f.h + 60f) return
-    sprite(f.art.poses.getValue(Pose.Float), at.first, y, PLAYER_SPRITE_SIZE, alpha = 0.42f, colorFilter = RACE_GHOST)
+    // where it was a moment ago, fading: a streak that shows which way it is going and how fast
+    val tail = f.c.ghostTail
+    for (k in GHOST_TAIL - 1 downTo 0) {
+        val tx = tail[k * 2]; val ty = tail[k * 2 + 1]
+        if (tx.isNaN()) continue
+        drawCircle(Color(0xFFFFE9A8), 9f - k * 1.6f, Offset(tx, f.sy(ty)), alpha = 0.22f - k * 0.045f)
+    }
+    // the same paintings as her own jump cycle, chosen by what the ghost is doing at this moment of its turn
+    sprite(f.art.poses.getValue(f.c.ghostPose), at.first, y, PLAYER_SPRITE_SIZE, rotation = f.c.ghostLean, flipX = f.c.ghostFace < 0, alpha = 0.45f, colorFilter = RACE_GHOST)
     label(f, f.c.ghostName, at.first, y - 44f, 11f, f.ink.copy(alpha = 0.85f), weight = FontWeight.ExtraBold, spacing = 1.2f, outline = f.halo)
 }
 

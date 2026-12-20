@@ -123,6 +123,38 @@ class DashTrace {
         return (xs[i] + (xs[j] - xs[i]) * k) to -(ys[i] + (ys[j] - ys[i]) * k)
     }
 
+    /** Position of sample [i], clamped to the trace, in world units (y grows downward, as everywhere). */
+    private fun px(i: Int): Float = xs[i.coerceIn(0, xs.size - 1)].toFloat()
+    private fun py(i: Int): Float = -ys[i.coerceIn(0, ys.size - 1)].toFloat()
+
+    /**
+     * How fast the ghost is moving at [time], in world units a second (down is positive), from the two
+     * samples either side of it; null where [at] is null. Enough to pose it: rising, over the top, falling.
+     */
+    fun velocityAt(time: Double): Pair<Float, Float>? {
+        if (xs.size < 2 || time < 0) return null
+        val i = (time * RATE).toInt()
+        if (i >= xs.size) return null
+        val a = min(i, xs.size - 2)
+        return (px(a + 1) - px(a)) * RATE to (py(a + 1) - py(a)) * RATE
+    }
+
+    /**
+     * Seconds since the ghost last came down on something and went up again, looking back no further
+     * than [within]; a large number if it has not. A bounce is a sample it was falling into and rose out of.
+     */
+    fun sinceBounce(time: Double, within: Double = 0.4): Float {
+        if (xs.size < 3 || time < 0) return NO_BOUNCE
+        val now = (time * RATE).toInt().coerceAtMost(xs.size - 2)
+        val back = (within * RATE).toInt() + 1
+        for (k in now downTo max(1, now - back)) {
+            val into = (py(k) - py(k - 1)) * RATE
+            val out = (py(k + 1) - py(k)) * RATE
+            if (into > BOUNCE_SPEED && out < -BOUNCE_SPEED) return (time - k.toDouble() / RATE).toFloat().coerceAtLeast(0f)
+        }
+        return NO_BOUNCE
+    }
+
     /** Five characters a sample: two for x and three for the height, in base 36. */
     fun encode(): String = buildString(xs.size * 5) {
         for (i in xs.indices) {
@@ -133,6 +165,9 @@ class DashTrace {
 
     companion object {
         const val RATE = 12
+        const val NO_BOUNCE = 99f
+        /** Falling and then rising at least this fast, from one sample to the next, is a bounce. */
+        private const val BOUNCE_SPEED = 90f
         /** A full turn and no more. */
         const val MAX = (Dash.SECONDS * RATE).toInt() + 1
         private const val X_MAX = 36 * 36 - 1

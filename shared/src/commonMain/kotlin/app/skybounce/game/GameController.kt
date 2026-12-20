@@ -40,6 +40,7 @@ import app.skybounce.platform.SilentAudio
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.time.Clock
@@ -603,6 +604,19 @@ class GameController(
     /** Where the ghost of the board's best turn is now, in world units, or null when there is none to show. */
     var ghost: Pair<Float, Float>? = null
         private set
+    /**
+     * How the ghost is drawn: the painting of her jump cycle that fits what it is doing (squashing on a
+     * landing, arms up on the way up, tipping over the top, diving), the way it faces, how far it leans
+     * into its sideways speed (radians), and where it was a moment ago, for the streak behind it.
+     */
+    var ghostPose = Pose.Float
+        private set
+    var ghostFace = 1
+        private set
+    var ghostLean = 0f
+        private set
+    /** x and y of the ghost [GHOST_TAIL] steps back in time, nearest first; NaN where there is nothing. */
+    val ghostTail = FloatArray(GHOST_TAIL * 2) { Float.NaN }
     val ghostName: String get() = board.entries.firstOrNull()?.name ?: ""
 
     /**
@@ -673,6 +687,7 @@ class GameController(
         if (raceDone || run.status != RunStatus.Playing) return
         trace.record(run.time, run.player.x, run.player.y)
         ghost = if (r.players == 1 && !guest) champion.at(run.time) else null
+        if (ghost != null) poseGhost(run.time, dt.toFloat())
         if (run.fallDepth >= Dash.FALL && run.player.vy > 0) {
             // back to just above the highest trampoline (or cloud) under her best landing that is still there
             val bed = run.platforms.lastOrNull { it.i <= run.topLevel && !it.ghost && !it.broken } ?: run.platforms.first()
@@ -685,6 +700,22 @@ class GameController(
         val left = Dash.secondsLeft(run.time)
         if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
         if (run.time >= Dash.SECONDS) finishRace()
+    }
+
+    /** Poses the ghost from its own motion at [time]: it goes through her jump cycle as she does, a bounce at a time. */
+    private fun poseGhost(time: Double, dt: Float) {
+        val v = champion.velocityAt(time) ?: return
+        val landed = champion.sinceBounce(time)
+        ghostPose = if (landed < TAKE_OFF) takeOffPose(landed) else airPose(v.second)
+        // it turns to face the way it is going, but not for every small drift back and forth
+        if (v.first > 45f) ghostFace = 1 else if (v.first < -45f) ghostFace = -1
+        val lean = (v.first / 900f).coerceIn(-0.3f, 0.3f)
+        ghostLean += (lean - ghostLean) * min(1f, dt * 9f)
+        for (k in 0 until GHOST_TAIL) {
+            val was = champion.at(time - (k + 1) * 0.07)
+            ghostTail[k * 2] = was?.first ?: Float.NaN
+            ghostTail[k * 2 + 1] = was?.second ?: Float.NaN
+        }
     }
 
     /** Time is up: stop the sky where it is and show how high each player got. */
@@ -988,3 +1019,6 @@ private const val CAUGHT_HOLD = 2.4f
 
 /** At a stand, a result card nobody has touched for this many seconds gives way to the Dash's start screen. */
 private const val EVENT_IDLE = 25f
+
+/** How many earlier places of the Dash's ghost are drawn behind it, as a fading streak. */
+const val GHOST_TAIL = 4

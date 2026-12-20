@@ -472,7 +472,9 @@ private fun dashShots(out: File) {
         "MOF".forEach { controller.typeInitial(it) }; run(5, auto = false); save("dash_5_typed")
         controller.confirmInitials(); run(10, auto = false); save("dash_6_board")
         println("dash board: ${controller.board.encode()}, places ${controller.places.toList()}")
-        controller.restart(); run(60 * 12); save("dash_7_ghost")
+        // (the pilot starts a third of a second late this time, so that she and the ghost are apart)
+        controller.restart(); run(200, auto = false); run(60 * 9); save("dash_7_ghost")
+        stripAt("dash_7_ghost_strip", 8, 5, 260, 300) { controller.ghost?.let { (controller.viewOffsetX / controller.viewScale + it.first) to (it.second - controller.scene.cam + controller.focusY) } }
         println("ghost at ${controller.ghost}, she at ${controller.run.player.x}, ${controller.run.player.y}")
         controller.togglePause(); run(10, auto = false); save("dash_8_paused"); controller.togglePause()
         controller.open(Screen.Dash); run(10, auto = false); save("dash_9_start_board")

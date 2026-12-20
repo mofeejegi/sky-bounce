@@ -106,6 +106,27 @@ class DashTest {
         assertEquals(0, DashTrace.decode("!!!!!").size)
     }
 
+    @Test fun theGhostKnowsHowItIsMoving() {
+        // one bounce a second: up at 400 units a second, slowing, down again, and off the mat at each whole second
+        val trace = DashTrace()
+        var t = 0.0
+        while (t <= 4.0) {
+            val p = t % 1.0
+            trace.record(t, 380.0 + 20 * t, -(400 * p - 400 * p * p))
+            t += 1.0 / 120
+        }
+        val rising = assertNotNull(trace.velocityAt(2.15))
+        assertTrue(rising.second < -100f, "rising early in a bounce: ${rising.second}")
+        assertEquals(20f, rising.first, 13f)
+        val falling = assertNotNull(trace.velocityAt(2.85))
+        assertTrue(falling.second > 100f, "falling late in a bounce: ${falling.second}")
+        assertNull(trace.velocityAt(9.0))
+        // just after each whole second it has just bounced; at the top of the arc it has not
+        assertTrue(trace.sinceBounce(3.1) < 0.2f, "just bounced: ${trace.sinceBounce(3.1)}")
+        assertEquals(DashTrace.NO_BOUNCE, trace.sinceBounce(2.6))
+        assertEquals(DashTrace.NO_BOUNCE, DashTrace().sinceBounce(1.0))
+    }
+
     @Test fun aWholeTurnFitsWhereASaveGoes() {
         val trace = DashTrace()
         var t = 0.0
