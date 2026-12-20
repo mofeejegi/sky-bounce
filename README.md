@@ -24,15 +24,15 @@ The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hacka
 - **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, and a board can be cleared at the start of a day.
 - **A ghost to beat.** The run at the top of that world's board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
-- **It looks after itself.** Started for a stand, the game opens on the Dash and always returns to it: a result nobody has touched for 25 seconds gives way to the start screen, and there is no way from it into the shop, the settings or anybody's save.
+- **It looks after itself.** Started for a stand, the game opens on the Dash, and a result nobody has touched for 25 seconds gives way to the Dash's start screen again. The rest of the game is still there for anyone who wants to see it, a BACK away, and on the main menu the Dash's row pulses so it is the first thing a passer-by sees.
 
 To start it for a stand:
 
 ```sh
-./gradlew :desktopApp:run --args="--event"     # desktop, in a wide window
+./gradlew :desktopApp:run --args="--cloud9"     # desktop, in a wide window
 ```
 
-On the web, add `?event` to the address: <https://sky-bounce-2e2bb.web.app/?event>. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
+On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
 
 ## What is in the game
 
@@ -73,7 +73,7 @@ What the experiment has shown so far:
 
 ```sh
 ./gradlew :desktopApp:run                         # desktop window
-./gradlew :desktopApp:run --args="--event"        # desktop, opening on the 90-Second Dash for a stand
+./gradlew :desktopApp:run --args="--cloud9"        # desktop, opening on the 90-Second Dash for a stand
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun     # web (Wasm); jsBrowserDevelopmentRun for JS
 ./gradlew :androidApp:installDebug                # Android, debug
 ./gradlew :androidApp:installProfile              # Android, optimised and non-debuggable

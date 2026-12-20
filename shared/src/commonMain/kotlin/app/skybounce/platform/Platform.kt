@@ -31,9 +31,10 @@ fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash-board" el
 fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash-ghost" else "skybounce-dash-ghost-$world"
 
 /**
- * True where the game was started for a stand at an event: it opens on the 90-Second Dash and always
- * returns to it, with no way into the shop, the settings or anybody's save. The web has it as `?event`
- * and the desktop as the `--event` argument; a phone app never starts this way.
+ * True where the game was started for a stand at an event: it opens on the 90-Second Dash's start
+ * screen, a result card left alone goes back to it, and on the main menu the Dash's row pulses. The
+ * rest of the game is still there, a BACK away. The web has it as `?cloud9` and the desktop as the
+ * `--cloud9` argument; a phone app never starts this way.
  */
 expect fun eventStart(): Boolean
 

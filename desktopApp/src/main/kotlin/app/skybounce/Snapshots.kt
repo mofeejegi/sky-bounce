@@ -41,12 +41,15 @@ internal class Shot(
     overlay: (@Composable () -> Unit)? = null,
     /** Edits the saved profile the shot starts from (stars, upgrades, colours, unlocked worlds). */
     profile: Profile.() -> Unit = {},
+    /** True starts the game as it is started for a stand at an event. */
+    event: Boolean = false,
 ) {
     // a fixed clock (15 Nov 2026) so the daily sky and dates in the shots do not change from day to day
     val controller = GameController(
         MemoryStore(hashMapOf(PROFILE_KEY to Profile().apply { this.best[0] = best; tutorial = true; profile() }.encode())),
         now = { 20772L * 86400 + 3600 },
         audio = audio,
+        event = event,
     )
     private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
         Box(Modifier.fillMaxSize()) {
@@ -461,9 +464,10 @@ private fun miniShots(out: File) {
 }
 
 /** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
-private fun dashShots(out: File) {
+private fun dashShots(out: File, quick: Boolean = false) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         run(10, auto = false); save("dash_0_menu")
+        Shot(out, 390, 1500, touch = true, best = 212).apply { run(10, auto = false); save("dash_0_menu_whole"); close() }
         controller.open(Screen.Dash); run(10, auto = false); save("dash_1_start_touch")
         controller.playRace(1); run(60, auto = false); save("dash_2_count")
         run(60 * 30); save("dash_3_turn")
@@ -486,6 +490,16 @@ private fun dashShots(out: File) {
         println("menu after: preview world ${controller.run.cfg.startWorld}, profile world ${controller.profile.world}")
         close()
     }
+    // started for a stand: the game opens on the Dash's start screen, BACK leads to the rest of the game, and the Dash's row pulses there
+    Shot(out, 1280, 800, touch = false, event = true).apply {
+        check(controller.screen == Screen.Dash) { "a stand's game opens on ${controller.screen}" }
+        run(10, auto = false); save("dash_stand_0_start")
+        check(controller.back() && controller.screen == Screen.Menu) { "BACK at a stand leads to ${controller.screen}" }
+        run(45, auto = false); save("dash_stand_1_menu_pulse_a")
+        run(45, auto = false); save("dash_stand_2_menu_pulse_b")
+        println("stand start: opened on the Dash, back leads to ${controller.screen}")
+        close()
+    }
     // the loading screen where pictures ship inside the app, and the game that follows it
     run {
         var nanos = 0L
@@ -501,7 +515,8 @@ private fun dashShots(out: File) {
         save("dash_load_1")
         scene.close()
     }
-    Shot(out, 1280, 800, touch = false).apply {
+    // (two players for ninety seconds at this size is several minutes of rendering: -Ponly=dash,quick leaves it out)
+    if (!quick) Shot(out, 1280, 800, touch = false).apply {
         controller.open(Screen.Dash); run(10, auto = false); save("dash2_0_start")
         controller.playRace(2); run(90, auto = false); save("dash2_1_count")
         val second = controller.rival!!
@@ -907,7 +922,7 @@ fun main(args: Array<String>) {
     if (only == null || "chase" in only) chaseShots(out)
     if (only == null || "lifts" in only) liftShots(out)
     if (only == null || "minis" in only) miniShots(out)
-    if (only == null || "dash" in only) dashShots(out)
+    if (only == null || "dash" in only) dashShots(out, quick = only != null && "quick" in only)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)

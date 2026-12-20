@@ -106,7 +106,11 @@ class GameController(
     private val store: KeyValueStore, private val now: () -> Long = ::epochSeconds, audio: AudioOut = SilentAudio,
     /** True for the second player's half of a two-player Dash: a silent game with no save, driven by the first player's. */
     val guest: Boolean = false,
-    /** True where the game was started for a stand at an event: it opens on the Dash and always returns to it. */
+    /**
+     * True where the game was started for a stand at an event: it opens on the Dash, and a result card
+     * left alone goes back to the Dash's start screen. The rest of the game is still a BACK away, and on
+     * the main menu the Dash's row pulses, so that it is the first thing a passer-by sees.
+     */
     val event: Boolean = !guest && eventStart(),
 ) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
@@ -257,6 +261,14 @@ class GameController(
     private var miniPending: Overlay.MiniOver? = null
     private var miniDelay = 0f
 
+    /**
+     * The world the Dash is played in: chosen on its start screen, and every world is open there. It is
+     * not part of the save, so it never moves the world PLAY starts from.
+     * (Declared above the init block on purpose: at a stand the first scene drawn is this world's.)
+     */
+    var dashWorld by mutableIntStateOf(0)
+        private set
+
     init {
         preview()
     }
@@ -351,8 +363,7 @@ class GameController(
 
     fun open(to: Screen) {
         if (to == Screen.Game) return
-        // at a stand the Dash's start screen is home: there is no way from it into the rest of the game
-        val target = if (event && to != Screen.Dash) Screen.Dash else to
+        val target = to
         sound.tap()
         val from = screen
         if (from == Screen.Game) { bank(); endRace(); tutorial = null; coach = null; mini = null; miniPending = null; overlay = Overlay.None }
@@ -458,7 +469,7 @@ class GameController(
     /** Escape / back: leave a menu, or pause and resume a run. Returns false if there was nothing to do. */
     fun back(): Boolean = when {
         screen == Screen.Shop || screen == Screen.Journal || screen == Screen.Scores || screen == Screen.Minis || screen == Screen.Settings -> { open(Screen.Menu); true }
-        screen == Screen.Dash -> { if (!event) open(Screen.Menu); true }
+        screen == Screen.Dash -> { open(Screen.Menu); true }
         screen == Screen.Game && overlay is Overlay.DashOver -> { open(Screen.Dash); true }
         screen == Screen.Game && overlay is Overlay.MiniOver -> { open(Screen.Minis); true }
         screen == Screen.Game && run.status == RunStatus.Over -> { open(Screen.Menu); true }
@@ -578,12 +589,6 @@ class GameController(
 
     // ---- The 90-Second Dash ------------------------------------------------------
 
-    /**
-     * The world the Dash is played in: chosen on its start screen, and every world is open there. It is
-     * not part of the save, so it never moves the world PLAY starts from.
-     */
-    var dashWorld by mutableIntStateOf(0)
-        private set
     /** The Dash's leaderboards, kept on this machine: one for each world, and the run of whoever is at the top of each. */
     private val boards = List(Profile.WORLDS) { DashBoard.decode(store.get(dashBoardKey(it))) }
     private val champions = Array(Profile.WORLDS) { DashTrace.decode(store.get(dashGhostKey(it))) }
@@ -815,7 +820,7 @@ class GameController(
 
     // ---- Tutorial ----------------------------------------------------------------
 
-    /** Starts the tutorial in its practice sky: for a new player's first PLAY, and from How to play. */
+    /** Starts the tutorial in its practice sky: for a new player's first PLAY, and from Tutorial on the menu. */
     fun startTutorial() {
         sound.tap()
         bank()

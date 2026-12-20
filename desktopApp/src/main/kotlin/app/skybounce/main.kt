@@ -7,11 +7,11 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 
 /**
- * `--event` starts the game for a stand at an event: it opens on the 90-Second Dash, in a wide window,
- * and always returns to it (see `eventStart`).
+ * `--cloud9` starts the game for a stand at an event: it opens on the 90-Second Dash, in a wide window
+ * (see `eventStart`).
  */
 fun main(args: Array<String>) {
-    val event = "--event" in args
+    val event = "--cloud9" in args
     if (event) System.setProperty("skybounce.event", "true")
     show(event)
 }
