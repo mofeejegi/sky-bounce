@@ -56,7 +56,7 @@ What the experiment has shown so far:
 - **One renderer.** A run is drawn on a single Compose canvas: painted sprites, a jointed character, text and effects. There is no game engine underneath.
 - **What each platform still needed for itself:** a way to play sound (SoundPool and AudioTrack on Android, AVAudioPlayer on iOS, Web Audio in a browser, a software mixer on the desktop), the motion sensor for tilt steering, somewhere to keep the save, and an entry point.
 - **The web took the most work.** A first visit downloads about 26 MB, so the game has its own loading screen that retries pictures; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).
-- **What is not shown yet.** The target is 60 frames a second. That was measured on an Android emulator and, for an earlier build, on one Samsung phone. It has not been measured on iOS or in a browser, nor for the current build on a phone, and several parts of the game have not been played by anyone but their author. [DEVELOPMENT.md](DEVELOPMENT.md) lists all of it.
+- **What is not shown yet.** The target is 60 frames a second. That was measured on an Android emulator and, for an earlier build, on one Samsung phone. In Chrome on a laptop (an M2 Max, a 1920 by 992 window) a whole two-player turn of the Dash held 119 to 120. It has not been measured on iOS, on a modest PC, or for the current build on a phone, and several parts of the game have not been played by anyone but their author. [DEVELOPMENT.md](DEVELOPMENT.md) lists all of it.
 
 ## Project layout
 
@@ -101,3 +101,4 @@ Copyright 2026 Mofe Ejegi.
 
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use this project except in compliance with the License. A copy is in [LICENSE](LICENSE) and at <http://www.apache.org/licenses/LICENSE-2.0>. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
 
+The two typefaces in `shared/src/commonMain/composeResources/font`, Inter and Quicksand, belong to their authors and are under the SIL Open Font License: see [licenses](licenses).

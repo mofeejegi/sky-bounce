@@ -110,8 +110,8 @@ fun LoadingScreen(fraction: Float, failed: Boolean, onRetry: () -> Unit) {
     val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(250))
     Box(Modifier.fillMaxSize().background(LoadingSky).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(24.dp)) {
-            Text("SKY BOUNCE", color = Ink, fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, textAlign = TextAlign.Center)
-            Text("AN ENDLESS CLIMB", color = Ink.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
+            SkyTitle("SKY BOUNCE", 50.sp, spacing = 1.sp)
+            Heading("An endless climb", 15.sp, color = Ink.copy(alpha = 0.7f))
             Spacer(Modifier.height(36.dp))
             Box(Modifier.width(240.dp).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color(0x3323392F))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(RoundedCornerShape(5.dp)).background(BarFill))
@@ -123,11 +123,9 @@ fun LoadingScreen(fraction: Float, failed: Boolean, onRetry: () -> Unit) {
                     color = Ink, fontSize = 14.sp, textAlign = TextAlign.Center, lineHeight = 20.sp,
                 )
                 Spacer(Modifier.height(16.dp))
-                Box(
-                    Modifier.clip(RoundedCornerShape(22.dp)).background(BarFill).clickable(onClick = onRetry).padding(horizontal = 28.dp, vertical = 12.dp),
-                ) { Text("TRY AGAIN", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp) }
+                BigButton("Try again", Modifier.width(200.dp), onClick = onRetry)
             } else {
-                Text("LOADING THE SKY  ${(shown * 100).toInt()}%", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("Loading the sky, ${(shown * 100).toInt()}%", color = Muted, fontSize = 13.sp)
             }
         }
     }

@@ -211,8 +211,8 @@ class GameController(
     /** What the ribbon is called: the player's own best, or in the Dash the height at the top of its board. */
     val ribbonLabel: String get() = if (race != null) "TOP OF THE BOARD" else "YOUR BEST"
 
-    /** The shop shows her near the top of the screen, above its panel, so new colours can be seen. */
-    val previewHigh: Boolean get() = screen == Screen.Shop || screen == Screen.Menu || screen == Screen.Dash
+    /** Behind a menu she is stood where the menu leaves room for her: over its card, or beside it in a wide window. */
+    val previewHigh: Boolean get() = screen != Screen.Game
 
     /**
      * Set by the menu layout: the y (in pixels from the top of the window) of the top edge of the panel
@@ -220,6 +220,9 @@ class GameController(
      * and it follows the menu as it scrolls. NaN until a menu has been laid out.
      */
     var previewLinePx = Float.NaN
+
+    /** Set by a menu laid out beside her (a wide window): the x, in pixels, of the middle of the sky left for her. NaN: the middle of the window. */
+    var previewCenterPx = Float.NaN
 
     /**
      * True while the run is only the idle scene behind the menus: she bounces on the first trampoline

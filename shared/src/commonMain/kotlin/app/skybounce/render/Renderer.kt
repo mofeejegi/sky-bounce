@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -155,7 +156,9 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     val h = size.height / k
     val fullW = size.width / k
     // Left edge of the world in view units: centred when the view is wider (pillarbox), panned when narrower.
-    val ox = fullW / 2f - c.scene.camX
+    // (Behind a menu in a wide window she stands in the middle of the sky the menu leaves her.)
+    val middle = if (c.previewHigh && !c.previewCenterPx.isNaN()) c.previewCenterPx / k else fullW / 2f
+    val ox = middle - c.scene.camX
     c.viewWidth = fullW
     // Touch controls cover a band at the bottom; keep the action in the area above it. From square
     // to landscape the playfield is centred with the controls out at the sides, so the band fades away.
@@ -220,7 +223,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         val shakeY = if (scene.shake > 0) (scene.rand() - 0.5f) * scene.shake else 0f
         withTransform({ translate(ox + shakeX, shakeY) }) {
             RenderDebug.stage = "side walls"
-            if (fullW != w) drawSideWalls(f)
+            if (fullW != w && !c.demo) drawSideWalls(f) // (behind a menu there is no playfield to edge)
             RenderDebug.stage = "wind"
             drawWind(f)
             RenderDebug.stage = "gates, ribbon, danger line"
@@ -322,6 +325,12 @@ private fun DrawScope.glow(x: Float, y: Float, r: Float, color: Color, alpha: Fl
 // Text layouts are cached per (style, string): labels such as "92 m" are measured once, not every frame.
 private class StyleCache(val style: TextStyle) { val layouts = HashMap<String, TextLayoutResult>() }
 private val styleCaches = HashMap<Int, StyleCache>()
+
+/** The typeface of everything written in the sky: set by the screen, so that it matches the menus. */
+object SkyLettering {
+    var family: FontFamily? = null
+        set(value) { if (field != value) { field = value; styleCaches.clear() } }
+}
 private var cachedDensity = 0f
 private var cachedFontScale = 0f
 
@@ -329,7 +338,7 @@ private fun DrawScope.layout(f: Frame, text: String, sizeWorld: Float, weight: F
     if (cachedDensity != density || cachedFontScale != fontScale) { styleCaches.clear(); cachedDensity = density; cachedFontScale = fontScale }
     val key = (sizeWorld * 8).toInt() * 31 * 31 + weight.weight * 31 + (spacing * 8).toInt()
     val cache = styleCaches.getOrPut(key) {
-        StyleCache(TextStyle(fontSize = sizeWorld.toSp(), fontWeight = weight, letterSpacing = if (spacing == 0f) 0.sp else spacing.toSp()))
+        StyleCache(TextStyle(fontFamily = SkyLettering.family, fontSize = sizeWorld.toSp(), fontWeight = weight, letterSpacing = if (spacing == 0f) 0.sp else spacing.toSp()))
     }
     if (cache.layouts.size > 300) cache.layouts.clear()
     return cache.layouts.getOrPut(text) { f.text.measure(text, cache.style, softWrap = false, maxLines = 1) }
@@ -1710,7 +1719,7 @@ private fun DrawScope.drawBed(f: Frame, b: Bed) {
     }
     // the height label hangs under the frame; the art's falling rubble and sparkles are not counted
     val below = width * 0.28f + 9f
-    label(f, "${floor(b.i * run.cfg.gap / 10 + 0.5).toInt()} m", x, y + below, 9f, f.ink.copy(alpha = 0.85f * solid), weight = FontWeight.Bold, outline = f.halo, alpha = solid)
+    if (!f.c.demo) label(f, "${floor(b.i * run.cfg.gap / 10 + 0.5).toInt()} m", x, y + below, 9f, f.ink.copy(alpha = 0.85f * solid), weight = FontWeight.Bold, outline = f.halo, alpha = solid)
 }
 
 // ---------------------------------------------------------------- pickups

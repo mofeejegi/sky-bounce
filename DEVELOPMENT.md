@@ -31,6 +31,17 @@ The decoded pictures take about 190 MB of memory. On the web they are sent to th
 
 Compose's canvas arrives with `touch-action: pan-x pan-y`, which lets a touch browser take a moving finger for a gesture of its own (back and forward on a sideways swipe, pull-to-refresh on a downward drag) and cancel the touch the game was following. That is why swipes to dash did not work on phones and tablets and steering touches were sometimes dropped. `index.html` sets the canvas to `touch-action: none` once it exists, and `styles.css` sets the same on the page together with `overscroll-behavior: none`, no text selection and no long-press menu; the page also blocks the context menu and pinch gestures. Checked in desktop Chrome with simulated touch events (a swipe fires the dash); not yet on a real phone or tablet.
 
+### Lettering
+
+The game brings its own two typefaces (`shared/src/commonMain/composeResources/font`), so it looks the same everywhere; before that the web used the browser's default, which has no heavy weights. Both are under the SIL Open Font License, kept in `licenses/`. Quicksand Bold is the file as published (its licence reserves the name, so it must not be altered). Inter is cut from the variable font to the characters the game uses, in three weights:
+
+```sh
+hb-subset InterVariable.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2010-2026,U+2032,U+2039,U+203A,U+2190-2193,U+2212,U+221E" \
+  --variations="wght=700 opsz=18" --layout-features="kern,liga,calt,tnum,ccmp,locl,mark,mkmk" --output-file=inter_bold.ttf
+```
+
+A character outside that list falls back to the platform's font: add it to the list and cut the three files again.
+
 ## Verify
 
 ```sh
@@ -72,6 +83,8 @@ The build with stars, worlds, set pieces and menus was measured on the emulator 
 
 The build with hot air balloons, cloud cushions, hoop runs and sound was also measured on the emulator only: two 20-second windows of live play gave 1,206 frames with 6 slow and 1,173 frames with 22 slow, while the Mac was heavily loaded (load average about 9) and with the game's sound switched off in its settings. Offscreen it costs the same as before (about 23 ms per software-rendered frame).
 
+**In a browser** (Chrome, a MacBook with an M2 Max and a 120 Hz screen, a 1920 by 992 window at 2x, the WebAssembly development build, 23 December 2026): a full two-player turn of the Dash, its result card and the return to the start screen ran at 119 to 120 frames a second in every five-second window but the one just after the turn was resumed from a pause (113), with 99 frames in 100 within 10 ms and the page's script memory moving between 36 and 120 MB, lower at the end than at the start. It has not been measured on a modest PC, which is what a stand is likely to have.
+
 The build with the tutorial, the reaction faces, the character's actions, the tiers and popping balloons has not been measured on a device or the emulator. Offscreen it costs the same (21.3–21.9 ms per software-rendered frame).
 
 Not measured: this build on a phone, iOS frame timing and web frame timing.
@@ -96,6 +109,5 @@ Not measured: this build on a phone, iOS frame timing and web frame timing.
 - A run that is cut off by the app being killed is not banked.
 - The world is 760 units wide by design, so on portrait phones sprites are small.
 - The generator does not prove every trampoline is reachable.
-- The web build uses the browser's default font, so heavy weights render lighter than on other platforms.
 - **The web version has been tried on few browsers.** Desktop Chrome, Safari in the iOS simulator (18.5 and 27.0) and a real iPhone on iOS 27.0 run the WebAssembly build. On iPhones with iOS 27.2 and 27.2.1 (Safari and Chrome, in the UK and the US) the WebAssembly build showed its loading screen and then a blank page with the sound playing: `Shader.makeRadialGradient` (the first radial gradient is a trampoline's glow) returned nothing, so every frame failed with `RuntimeException: Can't wrap nullptr`. The JavaScript build ran on the same phone. This is a fault in Apple's browser engine 27.2 ([WebKit bug 329421](https://bugs.webkit.org/show_bug.cgi?id=329421), JetBrains [CMP-10986](https://youtrack.jetbrains.com/issue/CMP-10986)): once the calling code has been optimised, a number 0 or 1 passed to the graphics library through skiko's one-line JavaScript wrappers arrives as not-a-number, and the glow's gradient is centred at 0. Apple fixed it in iOS 27.3 (beta 2). Until 27.2 is out of use the build works around it as that ticket suggests: `webApp/webpack/skiko-no-tail-call-loader.cjs` rewrites each of skiko's 996 wrappers so that its call is made inside a `try` block, and `webApp/webpack.config.d/skiko-no-tail-call.js` applies it and fails the build if a wrapper of the old shape is left in a finished bundle. A tester confirmed on iOS 27.2 that the WebAssembly build draws with this in place. `?js` (the JavaScript build) also works there. A second loader, `skiko-no-local-path-loader.cjs` with `webpack.config.d/skiko-no-local-path.js`, keeps the build machine's folder path out of the bundle (skiko's `import.meta.url` used to be published as a `file:///Users/...` address) and fails the build if one is left. The web loads every picture up front (154 of them since Mars), and the graphics engine holds about 232 MB at the menu.
 - No app icon or store packaging yet; the Android manifest declares the app as a game.

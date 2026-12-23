@@ -4,11 +4,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +32,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -54,6 +58,7 @@ import app.skybounce.platform.createStore
 import app.skybounce.platform.isTouchPlatform
 import app.skybounce.render.GameArt
 import app.skybounce.render.RenderDebug
+import app.skybounce.render.SkyLettering
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawingSelfTest
 import app.skybounce.render.rememberGameArt
@@ -68,7 +73,11 @@ fun GameScreen(
     touchControls: Boolean = isTouchPlatform,
     /** False skips the loading screen where pictures ship inside the app: for offscreen rendering, which counts frames. */
     staged: Boolean = true,
-) {
+) = SkyType { Staged(controller, touchControls, staged) }
+
+/** The game behind its loading screen. */
+@Composable
+private fun Staged(controller: GameController, touchControls: Boolean, staged: Boolean) {
     if (artDownloads) {
         val download = remember { ArtDownload() }
         var round by remember { mutableStateOf(0) }
@@ -128,6 +137,7 @@ private object DebugCount {
 @Composable
 private fun Game(controller: GameController, art: GameArt, touchControls: Boolean) {
     val text = rememberTextMeasurer(cacheSize = 160)
+    SkyLettering.family = LocalTextStyle.current.fontFamily // what is written in the sky matches the menus
     val focus = remember { FocusRequester() }
     val held = remember { HashSet<Key>() }
 
@@ -160,7 +170,13 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // The keys belong to the game. A button clicked with a mouse takes the keyboard's focus, and when it goes
+    // (its card closes, a turn starts) the focus goes with it and no key does anything any more: with two
+    // players, who have no sky to click, for the whole turn. So every time what is on screen changes, the
+    // game takes the focus back.
+    LaunchedEffect(controller.screen, controller.race, controller.overlay, controller.entryPlayer, controller.hud.status, controller.coach == null) {
+        runCatching { focus.requestFocus() }
+    }
     LaunchedEffect(controller) { controller.sound.load() }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { controller.pauseForLifecycle() }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { controller.resumeForLifecycle() }
@@ -291,8 +307,13 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
         }
         // The in-run HUD stays inside the safe area. The menus fill the whole window instead: their
         // scrolling content runs behind the status and navigation bars and pads itself (see Menu.kt).
-        if (!RenderDebug.off(RenderDebug.HUD)) Box(Modifier.fillMaxSize()) {
-            when (controller.screen) {
+        if (!RenderDebug.off(RenderDebug.HUD)) BoxWithConstraints(Modifier.fillMaxSize()) {
+            // a window with room for a menu beside her, not only over her
+            val wide = maxWidth >= 900.dp && maxHeight >= 520.dp && maxWidth > maxHeight * 1.15f
+            // on a big screen (a stand's, seen from a few steps back) everything grows with it
+            val zoom = if (wide) minOf(maxWidth / 1280.dp, maxHeight / 760.dp).coerceIn(1f, 2.5f) else 1f
+            val grown = LocalDensity.current.let { Density(it.density * zoom, it.fontScale) }
+            CompositionLocalProvider(LocalWide provides wide, LocalWindowWidth provides maxWidth, LocalDensity provides grown) { when (controller.screen) {
                 Screen.Game -> {
                     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { Hud(controller, art, touchControls) }
                     // (outside the safe area: its scrim runs under the system bars)
@@ -303,9 +324,9 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 Screen.Journal -> JournalScreen(controller, art)
                 Screen.Scores -> ScoresScreen(controller, art)
                 Screen.Minis -> MiniGamesScreen(controller, art)
-                Screen.Settings -> SettingsScreen(controller, art)
+                Screen.Settings -> SettingsScreen(controller, art, touchControls)
                 Screen.Dash -> DashScreen(controller, art, twoPlayers = !touchControls)
-            }
+            } }
         }
     }
 }

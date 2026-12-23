@@ -6,7 +6,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.SilentAudio
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import app.skybounce.core.PickupKind
@@ -87,6 +96,16 @@ internal class Shot(
         }
     }
 
+    /** Plays [frames] frames without drawing them: for getting through a long turn in a moment. */
+    fun skip(frames: Int, auto: Boolean = true, until: (() -> Boolean)? = null) {
+        repeat(frames) {
+            if (until != null && until()) return
+            if (auto) input()
+            controller.frame(1.0 / 60)
+        }
+        run(8, auto) // (a few drawn ones, so that everything on screen has caught up)
+    }
+
     /** Places the player just above a level, as if it had been reached, to capture a zone quickly. */
     fun teleport(level: Int) {
         val run = controller.run
@@ -164,6 +183,18 @@ internal class Shot(
     }
 
     fun close() = scene.close()
+
+    /** A click of the mouse at a place in the window, in dp, and a key going down or up. */
+    @OptIn(ExperimentalComposeUiApi::class)
+    fun click(x: Float, y: Float) {
+        val at = Offset(x * density, y * density)
+        scene.sendPointerEvent(PointerEventType.Move, at); run(1, auto = false)
+        scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); run(2, auto = false)
+        scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Primary)
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    fun key(key: Key, down: Boolean) { scene.sendKeyEvent(KeyEvent(key, if (down) KeyEventType.KeyDown else KeyEventType.KeyUp)) }
 }
 
 /**
@@ -463,21 +494,81 @@ private fun miniShots(out: File) {
     }
 }
 
+/**
+ * Every menu screen, on an upright phone and in a wide window, for judging them side by side: with a
+ * save that has been played for a while, so that nothing is at its empty first state.
+ */
+private fun menuShots(out: File) {
+    val played: Profile.() -> Unit = {
+        stars = 1840; lifetimeStars = 5210; missionsDone = 7; worlds = 0b00011; best[1] = 640; runs = 58; totalClimb = 48210
+        keepsakes = 0b1011; sights = 0b1101101; upgrades[0] = 1; scarves = 0b11; furthest[0] = 1; miniBest[0] = 1660
+        dailyDay = 20772; dailyBest = 388; streak = 3; bestStreak = 5; streakDay = 20772
+        for (k in 0..4) addScore(app.skybounce.core.ScoreEntry(2140 - k * 310, k % 2, 20770L - k, k == 2, k == 3))
+    }
+    for ((name, w, h, touch) in listOf(listOf("phone", 390, 844, true), listOf("wide", 1280, 800, false), listOf("tall", 390, 1500, true))) {
+        Shot(out, w as Int, h as Int, touch as Boolean, best = 2140, profile = played).apply {
+            for (e in listOf("MOF" to 1109, "KAY" to 982, "ADA" to 847, "TOB" to 640)) controller.board.add(e.first, e.second)
+            run(24, auto = false); save("menu_${name}_main")
+            for (s in listOf(Screen.Dash, Screen.Minis, Screen.Shop, Screen.Journal, Screen.Scores, Screen.Settings)) {
+                if (name == "tall" && s != Screen.Dash) continue
+                controller.open(s); run(24, auto = false); save("menu_${name}_${s.name.lowercase()}")
+            }
+            if (name != "tall") {
+                controller.play(false); skip(60 * 6); controller.togglePause(); run(10, auto = false); save("menu_${name}_paused")
+                controller.togglePause(); skip(60 * 90, auto = false, until = { controller.overlay is Overlay.GameOver }); run(10, auto = false); save("menu_${name}_summary")
+            }
+            close()
+        }
+    }
+    // the sizes in between and at the edges (-Ponly=sizes draws just these):
+    sizeShots(out)
+}
+
+/** The main menu and the Dash at sizes a menu can go wrong at: the desktop's own first window, a small phone, a short laptop, and a dark sky. */
+private fun sizeShots(out: File) {
+    Shot(out, 560, 900, touch = false, best = 212).apply { run(20, auto = false); save("menu_window_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_window_dash"); close() }
+    Shot(out, 1920, 1080, touch = false, density = 1f).apply { run(20, auto = false); save("menu_big_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_big_dash"); controller.playRace(2); run(60, auto = false); save("menu_big_race"); close() }
+    Shot(out, 340, 640, touch = true).apply { run(20, auto = false); save("menu_small_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_small_dash"); close() }
+    Shot(out, 1100, 620, touch = false).apply { run(20, auto = false); save("menu_short_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_short_dash"); close() }
+    Shot(out, 1280, 800, touch = false, best = 2140, profile = { worlds = 0b11; world = 1 }).apply { run(20, auto = false); save("menu_moon_main"); controller.open(Screen.Scores); run(10, auto = false); save("menu_moon_scores"); close() }
+}
+
+/** The keyboard after a mouse click (-Ponly=keys runs just this). */
+private fun keyCheck(out: File) {
+    // A turn started with the mouse, as at a stand: the keys must still be the players' afterwards, for the
+    // whole of it and for the initials. (A clicked button takes the keyboard's focus with it when it goes.)
+    Shot(out, 1280, 800, touch = false).apply {
+        controller.open(Screen.Dash); run(20, auto = false)
+        // (the button's place depends on the board under it, so it is looked for down the card's right half)
+        for (y in 280..420 step 20) if (controller.race == null) { click(1120f, y.toFloat()); run(3, auto = false) }
+        val second = checkNotNull(controller.rival) { "a click on 2 players did not start a turn" }
+        run(200, auto = false)
+        key(Key.A, true); key(Key.DirectionRight, true); run(3, auto = false)
+        check(controller.leftHeld && second.rightHeld) { "after a mouse click the two players' keys do nothing: ${controller.leftHeld}, ${second.rightHeld}" }
+        key(Key.A, false); key(Key.DirectionRight, false)
+        check(!controller.leftHeld && !second.rightHeld) { "a key let go is still held" }
+        key(Key.P, true); key(Key.P, false); run(3, auto = false)
+        check(controller.run.status == RunStatus.Paused) { "P does not pause" }
+        println("keys after a mouse click: both players steer, and P pauses")
+        close()
+    }
+}
+
 /** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
-private fun dashShots(out: File, quick: Boolean = false) {
+private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         run(10, auto = false); save("dash_0_menu")
         Shot(out, 390, 1500, touch = true, best = 212).apply { run(10, auto = false); save("dash_0_menu_whole"); close() }
         controller.open(Screen.Dash); run(10, auto = false); save("dash_1_start_touch")
         controller.playRace(1); run(60, auto = false); save("dash_2_count")
-        run(60 * 30); save("dash_3_turn")
-        run(60 * 90, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
+        skip(60 * 30); save("dash_3_turn")
+        skip(60 * 90, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
         println("dash 1p: ${controller.overlay}, entry ${controller.entryPlayer}, time ${controller.run.time}")
         "MOF".forEach { controller.typeInitial(it) }; run(5, auto = false); save("dash_5_typed")
         controller.confirmInitials(); run(10, auto = false); save("dash_6_board")
         println("dash board: ${controller.board.encode()}, places ${controller.places.toList()}")
         // (the pilot starts a third of a second late this time, so that she and the ghost are apart)
-        controller.restart(); run(200, auto = false); run(60 * 9); save("dash_7_ghost")
+        controller.restart(); skip(200, auto = false); skip(60 * 9); save("dash_7_ghost")
         stripAt("dash_7_ghost_strip", 8, 5, 260, 300) { controller.ghost?.let { (controller.viewOffsetX / controller.viewScale + it.first) to (it.second - controller.scene.cam + controller.focusY) } }
         println("ghost at ${controller.ghost}, she at ${controller.run.player.x}, ${controller.run.player.y}")
         controller.togglePause(); run(10, auto = false); save("dash_8_paused"); controller.togglePause()
@@ -485,7 +576,7 @@ private fun dashShots(out: File, quick: Boolean = false) {
         // another world: its own sky behind the start screen, an empty board of its own, and a turn under its gravity
         controller.chooseDashWorld(3); run(20, auto = false); save("dash_10_jupiter_start")
         println("jupiter: board ${controller.board.encode()}, world ${controller.dashWorld}")
-        controller.playRace(1); run(60 * 20); save("dash_11_jupiter_turn")
+        controller.playRace(1); skip(60 * 20); save("dash_11_jupiter_turn")
         controller.open(Screen.Menu); run(10, auto = false); save("dash_12_menu_after")
         println("menu after: preview world ${controller.run.cfg.startWorld}, profile world ${controller.profile.world}")
         close()
@@ -500,6 +591,7 @@ private fun dashShots(out: File, quick: Boolean = false) {
         println("stand start: opened on the Dash, back leads to ${controller.screen}")
         close()
     }
+    keyCheck(out)
     // the loading screen where pictures ship inside the app, and the game that follows it
     run {
         var nanos = 0L
@@ -515,8 +607,7 @@ private fun dashShots(out: File, quick: Boolean = false) {
         save("dash_load_1")
         scene.close()
     }
-    // (two players for ninety seconds at this size is several minutes of rendering: -Ponly=dash,quick leaves it out)
-    if (!quick) Shot(out, 1280, 800, touch = false).apply {
+    Shot(out, 1280, 800, touch = false).apply {
         controller.open(Screen.Dash); run(10, auto = false); save("dash2_0_start")
         controller.playRace(2); run(90, auto = false); save("dash2_1_count")
         val second = controller.rival!!
@@ -526,9 +617,9 @@ private fun dashShots(out: File, quick: Boolean = false) {
             // the second player's pilot is a worse one: it plays every other frame
             if (second.run.status == RunStatus.Playing && step % 2 == 0) autopilot(second.run, step).let { second.buttonSteer = if (it.steer > 0.3) 1 else if (it.steer < -0.3) -1 else 0; if (it.rescue) second.boost() }
             step++
-            run(1)
+            input(); controller.frame(1.0 / 60)
         }
-        both(60 * 25); save("dash2_2_turn")
+        both(60 * 25); run(8); save("dash2_2_turn")
         both(60 * 90); run(10, auto = false); save("dash2_3_result")
         println("dash 2p: ${controller.overlay}, entry ${controller.entryPlayer}, queue places ${controller.places.toList()}")
         while (controller.entryPlayer >= 0) { "PL".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
@@ -922,7 +1013,10 @@ fun main(args: Array<String>) {
     if (only == null || "chase" in only) chaseShots(out)
     if (only == null || "lifts" in only) liftShots(out)
     if (only == null || "minis" in only) miniShots(out)
-    if (only == null || "dash" in only) dashShots(out, quick = only != null && "quick" in only)
+    if (only == null || "menus" in only) menuShots(out)
+    if (only != null && "sizes" in only) sizeShots(out)
+    if (only != null && "keys" in only) keyCheck(out)
+    if (only == null || "dash" in only) dashShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)

@@ -137,20 +137,19 @@ internal fun BoxScope.CoachOverlay(coach: Coach, controller: GameController, tou
         (if (touch) Modifier.align(Alignment.TopStart).padding(start = 12.dp, end = 12.dp, top = 64.dp)
         else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 100.dp))
             .widthIn(max = 360.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp)).background(Card).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(22.dp))
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .paper().padding(horizontal = 18.dp, vertical = 15.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Kicker("STEP ${coach.step.ordinal + 1} OF ${Tutorial.STEPS}")
+            Text("Step ${coach.step.ordinal + 1} of ${Tutorial.STEPS}", color = Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             if (coach.goal > 1) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(coach.goal) { i -> Spacer(Modifier.size(9.dp).clip(CircleShape).background(if (i < coach.progress) Palette.amber else Color(0x2623392F))) }
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text(text.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Heading(text.title, 22.sp)
         Spacer(Modifier.height(3.dp))
-        Text(text.body, color = Ink.copy(alpha = 0.82f), fontSize = 13.5.sp, lineHeight = 18.sp)
+        Body(text.body, color = Ink.copy(alpha = 0.82f), size = 13.5.sp)
         if (!touch && text.keys.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (k in text.keys) KeyCap(k) }
@@ -168,22 +167,13 @@ internal fun BoxScope.CoachOverlay(coach: Coach, controller: GameController, tou
             Spacer(Modifier.height(10.dp))
             FallBars()
             Spacer(Modifier.height(12.dp))
-            BigButton("START CLIMBING", Modifier.fillMaxWidth()) { controller.finishTutorial() }
+            BigButton("Start climbing", Modifier.fillMaxWidth()) { controller.finishTutorial() }
         }
     }
 }
 
 @Composable
 private fun Box8(color: Color) = Spacer(Modifier.size(8.dp).clip(CircleShape).background(color))
-
-@Composable
-private fun KeyCap(label: String) {
-    Text(
-        label, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp,
-        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0x1423392F)).border(1.5.dp, Color(0x4023392F), RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}
 
 /** One of the two ways to steer, in the first step's card; the one in use is filled in. */
 @Composable

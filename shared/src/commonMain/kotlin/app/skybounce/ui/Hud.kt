@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,7 +167,8 @@ private fun BoxScope.TopBar(paused: Boolean, controller: GameController, art: Ga
     Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         RunReadout(controller, art)
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // (a result card has buttons of its own)
+        if (controller.overlay == Overlay.None) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconChip(if (paused) HudIcon.Play else HudIcon.Pause, if (paused) "Resume" else "Pause") { controller.togglePause() }
             IconChip(HudIcon.Restart, "Restart") { controller.restart() }
         }
@@ -182,9 +184,10 @@ private fun BoxScope.TopBar(paused: Boolean, controller: GameController, art: Ga
 @Composable
 private fun RunReadout(controller: GameController, art: GameArt) {
     val measurer = rememberTextMeasurer(cacheSize = 128)
-    val big = remember { TextStyle(color = Ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold) }
-    val unit = remember { TextStyle(color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-    val count = remember { TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold) }
+    val face = LocalTextStyle.current.fontFamily
+    val big = remember(face) { TextStyle(color = Ink, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, fontFamily = face) }
+    val unit = remember(face) { TextStyle(color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = face) }
+    val count = remember(face) { TextStyle(color = Ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontFamily = face) }
     // The pill is drawn here too, as wide as what is in it: a fixed pill is mostly empty at the start
     // of a run and too small high up. (The canvas itself stays one size, so nothing is laid out again.)
     Canvas(Modifier.size(width = 210.dp, height = 36.dp).semantics { contentDescription = "Height and stars this run" }) {
@@ -275,27 +278,23 @@ fun RunOverlays(controller: GameController, art: GameArt) {
     } else if (paused) {
         Box(Modifier.fillMaxSize().background(Color(0x4D142620))) {
             Box(safe, contentAlignment = Alignment.Center) { OverlayCard {
-                KickerPill("PAUSED")
-                Spacer(Modifier.height(10.dp))
-                Text("Taking a breath.", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
+                Heading("Taking a breath", 28.sp, align = TextAlign.Center)
+                Spacer(Modifier.height(14.dp))
                 if (controller.coach == null && controller.race == null) {
-                    Kicker("MISSIONS", Modifier.fillMaxWidth())
+                    CardLabel("Missions")
                     MissionList(controller.observedProfile(), art)
                     Spacer(Modifier.height(12.dp))
                 }
                 SoundToggles(controller)
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigButton("CONTINUE", Modifier.weight(1f)) { controller.togglePause() }
-                    BigButton(if (controller.coach != null) "MENU" else if (controller.race != null) "END TURN" else "END RUN", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(if (controller.race != null) Screen.Dash else Screen.Menu) }
+                    BigButton("Continue", Modifier.weight(1f)) { controller.togglePause() }
+                    BigButton(if (controller.coach != null) "Menu" else if (controller.race != null) "End turn" else "End run", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(if (controller.race != null) Screen.Dash else Screen.Menu) }
                 }
             } }
         }
     }
 }
-
-private val Quiet = Brush.linearGradient(listOf(Color(0x1F23392F), Color(0x1F23392F)))
 
 /** The colour of everything that marks the hard no-boost mode: the HUD chip, the menu switch, the scores tag. */
 internal val NoBoostBrush = Brush.linearGradient(listOf(Color(0xFF8E5BD0), Color(0xFF5B3A9C)))
@@ -304,17 +303,27 @@ internal val NoBoostBrush = Brush.linearGradient(listOf(Color(0xFF8E5BD0), Color
 private fun OverlayCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier.padding(20.dp).widthIn(max = 420.dp)
-            .clip(RoundedCornerShape(26.dp)).background(Card).border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(26.dp))
-            .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 20.dp),
+            .paper(RoundedCornerShape(28.dp)).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally, content = content,
     )
 }
 
+/** What a card is about, on a small tab over its number. */
 @Composable
 private fun KickerPill(text: String) {
-    Text(text, color = Gold, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x29F2A541)).padding(horizontal = 12.dp, vertical = 6.dp))
+    Text(
+        text, color = Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        modifier = Modifier.clip(PillShape).background(Color(0x33F2A541)).padding(horizontal = 14.dp, vertical = 6.dp),
+    )
 }
+
+/** The heading of a group inside a card. */
+@Composable
+private fun CardLabel(text: String) = Heading(text, 16.sp, Modifier.fillMaxWidth().padding(bottom = 2.dp))
+
+/** The number a card is about. */
+@Composable
+private fun BigNumber(text: String) = Heading(text, 52.sp, spacing = (-1).sp, maxLines = 1)
 
 // ---------------------------------------------------------------- the 90-Second Dash
 
@@ -363,7 +372,7 @@ private fun BoxScope.RaceHud(controller: GameController, two: Boolean) {
                 )
             }
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+        if (controller.overlay == Overlay.None) Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
             IconChip(if (paused) HudIcon.Play else HudIcon.Pause, if (paused) "Resume" else "Pause") { controller.togglePause() }
         }
     }
@@ -371,7 +380,7 @@ private fun BoxScope.RaceHud(controller: GameController, two: Boolean) {
         Text("GET READY", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xB323392F)).padding(horizontal = 14.dp, vertical = 6.dp))
         Spacer(Modifier.height(8.dp))
-        Text("$count", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Black, style = TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC142620), Offset(0f, 4f), 18f)))
+        Text("$count", color = Color.White, fontSize = 96.sp, fontWeight = FontWeight.Black, style = LocalTextStyle.current.copy(shadow = androidx.compose.ui.graphics.Shadow(Color(0xCC142620), Offset(0f, 4f), 18f)))
     }
 }
 
@@ -387,22 +396,22 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
     val entering = controller.entryPlayer
     val two = o.scores.size == 2
     OverlayCard {
-        val where = Catalog.worlds[controller.dashWorld].title.uppercase()
-        KickerPill(if (two) "90-SECOND DASH · $where · 2 PLAYERS" else "90-SECOND DASH · $where")
+        val where = Catalog.worlds[controller.dashWorld].title
+        KickerPill("90-Second Dash, $where")
         Spacer(Modifier.height(8.dp))
         if (two) {
             val lead = if (o.scores[0] == o.scores[1]) -1 else if (o.scores[0] > o.scores[1]) 0 else 1
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (i in 0..1) Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (lead == i) Color(0x33F2A541) else Color(0x1423392F)).padding(vertical = 10.dp),
+                    Modifier.weight(1f).clip(WellShape).background(if (lead == i) Color(0x40F2A541) else PaperWell).padding(vertical = 11.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Kicker(if (lead == i) "PLAYER ${i + 1} WINS" else if (lead < 0) "PLAYER ${i + 1} · A DRAW" else "PLAYER ${i + 1}", color = if (lead == i) Gold else Muted)
-                    Text("${grouped(o.scores[i])} m", color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp)
+                    Text(if (lead == i) "Player ${i + 1} wins" else if (lead < 0) "Player ${i + 1}, a draw" else "Player ${i + 1}", color = if (lead == i) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Heading("${grouped(o.scores[i])} m", 32.sp, maxLines = 1)
                 }
             }
         } else {
-            Text("${grouped(o.scores[0])} m", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+            BigNumber("${grouped(o.scores[0])} m")
             val place = controller.places[0]
             Text(
                 when {
@@ -417,31 +426,31 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
         }
         if (entering >= 0) {
             Spacer(Modifier.height(12.dp))
-            Kicker(if (two) "PLAYER ${entering + 1}: YOUR INITIALS" else "YOUR INITIALS", Modifier.fillMaxWidth())
+            CardLabel(if (two) "Player ${entering + 1}, your initials" else "Your initials")
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (i in 0 until app.skybounce.core.DashBoard.NAME_LENGTH) Box(
-                    Modifier.size(width = 46.dp, height = 54.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x1423392F))
-                        .border(2.dp, if (i == controller.entryName.length) Palette.amber else Color.Transparent, RoundedCornerShape(12.dp)),
+                    Modifier.size(width = 54.dp, height = 60.dp).well()
+                        .border(2.5.dp, if (i == controller.entryName.length) Palette.amber else Color.Transparent, WellShape),
                     contentAlignment = Alignment.Center,
-                ) { Text(controller.entryName.getOrNull(i)?.toString() ?: "", color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Black) }
+                ) { Heading(controller.entryName.getOrNull(i)?.toString() ?: "", 32.sp) }
             }
             Spacer(Modifier.height(10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 for (c in 'A'..'Z') LetterKey(c.toString()) { controller.typeInitial(c) }
-                LetterKey("DEL", wide = true) { controller.eraseInitial() }
+                LetterKey("Delete", wide = true) { controller.eraseInitial() }
             }
             Spacer(Modifier.height(12.dp))
-            BigButton("PUT IT ON THE BOARD", Modifier.fillMaxWidth()) { controller.confirmInitials() }
+            BigButton("Put it on the board", Modifier.fillMaxWidth()) { controller.confirmInitials() }
         } else {
             Spacer(Modifier.height(12.dp))
-            Kicker("THE BOARD · $where", Modifier.fillMaxWidth())
+            CardLabel("$where board")
             Spacer(Modifier.height(4.dp))
             DashBoardList(controller, marked = controller.places.filter { it >= 0 }, rows = 5)
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(if (two) "REMATCH" else "PLAY AGAIN", Modifier.weight(1f)) { controller.restart() }
-                BigButton("DONE", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(Screen.Dash) }
+                BigButton(if (two) "Rematch" else "Play again", Modifier.weight(1f)) { controller.restart() }
+                BigButton("Done", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Dash) }
             }
         }
     }
@@ -450,10 +459,10 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
 @Composable
 private fun LetterKey(text: String, wide: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(width = if (wide) 62.dp else 36.dp, height = 38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x1F23392F))
-            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = if (wide) "Delete" else text },
+        Modifier.pressable(onClick = onClick).size(width = if (wide) 72.dp else 36.dp, height = 38.dp).clip(RoundedCornerShape(10.dp)).background(PaperWell)
+            .border(1.dp, Color(0xFFE2D5B8), RoundedCornerShape(10.dp)).semantics { contentDescription = if (wide) "Delete" else text },
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Ink, fontSize = if (wide) 11.sp else 16.sp, fontWeight = FontWeight.ExtraBold) }
+    ) { Heading(text, if (wide) 14.sp else 17.sp) }
 }
 
 /** The Dash's board, best first: place, initials and height. [marked] places are the turns just made. */
@@ -462,7 +471,7 @@ internal fun DashBoardList(controller: GameController, marked: List<Int> = empty
     controller.boardVersion // read: recompose when the board changes
     val entries = controller.board.entries
     if (entries.isEmpty()) {
-        Text("Nobody yet. The first turn goes straight to the top.", color = Muted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+        Body("Nobody yet. The first turn goes straight to the top.", Modifier.fillMaxWidth().padding(vertical = 4.dp))
         return
     }
     // the top of the board, and always the rows just made, wherever they are
@@ -471,12 +480,13 @@ internal fun DashBoardList(controller: GameController, marked: List<Int> = empty
         val e = entries.getOrNull(i) ?: continue
         val mine = i in marked
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 1.5.dp).clip(RoundedCornerShape(10.dp)).background(if (mine) Color(0x33F2A541) else Color.Transparent).padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (mine) Color(0x40F2A541) else Color.Transparent).padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("${i + 1}", color = if (i == 0) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(26.dp))
-            Text(e.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp, modifier = Modifier.weight(1f))
-            Text("${grouped(e.score)} m", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Place(i)
+            Spacer(Modifier.width(12.dp))
+            Heading(e.name, 17.sp, Modifier.weight(1f), spacing = 2.sp)
+            Heading("${grouped(e.score)} m", 17.sp)
         }
     }
 }
@@ -486,24 +496,24 @@ internal fun DashBoardList(controller: GameController, marked: List<Int> = empty
 private fun MiniCard(o: Overlay.MiniOver, controller: GameController) {
     val profile = controller.observedProfile()
     OverlayCard {
-        KickerPill("MINI-GAME · ${o.game.title}")
+        KickerPill("${title(o.game.title)}, a mini-game")
         Spacer(Modifier.height(8.dp))
         if (o.won) {
-            Text("${miniClock(o.centis)} s", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+            BigNumber("${miniClock(o.centis)} s")
             Text(
                 if (o.newBest) "Your best time${if (profile.noBoost) " with no boost" else ""}." else "Your best is ${miniClock(o.best)} s${if (profile.noBoost) " with no boost" else ""}.",
                 color = if (o.newBest) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
         } else {
-            Text(if (controller.scene.fiendMode == FiendMode.Caught) "The Keeper caught you." else if (controller.scene.crushed) "The rock landed on you." else "Not this time.", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Heading(if (controller.scene.fiendMode == FiendMode.Caught) "The Keeper caught you." else if (controller.scene.crushed) "The rock landed on you." else "Not this time.", 27.sp, align = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
             Text(o.game.goal, color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
             if (o.best > 0) Text("Your best is ${miniClock(o.best)} s${if (profile.noBoost) " with no boost" else ""}.", color = Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("AGAIN", Modifier.weight(1f)) { controller.restart() }
-            BigButton("ALL GAMES", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(Screen.Minis) }
+            BigButton("Again", Modifier.weight(1f)) { controller.restart() }
+            BigButton("All games", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Minis) }
         }
     }
 }
@@ -515,23 +525,23 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
     OverlayCard {
         KickerPill(
             when {
-                s.newBest && s.daily -> "TODAY'S BEST"
-                s.newBest && s.noBoost -> "NEW NO-BOOST BEST"
-                s.newBest -> "NEW PERSONAL BEST"
-                s.daily -> "DAILY SKY"
-                controller.scene.fiendMode == FiendMode.Caught -> "THE KEEPER CAUGHT YOU. GO AGAIN."
-                controller.scene.crushed -> "THE ROCK LANDED ON YOU. GO AGAIN."
-                else -> "A LITTLE FALL. A FRESH START."
+                s.newBest && s.daily -> "Today's best"
+                s.newBest && s.noBoost -> "New no-boost best"
+                s.newBest -> "New personal best"
+                s.daily -> "Daily sky"
+                controller.scene.fiendMode == FiendMode.Caught -> "The Keeper caught you. Go again."
+                controller.scene.crushed -> "The rock landed on you. Go again."
+                else -> "A little fall. A fresh start."
             },
         )
         Spacer(Modifier.height(8.dp))
-        Text("${grouped(s.score)} m", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp)
+        BigNumber("${grouped(s.score)} m")
         Text(
-            "${Catalog.worlds[s.world].title}${if (s.noBoost) " · no boost" else ""} · ${s.bounces} ${if (s.bounces == 1) "bounce" else "bounces"} · ${s.pickups} ${if (s.pickups == 1) "power-up" else "power-ups"}",
+            "${Catalog.worlds[s.world].title}${if (s.noBoost) ", no boost" else ""}, ${s.bounces} ${if (s.bounces == 1) "bounce" else "bounces"}, ${s.pickups} ${if (s.pickups == 1) "power-up" else "power-ups"}",
             color = Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x1FF2A541)).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().well().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Stars collected", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Stars(grouped(s.starsCollected), art)
@@ -544,15 +554,14 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
                 Text("Daily streak, day ${s.streak}", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Stars("+${s.streakBonus}", art)
             }
-            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("BANKED", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp, modifier = Modifier.weight(1f))
+                Text("Banked", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Stars(grouped(s.starsBanked), art, color = Gold, size = 18.dp, fontSize = 17)
             }
         }
         if (s.rankAfter > s.rankBefore) {
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0x263FAE86)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(WellShape).background(Color(0x333FAE86)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(art.rankIcon, null, Modifier.size(30.dp))
                 Spacer(Modifier.width(10.dp))
                 Text("Rank ${s.rankAfter}! Every run now pays ×${Catalog.multiplier(profile.multiplier)} stars.", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp)
@@ -560,16 +569,16 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
         }
         if (s.missionsCompleted.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Kicker("MISSIONS COMPLETE", Modifier.fillMaxWidth())
+            CardLabel(if (s.missionsCompleted.size == 1) "Mission complete" else "Missions complete")
             for (m in s.missionsCompleted) MissionRow(m, m.target, true, art)
         }
         Spacer(Modifier.height(12.dp))
-        Kicker(if (s.missionsCompleted.isEmpty()) "MISSIONS" else "NEXT MISSIONS", Modifier.fillMaxWidth())
+        CardLabel(if (s.missionsCompleted.isEmpty()) "Missions" else "Next missions")
         MissionList(profile, art)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("PLAY AGAIN", Modifier.weight(1f)) { controller.restart() }
-            BigButton("MENU", Modifier.weight(1f), brush = Quiet, color = Ink) { controller.open(Screen.Menu) }
+            BigButton("Play again", Modifier.weight(1f)) { controller.restart() }
+            BigButton("Menu", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Menu) }
         }
     }
 }
