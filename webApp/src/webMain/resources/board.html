@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#BFE3F2">
+    <title>Sky Bounce leaderboard</title>
+    <!--
+        The 90-Second Dash's leaderboard for the people watching at a stand: a second window of the same
+        browser, dragged to a second monitor. It is opened from the Dash's start screen (?cloud9) and only
+        ever reads. Finished turns come from the browser's own storage, where the game keeps its boards; a
+        turn being played comes straight from the game's window (GameController.crowdState, over a
+        BroadcastChannel). Neither leaves the machine, and neither needs a network.
+        It is a plain page and not a second copy of the game, so that the game keeps the graphics to itself.
+    -->
+    <style>
+        @font-face { font-family: Quicksand; font-weight: 700; src: url("composeResources/skybounce.shared.generated.resources/font/quicksand_bold.ttf"); }
+        @font-face { font-family: Inter; font-weight: 500; src: url("composeResources/skybounce.shared.generated.resources/font/inter_medium.ttf"); }
+        @font-face { font-family: Inter; font-weight: 700; src: url("composeResources/skybounce.shared.generated.resources/font/inter_bold.ttf"); }
+
+        /* Everything is sized in --u, a hundredth of the screen's height (less in a narrow window), so it fills any monitor. */
+        :root { --u: min(1vh, 0.6vw); --ink: #23392F; --muted: #586B61; --gold: #96600F; --paper: #FFFBF2; --well: #F4EDDD; --amber: #F2A541; }
+        * { box-sizing: border-box; }
+        html, body { height: 100%; margin: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+        body { background: linear-gradient(#BFE3F2, #E6F1DC, #FBE7C2); color: var(--ink); font: 500 calc(3 * var(--u))/1.2 Inter, system-ui, sans-serif; }
+        body.still { cursor: none; }
+        .sky { position: fixed; inset: 0; background: center / cover; opacity: 0; transition: opacity 1.2s; }
+        .sky.on { opacity: 1; }
+        h1, h2, .name, .big, .line { font-family: Quicksand, Inter, sans-serif; font-weight: 700; margin: 0; }
+        main { position: relative; height: 100%; padding: calc(4 * var(--u)) calc(5 * var(--u)); display: flex; flex-direction: column; gap: calc(2.6 * var(--u)); }
+
+        header { display: flex; align-items: center; justify-content: space-between; gap: calc(3 * var(--u)); }
+        h1 { font-size: calc(8.4 * var(--u)); line-height: 1.1; color: #FFF3CF; -webkit-text-stroke: calc(1.5 * var(--u)) #1E4638; paint-order: stroke fill; white-space: nowrap; }
+        .world { display: flex; align-items: center; gap: calc(1.6 * var(--u)); padding: calc(1 * var(--u)) calc(3 * var(--u)) calc(1 * var(--u)) calc(1.2 * var(--u)); border-radius: 99px; background: rgba(255, 251, 242, 0.92); }
+        .world img { width: calc(8 * var(--u)); height: calc(8 * var(--u)); }
+        .world h2 { font-size: calc(5 * var(--u)); white-space: nowrap; }
+
+        .paper { background: var(--paper); border-radius: calc(3.4 * var(--u)); box-shadow: 0 calc(0.6 * var(--u)) calc(3 * var(--u)) rgba(35, 57, 47, 0.22); }
+        #board { flex: 1; min-height: 0; padding: calc(2 * var(--u)) calc(3 * var(--u)); display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, minmax(0, 1fr)); grid-auto-columns: minmax(0, 1fr); column-gap: calc(5 * var(--u)); }
+        #board.few { grid-auto-columns: 74%; justify-content: center; }
+        .row { display: flex; align-items: center; gap: calc(2.4 * var(--u)); margin: calc(0.4 * var(--u)) 0; padding: 0 calc(2 * var(--u)); border-radius: calc(2.4 * var(--u)); }
+        .place { flex: none; width: calc(6.4 * var(--u)); height: calc(6.4 * var(--u)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: calc(3.2 * var(--u)); color: var(--muted); }
+        .row .name { flex: 1; font-size: calc(6.6 * var(--u)); letter-spacing: 0.12em; }
+        .row .big { font-size: calc(6 * var(--u)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .row.mine { background: rgba(242, 165, 65, 0.3); }
+        .row.new { animation: land 0.9s cubic-bezier(0.2, 1.3, 0.4, 1); }
+        @keyframes land { from { transform: translateY(calc(-4 * var(--u))) scale(1.06); opacity: 0; background: var(--amber); } }
+        .empty { grid-row: 1 / -1; align-self: center; text-align: center; }
+        .empty .line { font-size: calc(7 * var(--u)); }
+        .empty p { margin: calc(1.4 * var(--u)) 0 0; font-size: calc(3.6 * var(--u)); color: var(--muted); }
+
+        #strip { flex: none; height: calc(17.6 * var(--u)); padding: calc(1.4 * var(--u)) calc(1.6 * var(--u)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: calc(1.6 * var(--u)); background: #1E4638; color: #fff; }
+        #strip.wide { grid-template-columns: 1fr; }
+        .side { display: flex; flex-direction: column; justify-content: center; position: relative; padding: 0 calc(4.4 * var(--u)); border-radius: calc(2.4 * var(--u)); transition: background 0.25s; }
+        .side.right { align-items: flex-end; }
+        /* the colour of that player's scarf, to tell who is who on the player's screen */
+        .side::before { content: ""; position: absolute; left: calc(1.6 * var(--u)); top: 18%; bottom: 18%; width: calc(1.2 * var(--u)); border-radius: 99px; background: var(--scarf, transparent); }
+        .side.right::before { left: auto; right: calc(1.6 * var(--u)); }
+        .side.lead { background: rgba(255, 255, 255, 0.16); }
+        .side .label { font-size: calc(3 * var(--u)); color: #CFE3D6; white-space: nowrap; }
+        .side.lead .label { color: #FFD98A; font-weight: 700; }
+        .side .big { font-size: calc(8 * var(--u)); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .clock { align-self: center; min-width: calc(24 * var(--u)); padding: calc(1 * var(--u)) calc(3 * var(--u)); border-radius: calc(3 * var(--u)); background: var(--paper); color: var(--ink); text-align: center; }
+        .clock .big { font-size: calc(9 * var(--u)); line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .clock .label { font-size: calc(2.4 * var(--u)); color: var(--muted); }
+        .clock.last { background: #C9503F; color: #fff; }
+        .clock.last .label { color: #fff; }
+        .line { align-self: center; text-align: center; font-size: calc(6.4 * var(--u)); line-height: 1.15; }
+        .line small { display: block; font: 500 calc(3.2 * var(--u))/1.3 Inter, sans-serif; color: #CFE3D6; }
+
+        /* An upright monitor: one long list. */
+        @media (max-aspect-ratio: 1/1) {
+            :root { --u: min(0.62vh, 1vw); }
+            header { flex-direction: column; }
+            #board, #board.few { grid-auto-columns: 100%; grid-auto-flow: row; grid-template-rows: none; grid-auto-rows: minmax(0, calc(12 * var(--u))); align-content: start; }
+        }
+
+        /* How to set the window up: shown while the mouse moves, gone when it rests. */
+        #setup { position: fixed; left: 50%; bottom: calc(24 * var(--u)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 20px; border-radius: 99px; background: rgba(35, 57, 47, 0.92); color: #fff; font-size: 15px; white-space: nowrap; transition: opacity 0.3s; }
+        #setup button { border: 0; border-radius: 99px; padding: 9px 18px; font: 700 15px Quicksand, Inter, sans-serif; color: #4A3008; background: #FFD98A; cursor: pointer; }
+        body.still #setup { opacity: 0; pointer-events: none; }
+        @media (prefers-reduced-motion: reduce) { .row.new { animation: none; } .sky, .side { transition: none; } }
+    </style>
+</head>
+<body>
+    <div class="sky"></div>
+    <div class="sky"></div>
+    <main>
+        <header>
+            <h1>90-Second Dash</h1>
+            <div class="world"><img alt=""><h2></h2></div>
+        </header>
+        <section id="board" class="paper"></section>
+        <section id="strip" class="paper"></section>
+    </main>
+    <div id="setup"><span></span><button></button></div>
+    <script>
+        (function () {
+            var ART = "composeResources/skybounce.shared.generated.resources/drawable/";
+            // in the order the game keeps its worlds (Catalog.worlds)
+            var WORLDS = [["Earth", "earth", "bg_lowlands"], ["The Moon", "moon", "bg_luna1"], ["Mars", "mars", "bg_mars1"], ["Jupiter", "storm", "bg_storm1"], ["Europa", "frost", "bg_frost1"]];
+            var MEDALS = ["#F0B94A", "#BFC8C6", "#D99A6C"];
+            var QUIET = 4000;     // no word from the game for this long: its window is closed or hidden
+            var LINGER = 15000;   // how long a new row stays lit, and its world stays up after a turn
+            var TURN_PAGE = 8000; // between worlds, when nobody is playing
+
+            var boards = WORLDS.map(function (_, w) { return read(w); });
+            var live = null, heard = 0;
+            var world = 0, stay = 0;
+            var lit = null; // the rows just made: { world, places, until }
+
+            /** The board of world [w] from the browser's storage, under the names the game gives them (dashBoardKey). */
+            function read(w) {
+                try { return parse(localStorage.getItem("skybounce-dash-board" + (w ? "-" + w : ""))); } catch (e) { return []; }
+            }
+            /** "MOF:1109,KAY:982" (DashBoard.encode). Anything unreadable is left out. */
+            function parse(text) {
+                return (text || "").split(",").map(function (part) {
+                    var f = part.split(":");
+                    return { name: (f[0] || "").replace(/[^A-Z]/g, "").slice(0, 3), score: parseInt(f[1], 10) };
+                }).filter(function (e) { return e.name && e.score > 0; }).slice(0, 10);
+            }
+
+            function metres(n) { return Math.round(n).toLocaleString("en-US") + " m"; }
+            function clock(s) { return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); }
+            function el(kind, name, text) {
+                var e = document.createElement(kind);
+                if (name) e.className = name;
+                if (text != null) e.textContent = text;
+                return e;
+            }
+
+            // ---- what the game says
+
+            function hear(text) {
+                var said;
+                try { said = JSON.parse(text); } catch (e) { return; }
+                if (!said || !WORLDS[said.world]) return;
+                var now = Date.now(), before = live;
+                live = said; heard = now;
+                boards[said.world] = parse(said.board);
+                var placed = said.places.filter(function (p) { return p >= 0; });
+                if (placed.length) lit = { world: said.world, places: placed, until: now + LINGER };
+                // the world being played, or just chosen on the start screen, comes up and stays a while
+                if (said.phase !== "idle" || !before || before.world !== said.world) { world = said.world; stay = now + LINGER; }
+                draw();
+            }
+            try {
+                var channel = new BroadcastChannel("sky-bounce-board");
+                channel.onmessage = function (e) { if (e.data !== "hello") hear(e.data); };
+                channel.postMessage("hello");
+            } catch (e) {}
+            window.addEventListener("storage", function () {
+                boards = WORLDS.map(function (_, w) { return read(w); });
+                draw();
+            });
+
+            // ---- what is shown
+
+            setInterval(function () {
+                var now = Date.now();
+                if (live && now - heard > QUIET) live = null;
+                if (lit && now > lit.until) lit = null;
+                if ((!live || live.phase === "idle") && now > stay) {
+                    // nobody is playing: go round the worlds that have a board
+                    for (var k = 1; k <= WORLDS.length; k++) {
+                        var next = (world + k) % WORLDS.length;
+                        if (boards[next].length) { world = next; break; }
+                    }
+                    stay = now + TURN_PAGE;
+                }
+                draw();
+            }, 250);
+
+            var drawn = {};
+            /** Runs [make] only when [key] is not what it was last time, so nothing is rebuilt (or animated) twice. */
+            function once(what, key, make) { if (drawn[what] !== key) { var was = drawn[what]; drawn[what] = key; make(was); } }
+
+            function draw() {
+                once("world", world, function () {
+                    var skies = document.querySelectorAll(".sky"), to = skies[0].classList.contains("on") ? 1 : 0;
+                    skies[to].style.backgroundImage = "url(" + ART + WORLDS[world][2] + ".jpg)";
+                    skies[to].classList.add("on"); skies[1 - to].classList.remove("on");
+                    document.querySelector(".world img").src = ART + "planet_" + WORLDS[world][1] + ".png";
+                    document.querySelector(".world h2").textContent = WORLDS[world][0];
+                });
+                var rows = boards[world], mine = lit && lit.world === world ? lit.places : [];
+                once("board", world + "|" + JSON.stringify(rows) + "|" + mine, function (was) {
+                    // a row lands with a bounce when it is new, not when its world merely comes round again
+                    var old = (was || "").split("|"), fresh = old[0] === String(world) ? mine.filter(function (p) { return (old[2] || "").split(",").indexOf(String(p)) < 0 || !old[2]; }) : mine;
+                    var list = document.getElementById("board");
+                    list.textContent = "";
+                    list.className = "paper" + (rows.length <= 5 ? " few" : "");
+                    if (!rows.length) {
+                        var none = list.appendChild(el("div", "empty"));
+                        none.appendChild(el("div", "line", "Nobody yet"));
+                        none.appendChild(el("p", "", "The first turn goes straight to the top."));
+                    }
+                    rows.forEach(function (e, i) {
+                        var row = list.appendChild(el("div", "row" + (mine.indexOf(i) >= 0 ? " mine" : "") + (fresh.indexOf(i) >= 0 ? " new" : "")));
+                        var place = row.appendChild(el("div", "place", i + 1));
+                        if (MEDALS[i]) { place.style.background = MEDALS[i]; place.style.color = "#3A2A10"; }
+                        row.appendChild(el("div", "name", e.name));
+                        row.appendChild(el("div", "big", metres(e.score)));
+                    });
+                });
+                var now = live && live.phase !== "idle" ? live : null;
+                once("strip", now ? JSON.stringify([now.phase, now.heights, now.scarves, now.left, now.count, now.paused, now.places]) : "", function () { strip(now); });
+            }
+
+            function strip(now) {
+                var box = document.getElementById("strip");
+                box.textContent = "";
+                var two = now && now.heights.length === 2;
+                var a = now && now.heights[0], b = two ? now.heights[1] : 0;
+                box.className = "paper" + (!now || now.phase === "over" ? " wide" : "");
+                if (!now) return say(box, "How high can you get?", "Ninety seconds, one sky for everyone. Step up and play.");
+                if (now.phase === "over") {
+                    if (two) return say(box, a === b ? "A draw at " + metres(a) : "Player " + (a > b ? 1 : 2) + " wins, " + metres(Math.max(a, b)) + " to " + metres(Math.min(a, b)), "Time!");
+                    var p = now.places[0];
+                    return say(box, metres(a), p === 0 ? "Top of the board" : p > 0 ? "Number " + (p + 1) + " on the board" : "Time!");
+                }
+                function side(i, right) {
+                    var ahead = two && now.phase === "play" && now.heights[i] > now.heights[1 - i];
+                    var s = el("div", "side" + (right ? " right" : "") + (ahead ? " lead" : ""));
+                    s.style.setProperty("--scarf", now.scarves[i]);
+                    s.appendChild(el("div", "label", two ? "Player " + (i + 1) + (ahead ? ", leading" : "") : "Climbing now"));
+                    s.appendChild(el("div", "big", metres(now.heights[i])));
+                    return s;
+                }
+                box.appendChild(side(0, false));
+                var middle = el("div", "clock" + (now.phase === "play" && now.left <= 10 ? " last" : ""));
+                middle.appendChild(el("div", "big", now.phase === "count" ? now.count : clock(now.left)));
+                middle.appendChild(el("div", "label", now.paused ? "Paused" : now.phase === "count" ? "Get ready" : "left"));
+                box.appendChild(middle);
+                if (two) box.appendChild(side(1, true));
+                else {
+                    // one player: how far there is to go to the top of the board
+                    var top = boards[now.world][0], s = el("div", "side right");
+                    s.appendChild(el("div", "label", !top ? "Nobody to beat yet" : a > top.score ? "Past the top of the board" : "To the top of the board"));
+                    s.appendChild(el("div", "big", !top ? "" : a > top.score ? "+" + metres(a - top.score) : metres(top.score - a + 1)));
+                    box.appendChild(s);
+                }
+            }
+            function say(box, line, under) {
+                var l = box.appendChild(el("div", "line", line));
+                l.appendChild(el("small", "", under));
+            }
+
+            // ---- setting the window up
+
+            var setup = document.getElementById("setup"), rest = 0;
+            function label() {
+                var full = !!document.fullscreenElement;
+                setup.firstChild.textContent = full ? "Leaderboard" : "Drag this window to the crowd's screen";
+                setup.lastChild.textContent = full ? "Leave full screen" : "Full screen";
+            }
+            function flip() {
+                var done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+                // a browser may say no: its own key for it always works
+                if (done && done.catch) done.catch(function () {
+                    setup.firstChild.textContent = "Press " + (/Mac/.test(navigator.platform) ? "Control + Command + F" : "F11") + " for full screen";
+                    moved(12000);
+                });
+            }
+            function moved(ms) {
+                document.body.classList.remove("still");
+                clearTimeout(rest);
+                rest = setTimeout(function () { document.body.classList.add("still"); }, ms);
+            }
+            setup.lastChild.onclick = flip;
+            document.addEventListener("dblclick", flip);
+            document.addEventListener("keydown", function (e) { if (e.key === "f" || e.key === "F") flip(); });
+            document.addEventListener("mousemove", function () { moved(3000); });
+            document.addEventListener("fullscreenchange", function () { label(); moved(1500); });
+            label(); moved(12000);
+
+            // the monitor is not to go to sleep on a leaderboard that nobody touches all day
+            function wake() { try { if (document.visibilityState === "visible") navigator.wakeLock.request("screen").catch(function () {}); } catch (e) {} }
+            document.addEventListener("visibilitychange", wake);
+            wake();
+
+            draw();
+        })();
+    </script>
+</body>
+</html>

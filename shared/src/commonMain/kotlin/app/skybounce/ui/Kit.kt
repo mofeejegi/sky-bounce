@@ -1,5 +1,7 @@
 package app.skybounce.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -8,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -36,6 +39,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -75,6 +81,7 @@ import app.skybounce.core.Profile
 import app.skybounce.game.Catalog
 import app.skybounce.game.Palette
 import app.skybounce.render.GameArt
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.Font
 import skybounce.shared.generated.resources.Res
 import skybounce.shared.generated.resources.inter_bold
@@ -104,6 +111,8 @@ private val PaperEdge = Color(0xFFEADDC0)
 internal val Glass = Color(0xE0FFFBF2)
 internal val Leaf = Color(0xFF3FAE86)
 internal val Violet = Color(0xFF7A4BC0)
+/** For what cannot be undone. */
+private val Danger = Color(0xFFB8432F)
 
 internal val CardShape = RoundedCornerShape(24.dp)
 internal val WellShape = RoundedCornerShape(16.dp)
@@ -253,6 +262,34 @@ internal fun BigButton(
             if (sub != null) Text(sub, color = ink.copy(alpha = 0.86f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** How long a [HoldButton] is held before it does what it says, in milliseconds. */
+internal const val HOLD_MS = 2_500
+
+/**
+ * A small button for what cannot be undone: it fills up while it is held and acts when it is full. Let
+ * go before that, or slide off it, and it empties again and nothing has happened.
+ */
+@Composable
+internal fun HoldButton(text: String, onHeld: () -> Unit) {
+    val full = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val act by rememberUpdatedState(onHeld)
+    Text(
+        text, color = if (full.value > 0f) Danger else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.clip(PillShape).background(PaperWell)
+            .drawBehind { drawRect(Danger.copy(alpha = 0.28f), size = Size(size.width * full.value, size.height)) }
+            .pointerHoverIcon(PointerIcon.Hand)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    val hold = scope.launch { full.animateTo(1f, tween(HOLD_MS, easing = LinearEasing)); full.snapTo(0f); act() }
+                    tryAwaitRelease()
+                    if (hold.isActive) { hold.cancel(); scope.launch { full.animateTo(0f, tween(180)) } }
+                })
+            }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 /** A round button on the sky with a drawn picture in it. */

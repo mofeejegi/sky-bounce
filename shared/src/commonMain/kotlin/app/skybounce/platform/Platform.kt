@@ -39,6 +39,21 @@ fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash-ghost" el
 expect fun eventStart(): Boolean
 
 /**
+ * The leaderboard for the people watching at a stand: a second window of the same browser, to be dragged
+ * to a second monitor (webApp's board.html). [open] opens it, or brings it to the front, and has to be
+ * called from a click. [show] tells it how the Dash stands, as a line of JSON (`GameController.crowdState`).
+ * The two windows share the browser's own storage and talk to each other directly, so nothing leaves the
+ * machine and no network is needed.
+ */
+interface CrowdWindow {
+    fun open()
+    fun show(state: String)
+}
+
+/** The leaderboard's window, or null where there is none to open: only the web has one. */
+expect fun crowdWindow(): CrowdWindow?
+
+/**
  * The platform's back button. The game screen sets [handler]; a platform entry point (Android's
  * activity) calls it and only leaves the app when it returns false.
  */

@@ -19,3 +19,4 @@ actual fun debugStart(): Int = -1
 actual fun debugStat(text: String) {}
 
 actual fun eventStart(): Boolean = System.getProperty("skybounce.event") == "true"
+actual fun crowdWindow(): CrowdWindow? = null

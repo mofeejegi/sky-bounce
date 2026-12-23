@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import app.skybounce.core.BedType
 import app.skybounce.core.Config
 import app.skybounce.core.Daily
@@ -32,6 +33,8 @@ import app.skybounce.platform.AudioOut
 import app.skybounce.platform.BEST_KEY
 import app.skybounce.platform.KeyValueStore
 import app.skybounce.platform.MemoryStore
+import app.skybounce.platform.CrowdWindow
+import app.skybounce.platform.crowdWindow
 import app.skybounce.platform.dashBoardKey
 import app.skybounce.platform.dashGhostKey
 import app.skybounce.platform.eventStart
@@ -112,6 +115,8 @@ class GameController(
      * the main menu the Dash's row pulses, so that it is the first thing a passer-by sees.
      */
     val event: Boolean = !guest && eventStart(),
+    /** The leaderboard for the people watching, in a window of its own: at a stand, on the web. Null everywhere else. */
+    val crowd: CrowdWindow? = if (event) crowdWindow() else null,
 ) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
     val profile: Profile = Profile.decode(store.get(PROFILE_KEY)).also { p ->
@@ -371,6 +376,7 @@ class GameController(
         val from = screen
         if (from == Screen.Game) { bank(); endRace(); tutorial = null; coach = null; mini = null; miniPending = null; overlay = Overlay.None }
         previewLinePx = Float.NaN
+        if (target == Screen.Dash) syncBoard()
         screen = target
         // the scene behind the menus is the chosen world's; behind the Dash's start screen it is the Dash's
         if (from == Screen.Game || ((from == Screen.Dash) != (target == Screen.Dash) && dashWorld != profile.world)) preview()
@@ -593,18 +599,36 @@ class GameController(
     // ---- The 90-Second Dash ------------------------------------------------------
 
     /** The Dash's leaderboards, kept on this machine: one for each world, and the run of whoever is at the top of each. */
-    private val boards = List(Profile.WORLDS) { DashBoard.decode(store.get(dashBoardKey(it))) }
+    private val boards = Array(Profile.WORLDS) { DashBoard.decode(store.get(dashBoardKey(it))) }
     private val champions = Array(Profile.WORLDS) { DashTrace.decode(store.get(dashGhostKey(it))) }
     /** The board of the world the Dash is set to. */
     val board: DashBoard get() = boards[dashWorld]
     private var champion: DashTrace
         get() = champions[dashWorld]
         set(value) { champions[dashWorld] = value }
+    /** Each board as this window last read or wrote it, to tell when another window of the game has written since. */
+    private val boardsSaved = Array(Profile.WORLDS) { store.get(dashBoardKey(it)) }
+
+    /** Reads the board and its ghost again if another window has changed them, so that neither window writes over the other's turns. */
+    private fun syncBoard() {
+        val saved = store.get(dashBoardKey(dashWorld))
+        if (saved == boardsSaved[dashWorld]) return
+        boardsSaved[dashWorld] = saved
+        boards[dashWorld] = DashBoard.decode(saved)
+        champion = DashTrace.decode(store.get(dashGhostKey(dashWorld)))
+        boardVersion++
+    }
+
+    private fun saveBoard() {
+        store.put(dashBoardKey(dashWorld), board.encode())
+        boardsSaved[dashWorld] = store.get(dashBoardKey(dashWorld)) // (read back: where nothing can be stored, there is nothing to sync with)
+    }
 
     /** Sets the world the Dash is played in, and shows it behind the start screen. */
     fun chooseDashWorld(w: Int) {
         if (w !in 0 until Profile.WORLDS || w == dashWorld || screen == Screen.Game) return
         dashWorld = w
+        syncBoard()
         sound.tap()
         preview()
     }
@@ -693,10 +717,13 @@ class GameController(
         }
     }
 
-    /** Leaves the Dash: called wherever another kind of run starts or a menu opens. Initials still being asked for are filled in. */
+    /**
+     * Leaves the Dash: called wherever another kind of run starts or a menu opens. A turn whose initials were
+     * begun goes on the board; one nobody put a letter to was walked away from, and is left off it.
+     */
     private fun endRace() {
         if (race == null) return
-        while (entryPlayer >= 0) confirmInitials()
+        while (entryPlayer >= 0) if (entryName.isEmpty()) nextEntry() else confirmInitials()
         race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null
     }
 
@@ -762,6 +789,7 @@ class GameController(
         val other = rival
         // (the second player's clock is the same clock, so it has stopped too; this only makes sure of it)
         other?.finishRace()
+        syncBoard()
         val scores = if (r.players == 2 && other != null) listOf(run.score, other.run.score) else listOf(run.score)
         // the higher turn goes on the board first, so that the place it is given is not moved by the other
         entryQueue.clear()
@@ -793,15 +821,28 @@ class GameController(
         if (entryPlayer >= 0 && entryName.isNotEmpty()) { entryName = entryName.dropLast(1); sound.tap() }
     }
 
-    /** Puts the turn on the board under the initials typed (missing letters are A), and moves on to the next player's, if any. */
+    /** Leaves the turn being asked about off the board, and moves on to the next player's, if any. */
+    fun skipInitials() {
+        raceIdle = 0f
+        if (entryPlayer < 0) return
+        sound.tap()
+        nextEntry()
+    }
+
+    /**
+     * Puts the turn on the board under the initials typed, and moves on to the next player's, if any. It
+     * takes at least one letter (the missing ones are A), so that nobody's turn goes up as AAA by itself.
+     */
     fun confirmInitials() {
         raceIdle = 0f
         val who = entryPlayer
         val over = overlay as? Overlay.DashOver
         if (who < 0 || over == null) { entryPlayer = -1; return }
+        if (entryName.isEmpty()) return
+        syncBoard()
         val place = board.add(entryName, over.scores[who])
         places[who] = place
-        store.put(dashBoardKey(dashWorld), board.encode())
+        saveBoard()
         if (place == 0) {
             // the new best turn is the ghost from now on
             val best = if (who == 0) trace else rival?.trace ?: trace
@@ -816,9 +857,37 @@ class GameController(
     /** Empties the board of the world the Dash is set to and forgets its ghost: for whoever is running a stand, at the start of a day. */
     fun clearBoard() {
         board.clear(); champion = DashTrace()
-        store.put(dashBoardKey(dashWorld), ""); store.put(dashGhostKey(dashWorld), "")
+        saveBoard(); store.put(dashGhostKey(dashWorld), "")
         boardVersion++
         sound.tap()
+    }
+
+    private var crowdWait = 0f
+    private var crowdTold = ""
+
+    /** Keeps the leaderboard's window up to date: ten times a second while anything changes, else once a second so that it knows the game is there. */
+    private fun tellCrowd(dt: Float) {
+        val window = crowd ?: return
+        crowdWait += dt
+        if (crowdWait < 0.1f) return
+        val state = crowdState()
+        if (state == crowdTold && crowdWait < 1f) return
+        crowdWait = 0f; crowdTold = state
+        window.show(state)
+    }
+
+    /**
+     * How the Dash stands, for the leaderboard's window (webApp's board.html reads it): what is going on
+     * ("idle", "count", "play" or "over"), the world and its board, each player's height, scarf and place
+     * on the board (-1 until they have signed it), and the clock. Heights are peaks, which is what counts.
+     */
+    internal fun crowdState(): String {
+        val over = overlay as? Overlay.DashOver
+        val phase = if (race == null) "idle" else if (over != null) "over" else if (raceWait > 0f) "count" else "play"
+        val heights = if (race == null) emptyList() else over?.scores ?: listOfNotNull(run.score, rival?.run?.score)
+        val scarves = listOfNotNull(profile.scarf, rival?.profile?.scarf).take(heights.size).map { "\"#" + (Catalog.scarves[it].front.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0') + "\"" }
+        return "{\"phase\":\"$phase\",\"world\":$dashWorld,\"board\":\"${board.encode()}\",\"heights\":$heights,\"scarves\":$scarves," +
+            "\"places\":${heights.indices.map { if (over != null) places[it] else -1 }},\"left\":$raceSeconds,\"count\":$raceCount,\"paused\":${over == null && race != null && run.status == RunStatus.Paused}}"
     }
 
     // ---- Tutorial ----------------------------------------------------------------
@@ -970,6 +1039,7 @@ class GameController(
         // while the fiend is after her the chase loop plays, through a pause too; it stops with the run
         sound.chase = !demo && screen == Screen.Game && run.chasing && run.status != RunStatus.Over
         refreshHud()
+        tellCrowd(dt.toFloat())
         frame++
         if (!showPath || demo || run.status != RunStatus.Playing || run.orbitSling != null) prediction = null
         else if (frame % 2L == 0L || prediction == null) prediction = run.predictPath(steer)

@@ -415,9 +415,10 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
             val place = controller.places[0]
             Text(
                 when {
-                    entering == 0 -> "That is on the board."
+                    entering == 0 -> "That makes the board."
                     place == 0 -> "Top of the board. Your run is the ghost now."
                     place > 0 -> "Number ${place + 1} on the board."
+                    board.placeOf(o.scores[0]) >= 0 -> "Left off the board."
                     board.entries.size >= app.skybounce.core.DashBoard.SIZE -> "The board starts at ${grouped(board.entries.last().score)} m."
                     else -> "Land a trampoline to get on the board."
                 },
@@ -441,7 +442,10 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
                 LetterKey("Delete", wide = true) { controller.eraseInitial() }
             }
             Spacer(Modifier.height(12.dp))
-            BigButton("Put it on the board", Modifier.fillMaxWidth()) { controller.confirmInitials() }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BigButton("Add to board", Modifier.weight(1f), enabled = controller.entryName.isNotEmpty()) { controller.confirmInitials() }
+                BigButton("Skip", Modifier.weight(0.42f), kind = ButtonKind.Quiet) { controller.skipInitials() }
+            }
         } else {
             Spacer(Modifier.height(12.dp))
             CardLabel("$where board")

@@ -215,6 +215,23 @@
             if (tryAt) window.__skyStart = tryAt[1] === "hoops" ? 95 : tryAt[1] === "meteors" ? 125 : tryAt[1] === "chase" ? 377 : tryAt[1] === "springs" ? 113 : tryAt[1] === "seesaw" ? 287 : (parseInt(tryAt[1], 10) >= 0 ? parseInt(tryAt[1], 10) : -1);
             // ?cloud9: for a stand at an event. The game opens on the 90-Second Dash's start screen; BACK leads to the rest of it.
             if (/[?&]cloud9\b/.test(location.search)) window.__skyEvent = true;
+            // At a stand, the leaderboard for a second monitor (board.html): a window of its own, which this one
+            // tells how the Dash stands. Both are this browser's, so they talk directly and need no network.
+            if (window.__skyEvent) window.__skyCrowd = (function () {
+                var last = null, board = null, channel = null;
+                try {
+                    channel = new BroadcastChannel("sky-bounce-board");
+                    // a leaderboard that has just opened asks how things stand
+                    channel.onmessage = function (e) { if (e.data === "hello" && last) channel.postMessage(last); };
+                } catch (e) {}
+                return {
+                    open: function () {
+                        if (board && !board.closed) board.focus();
+                        else board = window.open("board.html", "sky-bounce-board", "popup,width=1280,height=760");
+                    },
+                    show: function (state) { last = state; if (channel) channel.postMessage(state); }
+                };
+            })();
             var script = document.createElement("script");
             script.src = /[?&]js\b/.test(location.search) ? "originJsWebApp.js" : "webApp.js";
             document.body.appendChild(script);

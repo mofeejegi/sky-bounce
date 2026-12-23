@@ -21,9 +21,10 @@ The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hacka
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, for exactly ninety seconds after a count of three. The score is how high she got.
 - **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
 - **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached.
-- **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, and a board can be cleared at the start of a day.
+- **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, a turn nobody signs is left off, and a board can be cleared at the start of a day by holding a button down.
 - **A ghost to beat.** The run at the top of that world's board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
+- **A leaderboard for the crowd.** On the web, a stand's game has an **Open leaderboard** button on the Dash's start screen. It opens a second window of the same browser, to drag to a second monitor: the top ten in large type, each player's height and the clock while a turn is played, one player or two, and new rows lit as they go up. When nobody is playing it goes round the worlds' boards. The two windows talk to each other directly, so it needs no server.
 - **It looks after itself.** Started for a stand, the game opens on the Dash, and a result nobody has touched for 25 seconds gives way to the Dash's start screen again. The rest of the game is still there for anyone who wants to see it, a BACK away, and on the main menu the Dash's row pulses so it is the first thing a passer-by sees.
 
 To start it for a stand:
@@ -32,7 +33,7 @@ To start it for a stand:
 ./gradlew :desktopApp:run --args="--cloud9"     # desktop, in a wide window
 ```
 
-On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
+On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. For a second monitor, press **Open leaderboard**, drag the new window across and press **Full screen** in it, before making the game itself full screen. Use the same browser for both: another browser keeps its own boards. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
 
 ## What is in the game
 

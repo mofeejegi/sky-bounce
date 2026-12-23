@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.skybounce.platform.AudioOut
+import app.skybounce.platform.CrowdWindow
+import app.skybounce.platform.KeyValueStore
 import app.skybounce.platform.SilentAudio
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
@@ -52,13 +54,18 @@ internal class Shot(
     profile: Profile.() -> Unit = {},
     /** True starts the game as it is started for a stand at an event. */
     event: Boolean = false,
+    /** Where the boards are kept, for two games that share one. */
+    store: KeyValueStore = MemoryStore(hashMapOf(PROFILE_KEY to Profile().apply { this.best[0] = best; tutorial = true; profile() }.encode())),
+    /** The leaderboard's window, as the web has one. */
+    crowd: CrowdWindow? = null,
 ) {
     // a fixed clock (15 Nov 2026) so the daily sky and dates in the shots do not change from day to day
     val controller = GameController(
-        MemoryStore(hashMapOf(PROFILE_KEY to Profile().apply { this.best[0] = best; tutorial = true; profile() }.encode())),
+        store,
         now = { 20772L * 86400 + 3600 },
         audio = audio,
         event = event,
+        crowd = crowd,
     )
     private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
         Box(Modifier.fillMaxSize()) {
@@ -186,6 +193,15 @@ internal class Shot(
 
     /** A click of the mouse at a place in the window, in dp, and a key going down or up. */
     @OptIn(ExperimentalComposeUiApi::class)
+    /** Presses the mouse at a place and keeps it down for [frames] frames before letting go. */
+    fun hold(x: Float, y: Float, frames: Int, whileDown: () -> Unit = {}) {
+        val at = Offset(x * density, y * density)
+        scene.sendPointerEvent(PointerEventType.Move, at); run(1, auto = false)
+        scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true), button = PointerButton.Primary); run(frames, auto = false)
+        whileDown()
+        scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons(), button = PointerButton.Primary); run(20, auto = false)
+    }
+
     fun click(x: Float, y: Float) {
         val at = Offset(x * density, y * density)
         scene.sendPointerEvent(PointerEventType.Move, at); run(1, auto = false)
@@ -554,6 +570,81 @@ private fun keyCheck(out: File) {
     }
 }
 
+/** What goes on the Dash's board, and what takes it off (-Ponly=board runs just this). */
+private fun boardCheck(out: File) {
+    // at a stand, a turn nobody put a letter to is walked away from: no row, and no ghost
+    Shot(out, 1280, 800, touch = false, event = true).apply {
+        fun turn() { controller.playRace(1); skip(60 * 95, until = { controller.overlay is Overlay.DashOver }); check(controller.entryPlayer == 0) { "a turn of ${controller.run.score} m is not asked for initials" } }
+        turn(); run(5, auto = false); save("board_0_asked")
+        controller.confirmInitials()
+        check(controller.entryPlayer == 0 && controller.board.entries.isEmpty()) { "no letters went on the board as ${controller.board.encode()}" }
+        skip(60 * 26, auto = false, until = { controller.screen == Screen.Dash })
+        check(controller.screen == Screen.Dash && controller.board.entries.isEmpty()) { "after a walk-away: ${controller.screen}, board ${controller.board.encode()}" }
+        // letters begun are somebody's: that turn is kept
+        turn(); controller.typeInitial('M'); controller.typeInitial('O')
+        skip(60 * 26, auto = false, until = { controller.screen == Screen.Dash })
+        check(controller.board.entries.map { it.name } == listOf("MOA")) { "after two letters and a walk-away: ${controller.board.encode()}" }
+        // and a turn can be left off on purpose
+        turn(); controller.skipInitials(); run(10, auto = false); save("board_1_skipped")
+        check(controller.board.entries.size == 1 && controller.entryPlayer < 0) { "a skipped turn is on the board: ${controller.board.encode()}" }
+        println("initials: a walk-away leaves no row, two letters do, and Skip does not")
+        close()
+    }
+    // the board is cleared by holding, not by a click or two
+    Shot(out, 1280, 800, touch = false).apply {
+        for (e in listOf("MOF" to 1109, "KAY" to 982, "ADA" to 847)) controller.board.add(e.first, e.second)
+        controller.open(Screen.Dash); run(20, auto = false); save("board_2_start")
+        repeat(4) { click(CLEAR_X, CLEAR_Y); run(4, auto = false) }
+        hold(CLEAR_X, CLEAR_Y, 90) { save("board_3_holding") }
+        check(controller.board.entries.size == 3) { "clicks or half a hold cleared the board" }
+        hold(CLEAR_X, CLEAR_Y, 170)
+        check(controller.board.entries.isEmpty()) { "a full hold did not clear the board" }
+        save("board_4_cleared")
+        println("clear: four clicks and half a hold leave the board alone, a full hold clears it")
+        close()
+    }
+    // the leaderboard's window hears of a turn from its count to its signed rows, and is opened from the start screen
+    class Heard : CrowdWindow { val said = ArrayList<String>(); var opened = 0; override fun open() { opened++ }; override fun show(state: String) { said += state } }
+    val heard = Heard()
+    Shot(out, 1280, 800, touch = false, event = true, crowd = heard).apply {
+        controller.board.add("MOF", 1109)
+        controller.boardVersion; controller.chooseDashWorld(1); controller.chooseDashWorld(0); run(20, auto = false); save("board_6_crowd_button")
+        check("\"phase\":\"idle\",\"world\":0,\"board\":\"MOF:1109\",\"heights\":[]" in heard.said.last()) { "idle: ${heard.said.last()}" }
+        click(CROWD_X, CROWD_Y); run(4, auto = false)
+        check(heard.opened == 1) { "Open leaderboard was pressed ${heard.opened} times" }
+        controller.playRace(2); run(30, auto = false)
+        check("\"phase\":\"count\"" in heard.said.last() && "\"scarves\":[\"#ec9a36\", \"#2fa7b4\"]" in heard.said.last()) { "count: ${heard.said.last()}" }
+        skip(60 * 20)
+        val before = heard.said.size
+        skip(60 * 10 - 8)
+        check(heard.said.size - before in 10..101) { "ten seconds of a turn were told in ${heard.said.size - before} messages" }
+        check("\"phase\":\"play\"" in heard.said.last() && "\"left\":${controller.raceSeconds}" in heard.said.last()) { "play: ${heard.said.last()}" }
+        skip(60 * 95, until = { controller.overlay is Overlay.DashOver })
+        while (controller.entryPlayer >= 0) { "PLA".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
+        run(12, auto = false)
+        check("\"phase\":\"over\"" in heard.said.last() && "\"places\":${controller.places.toList()}" in heard.said.last()) { "over: ${heard.said.last()}" }
+        println("crowd: ${heard.said.last()}")
+        close()
+    }
+    // two windows of the game on one browser's storage: neither writes over the other's turn
+    val shared = MemoryStore()
+    val one = Shot(out, 1280, 800, touch = false, event = true, store = shared); val two = Shot(out, 1280, 800, touch = false, event = true, store = shared)
+    for ((shot, name) in listOf(one to "ONE", two to "TWO")) shot.apply {
+        controller.playRace(1); skip(60 * 95, until = { controller.overlay is Overlay.DashOver })
+        name.forEach { controller.typeInitial(it) }; controller.confirmInitials()
+    }
+    check(two.controller.board.entries.map { it.name }.toSet() == setOf("ONE", "TWO")) { "two windows' board: ${two.controller.board.encode()}" }
+    println("two windows: ${two.controller.board.encode()}")
+    one.close(); two.close()
+    Shot(out, 340, 640, touch = true).apply { controller.playRace(1); skip(60 * 95, until = { controller.overlay is Overlay.DashOver }); controller.typeInitial('M'); run(5, auto = false); save("board_5_small"); close() }
+}
+/** Where "Hold to clear" is on the Dash's start screen in a window of 1280 x 800. */
+private const val CLEAR_X = 1177f
+private const val CLEAR_Y = 554f
+/** And "Open leaderboard", beside it, where the board has one row. */
+private const val CROWD_X = 1044f
+private const val CROWD_Y = 586f
+
 /** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
 private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
@@ -592,6 +683,7 @@ private fun dashShots(out: File) {
         close()
     }
     keyCheck(out)
+    boardCheck(out)
     // the loading screen where pictures ship inside the app, and the game that follows it
     run {
         var nanos = 0L
@@ -1016,6 +1108,7 @@ fun main(args: Array<String>) {
     if (only == null || "menus" in only) menuShots(out)
     if (only != null && "sizes" in only) sizeShots(out)
     if (only != null && "keys" in only) keyCheck(out)
+    if (only != null && "board" in only) boardCheck(out)
     if (only == null || "dash" in only) dashShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)

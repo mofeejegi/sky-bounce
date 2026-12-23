@@ -18,3 +18,4 @@ actual fun debugStart(): Int = -1
 actual fun debugStat(text: String) {}
 
 actual fun eventStart(): Boolean = false
+actual fun crowdWindow(): CrowdWindow? = null

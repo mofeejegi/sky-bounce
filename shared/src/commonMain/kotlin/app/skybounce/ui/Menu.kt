@@ -569,7 +569,6 @@ private fun Setting(title: String, about: String, on: Boolean, onClick: () -> Un
  */
 @Composable
 fun DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
-    var sure by remember { mutableIntStateOf(0) }
     controller.boardVersion // read: recompose when the board changes
     val world = controller.dashWorld
     SubScreen("90-Second Dash", controller, art, scene = true) {
@@ -601,11 +600,10 @@ fun DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
         ) else Body("Touch the sky to her left or right to steer. BOOST gives a second jump, once per landing.", size = 12.5.sp)
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Heading("${Catalog.worlds[world].title} board", 18.sp, Modifier.weight(1f))
-            // emptied at the start of a day at a stand: asked twice, since it cannot be undone
-            if (controller.board.entries.isNotEmpty()) Text(
-                if (sure == 0) "Clear" else "Tap again to clear", color = if (sure == 0) Muted else Color(0xFFB8432F), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.pressable { if (sure == 0) sure = 1 else { sure = 0; controller.clearBoard() } }.padding(horizontal = 6.dp, vertical = 4.dp),
-            )
+            // the same board in a window of its own, for a second monitor that the people watching can see
+            controller.crowd?.let { window -> BigButton("Open leaderboard", kind = ButtonKind.Quiet, small = true) { window.open() } }
+            // emptied at the start of a day at a stand: held down, since it cannot be undone
+            if (controller.board.entries.isNotEmpty()) { Spacer(Modifier.width(8.dp)); HoldButton("Hold to clear") { controller.clearBoard() } }
         }
         DashBoardList(controller)
     }

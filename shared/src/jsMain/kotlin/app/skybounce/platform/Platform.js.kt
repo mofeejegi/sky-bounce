@@ -34,3 +34,11 @@ actual fun debugStat(text: String) = writeStat(text)
 
 private fun readEvent(): Boolean = js("(window.__skyEvent === true)")
 actual fun eventStart(): Boolean = readEvent()
+
+private fun crowdOpen() { js("(function(){try{window.__skyCrowd.open()}catch(e){}})()") }
+private fun crowdShow(state: String) { js("(function(){try{window.__skyCrowd.show(state)}catch(e){}})()") }
+
+actual fun crowdWindow(): CrowdWindow? = object : CrowdWindow {
+    override fun open() = crowdOpen()
+    override fun show(state: String) = crowdShow(state)
+}
