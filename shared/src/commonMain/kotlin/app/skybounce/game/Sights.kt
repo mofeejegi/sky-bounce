@@ -10,8 +10,8 @@ enum class SightMotion { Cross, Hang, Descend, Rise }
 /**
  * What a sight does as it passes, so that it is alive and not a picture sliding by. Each is drawn in
  * Renderer.kt (drawSight).
- *  - Flock: a number of birds, each beating its own wings out of step with the others (four painted
- *    frames of one bird), drifting about within the flock. Skein: the same, flying in a V.
+ *  - Flock: a number of birds, each beating its own wings out of step with the others (WingBeat.kt),
+ *    drifting about within the flock. Skein: the same, flying in a V.
  *  - Soar: one bird gliding on set wings along a slow curve, banking into it, with a few beats now and then.
  *  - Kite: rocks about its bridle and wanders in a figure of eight.
  *  - Swing: hangs from its top and swings like a pendulum (a paraglider, a balloon's payload, a parachute).

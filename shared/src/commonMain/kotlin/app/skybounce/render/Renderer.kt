@@ -76,7 +76,8 @@ import kotlin.math.sqrt
 private const val PLAYER_SPRITE_SIZE = 114f   // pose canvases are square
 private const val BED_SPRITE_SCALE = 1.1f    // sprite width relative to the bed's collision width
 private const val PICKUP_SIZE = 46f
-private const val RAD = (180.0 / PI).toFloat()
+internal const val RAD = (180.0 / PI).toFloat()
+internal const val TAU = (2.0 * PI).toFloat()
 
 /**
  * Performance diagnostics: a bitmask of frame parts to skip, so their cost can be measured on a device.
@@ -113,7 +114,7 @@ const val PUZZLE_PULL_BACK = 560f
 /** At a launcher puzzle the view frames her this much lower (a share of its height), to show more of the sky above. */
 const val PUZZLE_FOCUS = 0.13f
 
-private fun smooth(a: Float, b: Float, x: Float): Float {
+internal fun smooth(a: Float, b: Float, x: Float): Float {
     val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
     return t * t * (3 - 2 * t)
 }
@@ -566,7 +567,7 @@ private fun DrawScope.drawSights(f: Frame) {
     // dimmed and cooled a little in a night sky that still has air; left as painted in open space
     val dusk = f.night * (1f - f.space)
     val filter = if (dusk > 0.02f) ColorFilter.tint(lerp(Color.White, Color(0xFFAEB8E0), dusk), BlendMode.Modulate) else null
-    for (s in scene.sights) drawSight(f, s, Sights.all[s.id], filter, still)
+    for (s in scene.sights) drawSight(f, s, Sights.all[s.id], filter, dusk, still)
 }
 
 /** Where each bird of a flock of swallows flies, as a share of the flock's width and height from its middle. */
@@ -576,7 +577,7 @@ private val FLOCK = floatArrayOf(0.42f, -0.05f, 0.18f, -0.34f, 0.12f, 0.22f, -0.
  * One sight, alive: what it does depends on its [SightLife]. All of it follows from the time and the
  * sight's own phase, so nothing is stored per frame. With reduced motion it is just its picture.
  */
-private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filter: ColorFilter?, still: Boolean) {
+private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filter: ColorFilter?, dusk: Float, still: Boolean) {
     val img = f.art.sights[s.id]
     val alpha = (if (spec.far) 0.72f else 0.86f) * s.fade
     val t = f.t + s.phase
@@ -591,7 +592,7 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
             // Each bird beats its own wings, out of step with the rest, and wanders within the flock.
             // Swallows flutter fast and glide by turns; geese beat slowly and steadily. The flock rides a slow wave.
             val geese = spec.life == SightLife.Skein
-            val kind = if (geese) 1 else 0
+            val bird = if (geese) GOOSE else SWALLOW
             val count = if (geese) 9 else 7
             val wide = if (geese) 34f else 26f
             val wave = sin(s.age * 0.55f + s.phase) * 12f
@@ -611,17 +612,11 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
                 oy += sin(t * 1.3f + k * 2.3f) * (if (geese) 2f else 4f)
                 // how hard this bird is beating right now: a swallow eases into a glide and out again
                 val effort = if (geese) 1f else smooth(-0.5f, 0.1f, sin(t * 0.8f + k * 2.1f))
-                val beat = t * (if (geese) 20f else 38f) + k * 1.37f
-                drawBird(f, kind, x + dir * ox, y + oy + wave, wide, beat, effort, 0.3f, 0f, flip, alpha, filter)
+                val beat = t * (if (geese) 15f else 36f) + k * 1.37f
+                drawBird(f.art.birds[if (geese) 1 else 0], bird, x + dir * ox, y + oy + wave, wide, beat, effort, flip = flip, filter = haze(dusk))
             }
         }
-        SightLife.Soar -> {
-            // gliding on set wings along a slow curve, banking into it; a few slow beats every so often
-            val curve = sin(s.age * 0.45f + s.phase)
-            val spell = (t * 0.2f) % 1f
-            val effort = smooth(0f, 0.06f, spell) * (1f - smooth(0.3f, 0.4f, spell))
-            drawBird(f, 2, x, y + curve * 20f, size, t * 13f, effort, 0.42f, cos(s.age * 0.45f + s.phase) * 0.16f * dir, flip, alpha, filter)
-        }
+        SightLife.Soar -> drawHawk(f.art.birds[2], x, y, size, t, s.age * 0.45f + s.phase, flip, haze(dusk))
         SightLife.Kite -> {
             // rocking about its bridle and wandering in a figure of eight
             val rock = sin(t * 1.3f) * 0.14f + sin(t * 3.1f) * 0.04f
@@ -686,47 +681,6 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
             }
         }
         SightLife.Still -> sprite(img, x, y, size, flipX = flip, alpha = alpha, colorFilter = filter)
-    }
-}
-
-/** Where the wings join the body in each bird's pictures, as a share of their height (printed by art/build.mjs): swallow, goose, hawk. */
-private val BIRD_SHOULDER = floatArrayOf(0.5f, 0.5f, 0.539f)
-
-/**
- * One bird, its wings beating smoothly. The body is drawn as painted. The raised wings are drawn over
- * it squashed toward the shoulder line as they come down, and below the line the lowered wings grow
- * as they go on down: seen from the side that is what a wing-beat looks like, and it moves every frame.
- *
- * @param beat the phase of the beat in radians; it advances with time
- * @param effort 0 = gliding on set wings, 1 = beating fully; in between, shallower beats
- * @param set how high the wings are held when gliding (0 = level, 1 = fully raised)
- */
-private fun DrawScope.drawBird(
-    f: Frame, kind: Int, cx: Float, cy: Float, width: Float, beat: Float, effort: Float, set: Float,
-    rotation: Float, flip: Boolean, alpha: Float, filter: ColorFilter?,
-) {
-    val parts = f.art.birds[kind]
-    val body = parts[0]
-    if (body.width <= 2) return
-    val scale = width / body.width
-    // wing height, -1 (fully down) .. 1 (fully up): the glide setting, swinging further the harder she beats
-    val wing = (set * (1f - effort) + sin(beat) * effort).coerceIn(-1f, 1f)
-    // the body rises as the wings come down and sinks as they go up
-    val lift = -cos(beat) * 1.4f * effort * (width / 30f)
-    val pivot = BIRD_SHOULDER[kind] * body.height
-    withTransform({
-        translate(cx, cy + lift)
-        if (rotation != 0f) rotate(rotation * RAD, Offset.Zero)
-        scale(scale * (if (flip) -1f else 1f), scale, Offset.Zero)
-        translate(-body.width / 2f, -body.height / 2f)
-    }) {
-        val whole = IntSize(body.width, body.height)
-        // the far side of the stroke first, so the body sits over the wing roots
-        val img = if (wing >= 0f) parts[1] else parts[2]
-        withTransform({ scale(1f, abs(wing).coerceAtLeast(0.04f), Offset(0f, pivot)) }) {
-            drawImage(img, IntOffset.Zero, whole, IntOffset.Zero, whole, alpha, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
-        }
-        drawImage(body, IntOffset.Zero, whole, IntOffset.Zero, whole, alpha, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
     }
 }
 

@@ -51,8 +51,8 @@ class GameArt(
     /** Background life, in the order of Sights.all (see Sights.kt and art/build.mjs). */
     val sights: List<ImageBitmap>,
     /**
-     * The flying sights, each as three pictures of one size that lie over one another: the body, the
-     * raised wings and the lowered wings (swallow, goose, hawk). The game beats the wings itself.
+     * The flying sights, each as three pictures: the body, and a wing lying flat, its upper side and its
+     * underside (swallow, goose, hawk). The game bends and beats the wings itself (see WingBeat.kt).
      */
     val birds: List<List<ImageBitmap>>,
     /** The round bodies of the slingshot runs, one per world and a golden spare. */
@@ -258,9 +258,9 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.sight_28), imageResource(Res.drawable.sight_29), imageResource(Res.drawable.sight_30), imageResource(Res.drawable.sight_31),
     )
     val birds = listOf(
-        listOf(imageResource(Res.drawable.fly_swallow_body), imageResource(Res.drawable.fly_swallow_up), imageResource(Res.drawable.fly_swallow_down)),
-        listOf(imageResource(Res.drawable.fly_goose_body), imageResource(Res.drawable.fly_goose_up), imageResource(Res.drawable.fly_goose_down)),
-        listOf(imageResource(Res.drawable.fly_hawk_body), imageResource(Res.drawable.fly_hawk_up), imageResource(Res.drawable.fly_hawk_down)),
+        listOf(imageResource(Res.drawable.fly_swallow_body), imageResource(Res.drawable.fly_swallow_over), imageResource(Res.drawable.fly_swallow_under)),
+        listOf(imageResource(Res.drawable.fly_goose_body), imageResource(Res.drawable.fly_goose_over), imageResource(Res.drawable.fly_goose_under)),
+        listOf(imageResource(Res.drawable.fly_hawk_body), imageResource(Res.drawable.fly_hawk_over), imageResource(Res.drawable.fly_hawk_under)),
     )
     val slings = listOf(
         imageResource(Res.drawable.sling_0), imageResource(Res.drawable.sling_1), imageResource(Res.drawable.sling_2),

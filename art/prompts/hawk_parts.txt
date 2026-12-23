@@ -1,0 +1,12 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 3 separate pieces of ONE bird of prey, taken apart for a jointed cut-out animation, with generous empty space around every piece so that none touches another or the edge. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+The bird is the hawk of the reference picture: warm russet-brown back, cream underside with brown bars, dark slate-violet finger feathers, short banded tail, hooked beak, calm and noble. Same colours, same painting style.
+
+TOP HALF of the sheet, centred: piece 1, THE BODY WITHOUT WINGS, large (about 800 pixels long), gliding to the right, seen from the side and very slightly from in front and below: a streamlined body, the head level and looking forward with a hooked beak and a clear eye, a smooth feathered shoulder where a wing would join, the tail half fanned out behind it with dark bands and a pale tip, feet tucked away. No wing, no wing stump, no wing tip and no loose feathers anywhere on it.
+
+BOTTOM HALF of the sheet, side by side, the same size as each other (each about 660 pixels wide and 300 pixels tall): ONE WING, fully spread and lying perfectly flat like a museum specimen, seen from straight on with no perspective and no foreshortening.
+Piece 2 (bottom left): the UPPER side of the wing: russet-brown coverts in neat overlapping rows near the leading edge, darker flight feathers behind them, slate-violet finger feathers at the tip.
+Piece 3 (bottom right): the UNDERSIDE of the same wing, with exactly the same outline in exactly the same orientation: pale cream coverts, cream flight feathers with fine brown bars, a dark trailing edge and dark finger feathers at the tip.
+Both wings have the shoulder end on the RIGHT, rounded and softly feathered, and the wing tip on the LEFT. The leading edge is along the TOP, almost straight, with a gentle bend at the wrist about half-way along; the trailing edge is along the BOTTOM, a smooth even curve of flight feathers. The wing is broad (its width is a little under half its length) and ends in five or six separate, slightly spread finger feathers pointing to the left.
+
+Soft even light, no cast shadows, crisp clean outlines, a clear silhouette that still reads when very small. Do not use magenta or hot pink anywhere on the bird.

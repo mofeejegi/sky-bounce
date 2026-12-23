@@ -34,6 +34,7 @@ import app.skybounce.core.Profile
 import app.skybounce.game.Screen
 import app.skybounce.platform.MemoryStore
 import app.skybounce.platform.PROFILE_KEY
+import app.skybounce.render.drawBirdSheet
 import app.skybounce.render.RenderDebug
 import app.skybounce.ui.GameScreen
 import org.jetbrains.skia.EncodedImageFormat
@@ -862,6 +863,23 @@ private fun chaseShots(out: File) {
     }
 }
 
+/** The birds through a glide and a whole wing-beat, away from the game's own picture (-Ponly=birds runs just this). */
+private fun birdSheet(out: File) {
+    val k = 2f
+    val scene = ImageComposeScene((1180 * k).toInt(), (1290 * k).toInt(), Density(1f)) {
+        val art = app.skybounce.render.rememberGameArt()
+        androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+            drawRect(androidx.compose.ui.graphics.Color(0xFFE9D3A8))
+            scale(k, k, androidx.compose.ui.geometry.Offset.Zero) { drawBirdSheet(art) }
+        }
+    }
+    var image = scene.render(0L)
+    repeat(40) { image = scene.render((it + 1) * 16_666_667L); Thread.sleep(25) } // the pictures are read a few at a time
+    File(out, "birds.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    println("wrote birds.png")
+    scene.close()
+}
+
 /**
  * The Keeper on his own, large, on a plain ground: his rig driven through one whole bound (the same
  * arc the rules give him, a row of frames [every] display frames apart, the mat as a line) and through
@@ -1131,6 +1149,7 @@ fun main(args: Array<String>) {
     if (only == null || "tiers" in only) tierShots(out)
     if (only == null || "noboost" in only) noBoostShots(out)
     if (only == null || "stages" in only) stageShots(out)
+    if (only == null || "birds" in only) birdSheet(out)
     if (only == null || "life" in only) lifeShots(out)
     if (only == null || "chase" in only) chaseShots(out)
     if (only == null || "lifts" in only) liftShots(out)

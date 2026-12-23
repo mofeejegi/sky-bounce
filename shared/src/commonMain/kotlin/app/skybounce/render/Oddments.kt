@@ -37,6 +37,8 @@ internal fun DrawScope.drawOddments(text: TextMeasurer, art: GameArt) {
     }
     // a picture by itself, level and tilted, solid and fading
     for (turn in listOf(0f, 0.05f)) for (alpha in listOf(1f, 0.6f)) { sprite(art.star, 70f, 70f, 40f, rotation = turn, alpha = alpha); apart() }
+    // a bird, whose wings are strips of a picture, with the haze over it
+    for (dusk in listOf(0f, 1f)) { drawBird(art.birds[2], HAWK, 70f, 70f, 62f, 1f, 1f, filter = haze(dusk)); apart() }
     // the wave under a long fall, as wide as it is in play (a small one is drawn in another way), and a flash over everything
     val w = size.width.toInt()
     val wave = Path().apply { moveTo(0f, size.height); for (x in 0..w step 12) lineTo(x.toFloat(), 80f + sin(x * 0.03f) * 4f); lineTo(size.width, size.height); close() }

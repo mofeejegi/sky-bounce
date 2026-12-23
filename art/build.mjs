@@ -452,79 +452,45 @@ SIGHT_SHEETS.forEach((sheetName, n) => {
   });
 });
 
-// ---- Birds: one bird in four wing positions in a row, turned into a body and two wings ------------
-// The game beats the wings itself, smoothly: it draws the body, and over it the raised wings squashed
-// toward the shoulder line as they come down, then the lowered wings growing below it (Renderer.kt,
-// drawBird). So from the sheet it needs three pictures of the same size that lie exactly over one
-// another: the body (the frame with the wings level, edge-on), the raised wings alone and the
-// lowered wings alone. The wings are what is left of the wings-up and wings-down frames once the body
-// is taken away. The frames must be registered for that: the swallow and the goose are cut as the same
-// window around the tip of the beak (its rightmost point); the hawk's far wing passes its beak, so its
-// frames are the same window of each column (the painter put the body in the same place in every
-// column, to within 3px). The shoulder line is the middle row of the window for the first two and
-// the row printed below for the hawk (BIRD_SHOULDER in Renderer.kt).
-// The hawk's "level" frame is painted with no wings at all (see its prompt): a hawk's level wings are
-// broad fans, not a thin line, and left on the body they showed as a second, still pair behind the
-// beating ones. (`keep`, a share of the width that a bird's wing pictures keep, can trim scraps where a
-// tail or wing tip sits differently from frame to frame; no sheet needs it now.)
-const FLY = { sheets: ['fly_swallow', 'fly_goose', 'fly_hawk'], byColumn: ['fly_hawk'], out: 128, pad: 6, grow: 5, keep: {} };
-for (const sheetName of FLY.sheets) {
+// ---- Birds: a body and one wing lying flat, seen from above and from below ------------------------
+// The game beats the wings itself, in three dimensions (WingBeat.kt): it bends the flat wing along its length,
+// turns it about the shoulder and shows whichever side of it faces the view. So a wing is painted as a
+// specimen is pinned, with no perspective: shoulder at the right, tip at the left, leading edge at the top.
+// The two sides of a wing are the same outline, so they are cut to the same box and scaled alike. (Before
+// that each bird was painted in four wing positions, `fly_*`, and the wings were squashed flat and grown
+// again: in mid-beat they were stubs, and the hawk's hung under it like a skirt.)
+// A hawk has no green feathers, but was painted with a band of them: `warm` pulls them round to the brown
+// of their neighbours, as light as they were.
+const WINGED = [
+  { sheet: 'hawk_parts', name: 'fly_hawk', out: 256, warm: true },
+  { sheet: 'swallow_parts', name: 'fly_swallow', out: 144 },
+  { sheet: 'goose_parts', name: 'fly_goose', out: 160 },
+];
+const warmed = (img) => {
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const [h, s] = hsv(d[i], d[i + 1], d[i + 2]);
+    const f = ramp(40, 54, h) * ramp(175, 145, h) * Math.min(1, s * 5);
+    if (f <= 0) continue;
+    const light = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+    [1.32, 0.97, 0.6].forEach((tone, k) => { d[i + k] = d[i + k] * (1 - f) + light * tone * f; });
+  }
+  return img;
+};
+for (const { sheet: sheetName, name, out, warm } of WINGED) {
   if (!(want(sheetName) && have(sheetName))) continue;
   console.log(sheetName);
   const sheet = keyMagenta(readPng(path.join(RAW, `${sheetName}.png`)));
-  const cells = grid(sheet, 1, 4);
-  let cuts;
-  if (FLY.byColumn.includes(sheetName)) {
-    const boxes = cells.map((cell) => {
-      const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
-      return { x0: b.x - cell.x0, y0: b.y - cell.y0, x1: b.x + b.w - cell.x0, y1: b.y + b.h - cell.y0 };
-    });
-    const x0 = Math.min(...boxes.map((b) => b.x0)) - FLY.pad, y0 = Math.min(...boxes.map((b) => b.y0)) - FLY.pad;
-    const w = Math.max(...boxes.map((b) => b.x1)) + FLY.pad - x0, h = Math.max(...boxes.map((b) => b.y1)) + FLY.pad - y0;
-    cuts = cells.map((cell) => crop(sheet, cell.x0 + x0, cell.y0 + y0, w, h));
-  } else {
-    const frames = cells.map((cell) => {
-      const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
-      const beakX = b.x + b.w - 1;
-      let sum = 0, n = 0;
-      for (let y = b.y; y < b.y + b.h; y++) for (let x = beakX - 3; x <= beakX; x++) if (sheet.data[(y * sheet.width + x) * 4 + 3] > 40) { sum += y; n++; }
-      return { b, beakX, beakY: Math.round(sum / Math.max(1, n)) };
-    });
-    const left = Math.max(...frames.map((f) => f.beakX - f.b.x));
-    const half = Math.max(...frames.map((f) => Math.max(f.beakY - f.b.y, f.b.y + f.b.h - f.beakY)));
-    const w = left + 1 + FLY.pad * 2, h = half * 2 + FLY.pad * 2;
-    cuts = frames.map((f) => crop(sheet, f.beakX - left - FLY.pad, f.beakY - half - FLY.pad, w, h));
-  }
-  const [up, level, down] = cuts; // the fourth frame (wings half-way back) is not needed
-  const w = level.width, h = level.height;
-  // the body: every opaque pixel of the wings-level frame, grown a little to swallow its soft edge
-  const body = new Uint8Array(w * h);
-  let rows = 0, count = 0;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (level.data[(y * w + x) * 4 + 3] > 40) { body[y * w + x] = 1; rows += y; count++; }
-  const grown = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let hit = 0;
-    for (let dy = -FLY.grow; dy <= FLY.grow && !hit; dy++) for (let dx = -FLY.grow; dx <= FLY.grow; dx++) {
-      const yy = y + dy, xx = x + dx;
-      if (yy >= 0 && yy < h && xx >= 0 && xx < w && body[yy * w + xx]) { hit = 1; break; }
-    }
-    grown[y * w + x] = hit;
-  }
-  const shoulder = FLY.byColumn.includes(sheetName) ? Math.round(rows / count) : h / 2;
-  const [keepFrom, keepTo] = FLY.keep[sheetName] || [0, 1];
-  // a wing picture: the frame without the body, and nothing on the wrong side of the shoulder line
-  const wings = (frame, above) => {
-    const out = { width: w, height: h, data: new Uint8ClampedArray(frame.data) };
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (grown[y * w + x] || (above ? y > shoulder + 2 : y < shoulder - 2) || x < keepFrom * w || x > keepTo * w) { const o = (y * w + x) * 4; out.data[o] = out.data[o + 1] = out.data[o + 2] = out.data[o + 3] = 0; }
-    }
-    return out;
-  };
-  const outH = Math.round(h * FLY.out / w);
-  save(`${sheetName}_body`, resize(level, FLY.out, outH));
-  save(`${sheetName}_up`, resize(wings(up, true), FLY.out, outH));
-  save(`${sheetName}_down`, resize(wings(down, false), FLY.out, outH));
-  console.log(`    window ${w}x${h}, shoulder line at ${(shoulder / h).toFixed(3)} of the height`);
+  const half = sheet.width / 2, split = Math.round(sheet.height * 0.44);
+  const body = bounds(sheet, 40, { x: 0, y: 0, w: sheet.width, h: split });
+  save(`${name}_body`, resize(crop(sheet, body.x, body.y, body.w, body.h), out, Math.round(body.h * out / body.w)));
+  const sides = [0, half].map((x) => bounds(sheet, 40, { x, y: split, w: half, h: sheet.height - split }));
+  const w = Math.max(...sides.map((b) => b.w)), h = Math.max(...sides.map((b) => b.h));
+  sides.forEach((b, k) => { // (lined up at the shoulder end and the leading edge)
+    const wing = crop(sheet, b.x + b.w - w, b.y, w, h);
+    save(`${name}_${k ? 'under' : 'over'}`, resize(warm ? warmed(wing) : wing, out, Math.round(h * out / w)));
+  });
+  console.log(`    body ${body.w}x${body.h}, wing ${w}x${h}`);
 }
 
 // ---- Meteors: 2x2 round rocks with a flat top and a small target trampoline on it (painted from `beds2`) ---
@@ -806,7 +772,7 @@ function hsv(r, g, b) {
   if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
   return [h, mx ? d / mx : 0, mx];
 }
-const ramp = (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a)));
+function ramp(a, b, x) { return Math.max(0, Math.min(1, (x - a) / (b - a))); }
 // 0..1 membership. The scarf is a strong orange; skin is a paler, redder orange and the belt a darker one.
 const isScarf = (h, s, v) => ramp(23, 28, h) * ramp(58, 50, h) * ramp(0.72, 0.8, s) * ramp(0.4, 0.52, v);
 // The torso piece has no skin on it, so its cowl can be matched more loosely (its pale inner rim too).

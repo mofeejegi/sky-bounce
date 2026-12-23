@@ -1,0 +1,12 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 3 separate pieces of ONE bird, taken apart for a jointed cut-out animation, with generous empty space around every piece so that none touches another or the edge. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+The bird is the wild goose of the reference picture: black head and long black neck with a white cheek patch, grey-brown body, pale belly, dark tail with a white rump. Same colours, same painting style.
+
+TOP HALF of the sheet, centred: piece 1, THE BODY WITHOUT WINGS, large (about 800 pixels long), flying to the right, seen from the side: the long neck stretched straight forward, the head level, a plump streamlined body, a smooth feathered shoulder where a wing would join, a short dark tail, the feet tucked back under it. No wing, no wing stump, no wing tip and no loose feathers anywhere on it.
+
+BOTTOM HALF of the sheet, side by side, the same size as each other (each about 660 pixels wide and 300 pixels tall): ONE WING, fully spread and lying perfectly flat like a museum specimen, seen from straight on with no perspective and no foreshortening.
+Piece 2 (bottom left): the UPPER side of the wing: warm grey-brown coverts with fine pale edges in neat overlapping rows near the leading edge, dark brown flight feathers behind them, nearly black at the tip.
+Piece 3 (bottom right): the UNDERSIDE of the same wing, with exactly the same outline in exactly the same orientation: soft pale grey-brown coverts, silvery grey-brown flight feathers, dark at the tip.
+Both wings have the shoulder end on the RIGHT, rounded and softly feathered, and the wing tip on the LEFT. The leading edge is along the TOP, almost straight, with a gentle bend at the wrist about half-way along; the trailing edge is along the BOTTOM, a smooth even curve of flight feathers. The wing is long and strong (its width is about a third of its length) and narrows to a rounded tip with four or five slightly separated feathers pointing to the left.
+
+Soft even light, no cast shadows, crisp clean outlines, a clear silhouette that still reads when very small. Do not use magenta or hot pink anywhere on the bird.

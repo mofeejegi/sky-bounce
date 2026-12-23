@@ -1,0 +1,12 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 3 separate pieces of ONE bird, taken apart for a jointed cut-out animation, with generous empty space around every piece so that none touches another or the edge. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no clouds.
+
+The bird is the barn swallow of the reference picture: glossy blue-teal back, rust-red forehead and throat, cream belly, long forked tail streamers. Same colours, same painting style.
+
+TOP HALF of the sheet, centred: piece 1, THE BODY WITHOUT WINGS, large (about 800 pixels long), flying to the right, seen from the side: a small sleek body, the head level with a tiny beak, a smooth feathered shoulder where a wing would join, the long deeply forked tail streaming straight out behind it. No wing, no wing stump, no wing tip and no loose feathers anywhere on it.
+
+BOTTOM HALF of the sheet, side by side, the same size as each other (each about 660 pixels wide and 300 pixels tall): ONE WING, fully spread and lying perfectly flat like a museum specimen, seen from straight on with no perspective and no foreshortening.
+Piece 2 (bottom left): the UPPER side of the wing: glossy blue-teal coverts near the leading edge, long dark slate flight feathers behind them.
+Piece 3 (bottom right): the UNDERSIDE of the same wing, with exactly the same outline in exactly the same orientation: pale cream-grey coverts, soft grey-violet flight feathers.
+Both wings have the shoulder end on the RIGHT, rounded and softly feathered, and the wing tip on the LEFT. The leading edge is along the TOP, gently curved with a bend at the wrist about a third of the way along; the trailing edge is along the BOTTOM. The wing is long, slender and pointed like a sickle (its width at the shoulder is about a third of its length), narrowing smoothly to ONE sharp point at the left, with no separate finger feathers.
+
+Soft even light, no cast shadows, crisp clean outlines, a clear silhouette that still reads when very small. Do not use magenta or hot pink anywhere on the bird.
