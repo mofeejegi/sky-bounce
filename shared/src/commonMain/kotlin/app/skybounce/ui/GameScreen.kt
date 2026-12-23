@@ -31,8 +31,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -59,6 +61,7 @@ import app.skybounce.platform.isTouchPlatform
 import app.skybounce.render.GameArt
 import app.skybounce.render.RenderDebug
 import app.skybounce.render.SkyLettering
+import app.skybounce.render.Textures
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawingSelfTest
 import app.skybounce.render.rememberGameArt
@@ -83,7 +86,9 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
         var round by remember { mutableStateOf(0) }
         LaunchedEffect(round) { download.run() }
         if (!download.finished) {
-            // the last tenth of the bar is the decoding that follows
+            // each picture is decoded as it arrives, while the others are still on their way
+            for (file in download.arrived) key(file) { imageResource(file) }
+            // the last tenth of the bar is what follows: the last few decoded, and the graphics card made ready
             LoadingScreen(0.9f * download.done / download.total.coerceAtLeast(1), download.failed) { round++ }
             return
         }
@@ -109,10 +114,20 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
     val art = key(attempt) { rememberGameArt() }
     if (!art.ready) {
         LaunchedEffect(attempt) { delay(DECODE_PATIENCE_MS); attempt++ }
-        LoadingScreen(0.9f + 0.1f * art.all.count { it.width > 1 } / art.all.size.coerceAtLeast(1), failed = false) {}
+        LoadingScreen(0.9f + 0.05f * art.all.count { it.width > 1 } / art.all.size.coerceAtLeast(1), failed = false) {}
         return
     }
-    Game(controller, art, touchControls)
+    val window = LocalWindowInfo.current.containerSize
+    val rehearsedAt = remember { window }
+    if (artDownloads && staged) {
+        val rehearsal = remember { Rehearsal(sparing = touchControls) }
+        if (!rehearsal.finished) {
+            RehearsalStage(rehearsal, art)
+            LoadingScreen(0.95f + 0.05f * rehearsal.progress, failed = false) {}
+            return
+        }
+    }
+    Game(controller, art, touchControls, rehearsedAt)
 }
 
 private const val DECODE_PATIENCE_MS = 10_000L
@@ -135,7 +150,7 @@ private object DebugCount {
 
 /** A full-bleed playfield with a compact HUD overlaid. */
 @Composable
-private fun Game(controller: GameController, art: GameArt, touchControls: Boolean) {
+private fun Game(controller: GameController, art: GameArt, touchControls: Boolean, rehearsedAt: IntSize) {
     val text = rememberTextMeasurer(cacheSize = 160)
     SkyLettering.family = LocalTextStyle.current.fontFamily // what is written in the sky matches the menus
     val focus = remember { FocusRequester() }
@@ -145,6 +160,22 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
     val density = LocalDensity.current
     val bottomInset = WindowInsets.safeDrawing.getBottom(density)
     controller.bottomReservePx = if (touchControls) with(density) { 174.dp.toPx() } + bottomInset else 0f
+
+    // On the web a window of a new size is a new canvas, for which nothing is ready any more (see Rehearsal): once
+    // the size has settled the rehearsal is gone through again, a moment a frame, whenever nobody is playing.
+    var again by remember { mutableStateOf<Rehearsal?>(null) }
+    var quiet by remember { mutableStateOf(true) }
+    if (artDownloads) {
+        val window = LocalWindowInfo.current.containerSize
+        var readyFor by remember { mutableStateOf(rehearsedAt) }
+        LaunchedEffect(window) {
+            if (window == readyFor) return@LaunchedEffect
+            Textures.forget()
+            delay(RESIZE_SETTLES_MS)
+            readyFor = window
+            again = Rehearsal(sparing = touchControls)
+        }
+    }
 
     // Frame loop: wall-clock delta -> fixed-step simulation -> redraw.
     LaunchedEffect(controller) {
@@ -159,6 +190,8 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 } catch (e: Throwable) {
                     if (!reportProblem("frame", e)) throw e
                 }
+                quiet = controller.quiet
+                if (again?.finished == true) again = null
                 // the web's debug view: its switches, and a line for its panel twice a second
                 val skip = debugSkip()
                 if (skip >= 0) {
@@ -232,6 +265,8 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 }
             },
     ) {
+        // (first, so out of sight: the game's own sky is drawn over all of it)
+        if (quiet) again?.let { RehearsalStage(it, art) }
         val second = controller.rival.takeIf { controller.screen == Screen.Game }
         if (second != null) {
             // two players: the same sky twice, side by side, each half following its own player
@@ -331,5 +366,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
     }
 }
 
+/** How long a window must keep its size before it is made ready again. */
+private const val RESIZE_SETTLES_MS = 400L
 /** A sideways movement counts as a flick (a dash) only if it happens within this long of the finger touching down. */
 private const val FLICK_MS = 300L

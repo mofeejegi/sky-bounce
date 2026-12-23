@@ -6,7 +6,8 @@ All game art is generated as large sheets, then cut into game-ready sprites by a
 art/prompts/*.txt     what each sheet should contain (+ _style.txt, shared art direction)
 art/prompts/*.ref     optional reference images for a prompt, one path per line (relative to art/)
 art/generate.sh       asks the Codex CLI image tool to paint a sheet -> art/raw/<name>.png
-art/build.mjs         removes the key colour, cuts and scales sprites -> shared/.../composeResources/drawable
+art/build.mjs         removes the key colour, cuts and scales sprites -> art/cut/*.png (not committed), then packs them
+                      and the backdrops as WebP -> shared/.../composeResources/drawable (needs cwebp: brew install webp)
 art/review/           the cut sprites flattened on a plain colour, for eyeballing
 art/tools/png.mjs     dependency-free PNG codec and image helpers (Node 18+)
 ```
@@ -32,6 +33,8 @@ node art/build.mjs
 Generation is not deterministic: a regenerated sheet will differ, so the per-sprite numbers in `build.mjs` (pose anchors, mat line) must be re-checked against the new sheet. Look at `art/review/` after every build.
 
 ## What the build does
+
+The names below are those of the cut sprites. In the game's resources each has the same name and ends in `.webp`: a third of the size, with no difference to be seen at the size they are drawn. `node art/build.mjs packing-only` packs again without cutting.
 
 | Sheet | Layout | Output | Anchor (the image centre) |
 | --- | --- | --- | --- |

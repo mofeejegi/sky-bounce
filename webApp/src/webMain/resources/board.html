@@ -97,6 +97,9 @@
     <script>
         (function () {
             var ART = "composeResources/skybounce.shared.generated.resources/drawable/";
+            // the version of the pictures, as in index.html
+            window.__skyArt = "";
+            var VERSION = window.__skyArt ? "?v=" + window.__skyArt : "";
             // in the order the game keeps its worlds (Catalog.worlds)
             var WORLDS = [["Earth", "earth", "bg_lowlands"], ["The Moon", "moon", "bg_luna1"], ["Mars", "mars", "bg_mars1"], ["Jupiter", "storm", "bg_storm1"], ["Europa", "frost", "bg_frost1"]];
             var MEDALS = ["#F0B94A", "#BFC8C6", "#D99A6C"];
@@ -179,9 +182,9 @@
             function draw() {
                 once("world", world, function () {
                     var skies = document.querySelectorAll(".sky"), to = skies[0].classList.contains("on") ? 1 : 0;
-                    skies[to].style.backgroundImage = "url(" + ART + WORLDS[world][2] + ".jpg)";
+                    skies[to].style.backgroundImage = "url(" + ART + WORLDS[world][2] + ".webp" + VERSION + ")";
                     skies[to].classList.add("on"); skies[1 - to].classList.remove("on");
-                    document.querySelector(".world img").src = ART + "planet_" + WORLDS[world][1] + ".png";
+                    document.querySelector(".world img").src = ART + "planet_" + WORLDS[world][1] + ".webp" + VERSION;
                     document.querySelector(".world h2").textContent = WORLDS[world][0];
                 });
                 var rows = boards[world], mine = lit && lit.world === world ? lit.places : [];

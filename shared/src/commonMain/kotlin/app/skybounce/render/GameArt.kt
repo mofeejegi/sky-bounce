@@ -75,6 +75,13 @@ class GameArt(
                 parts.upperArmJacket, parts.forearmJacket, star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
     }
 
+    /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play on the web (see `Textures`). */
+    val run: List<ImageBitmap> by lazy {
+        parts.heads + listOf(parts.torso, parts.upperArm, parts.forearm, parts.thigh, parts.shin, parts.torsoScarf, parts.torsoJacket, parts.upperArmJacket,
+            parts.forearmJacket, star, bigStar, gate, hoop) + poseScarf.keys.map { poses.getValue(it) } + poseScarf.values + poseJacket.values +
+            pickups.values + clouds + hotAir + meteors + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
+    }
+
     /**
      * True once every picture has been decoded. On the web a picture is an empty 1x1 bitmap until
      * its file has arrived; everywhere else pictures load at once and this is true from the start.

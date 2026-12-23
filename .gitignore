@@ -25,6 +25,7 @@ node_modules/
 art/raw/*.log
 art/raw/*.err
 art/review/
+art/cut/
 
 # Firebase CLI
 firebase-debug.log*
@@ -35,6 +36,12 @@ gameoff/*.zip
 gameoff/*.mp4
 gameoff/*.wav
 gameoff/*.log
+
+# The film of the Dash and the pictures of the leaderboard it is cut from
+cloud9/*.mp4
+cloud9/*.wav
+cloud9/*.log
+cloud9/board/
 
 # Kept on this machine only, on purpose:
 # reference/ is the first browser prototype as it was handed over (its README has a private link);

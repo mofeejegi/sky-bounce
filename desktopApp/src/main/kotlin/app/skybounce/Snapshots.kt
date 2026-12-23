@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Density
 import app.skybounce.core.PickupKind
 import app.skybounce.core.BedType
+import app.skybounce.core.Dash
 import app.skybounce.core.RunStatus
 import app.skybounce.core.TutorialStep
 import app.skybounce.platform.Tilt
@@ -645,6 +646,33 @@ private const val CLEAR_Y = 554f
 private const val CROWD_X = 1044f
 private const val CROWD_Y = 586f
 
+/**
+ * The wait after a fall in the Dash: she is held still over her trampoline for [Dash.HOLD] seconds of the
+ * run's clock, whatever is pressed, and then let go; with two players only the one who fell waits.
+ */
+private fun holdCheck(out: File) {
+    Shot(out, 1280, 800, touch = false).apply {
+        controller.open(Screen.Dash); controller.playRace(2)
+        val other = controller.rival!!
+        val run = controller.run
+        skip(60 * 12)
+        controller.buttonSteer = 1
+        skip(60 * 20, auto = false, until = { controller.raceHold > 0f })
+        check(controller.raceHold > Dash.HOLD - 0.1) { "she never fell, or was not held: ${controller.raceHold}" }
+        val began = run.time; val top = run.topLevel; val y = run.player.y; val otherBounces = other.run.bounces
+        controller.boost(); controller.dash(1)
+        run(45, auto = false); save("dash_hold")
+        check(run.player.y == y && controller.raceHold > 1f && controller.raceHold < 1.5f) { "moved while held: ${run.player.y} from $y, ${controller.raceHold} s left" }
+        skip(60 * 5, auto = false, until = { controller.raceHold <= 0f })
+        val held = run.time - began
+        check(held > Dash.HOLD - 0.03 && held < Dash.HOLD + 0.2) { "held for $held s" }
+        run(20, auto = false)
+        check(run.player.y > y && other.raceHold == 0f && other.run.bounces > otherBounces) { "not let go, or the other player waited too (${other.run.bounces - otherBounces} bounces)" }
+        println("fall in the Dash: held for ${(held * 100).toInt() / 100.0} s at level $top with the clock running; the other player made ${other.run.bounces - otherBounces} bounces meanwhile")
+        close()
+    }
+}
+
 /** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
 private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
@@ -1094,7 +1122,9 @@ fun main(args: Array<String>) {
     if (args.contains("bench")) { bench(out); return }
     if (args.contains("motion")) { motion(out); return }
     if (args.contains("poster")) { poster(out); return }
-    if (args.contains("film")) { film(out); return }
+    val pace = args.firstOrNull { it.startsWith("pace=") }?.removePrefix("pace=")?.toDouble() ?: 1.0
+    if (args.contains("film")) { film(out, pace); return }
+    if (args.contains("dashfilm")) { dashFilm(out, pace); return }
     val only = args.firstOrNull { it.startsWith("only=") }?.removePrefix("only=")?.split(',')
     if (only == null || "tutorial" in only) tutorialShots(out)
     if (only == null || "actions" in only) actionShots(out)
@@ -1110,6 +1140,7 @@ fun main(args: Array<String>) {
     if (only != null && "keys" in only) keyCheck(out)
     if (only != null && "board" in only) boardCheck(out)
     if (only == null || "dash" in only) dashShots(out)
+    if (only == null || "dash" in only || "hold" in only) holdCheck(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)

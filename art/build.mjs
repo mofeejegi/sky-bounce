@@ -1,6 +1,9 @@
 // Cuts the raw generated sheets in art/raw into game-ready sprites.
 // Usage: node art/build.mjs            (after art/generate.sh, or after replacing a raw sheet by hand)
-// Output: shared/src/commonMain/composeResources/drawable/*.png|jpg and review sheets in art/review/.
+// Output: shared/src/commonMain/composeResources/drawable/*.webp and review sheets in art/review/.
+// The sprites are cut as PNGs into art/cut/ (not in git) and packed as WebP from there, which needs
+// cwebp (brew install webp): the web version downloads every picture before it starts, and WebP is a
+// quarter of the size.
 //
 // Every sprite is cut so its anchor is the centre of the image (see GameArt.kt):
 //   poses    - a square around the character's body centre (set per pose in POSES below)
@@ -8,13 +11,16 @@
 //   pickups  - square around the orb; clouds - trimmed
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { readPng, writePng, keyMagenta, crop, bounds, findRuns, largestShapes, resize, flatten } from './tools/png.mjs';
 
 const ART = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.join(ART, 'raw');
-const OUT = path.join(ART, '..', 'shared', 'src', 'commonMain', 'composeResources', 'drawable');
+const OUT = path.join(ART, 'cut');
+const GAME = path.join(ART, '..', 'shared', 'src', 'commonMain', 'composeResources', 'drawable');
 const REVIEW = path.join(ART, 'review');
 fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(REVIEW, { recursive: true });
@@ -783,19 +789,11 @@ if (want('gate') && have('gate')) {
   save('gate', resize(cut, 1024, Math.round(cut.height * scale)));
 }
 
-// ---- Backdrops (JPEG via macOS sips) ---------------------------------------------------
+// ---- Backdrops (packed straight from the painting, at the end) -------------------------------
 const BACKDROPS = [
   'bg_lowlands', 'bg_canopy', 'bg_gardens', 'bg_wildblue', 'bg_aurora', 'bg_moon', 'bg_cosmos',
   'bg_luna1', 'bg_luna2', 'bg_luna3', 'bg_mars1', 'bg_mars2', 'bg_mars3', 'bg_storm1', 'bg_storm2', 'bg_storm3', 'bg_frost1', 'bg_frost2', 'bg_frost3',
 ];
-for (const name of BACKDROPS) {
-  if (!want(name) && !want('backgrounds')) continue;
-  if (!have(name)) continue;
-  const dst = path.join(OUT, `${name}.jpg`);
-  execFileSync('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '86', path.join(RAW, `${name}.png`), '--out', dst], { stdio: 'ignore' });
-  console.log(`${name}.jpg ${(fs.statSync(dst).size / 1024).toFixed(0)} KB`);
-}
-
 // ---- Recolour masks for scarves and jackets -----------------------------------------------
 // The shop sells scarf and jacket colours. Rather than repainting her, each sprite that shows the
 // scarf or the jacket gets a mask: the same pixels in neutral grey (shading kept, colour removed).
@@ -915,3 +913,28 @@ if (want('masks') || !only.length) {
   }
   for (const [name, img] of Object.entries(reviewed)) writePng(path.join(REVIEW, `recolour_${name}.png`), flatten(img, [70, 110, 120]));
 }
+
+// ---- Packing ----------------------------------------------------------------------------------
+// Sprites at a high quality with their edges untouched, backdrops a little lower: they are soft paintings.
+const jobs = [];
+const fresh = (src, dst) => !fs.existsSync(dst) || fs.statSync(src).mtimeMs > fs.statSync(dst).mtimeMs;
+for (const file of fs.readdirSync(OUT).filter((f) => f.endsWith('.png'))) {
+  const src = path.join(OUT, file), dst = path.join(GAME, file.replace(/\.png$/, '.webp'));
+  if (fresh(src, dst)) jobs.push(['-q', '94', '-alpha_q', '100', src, dst]);
+}
+for (const name of BACKDROPS) {
+  const src = path.join(RAW, `${name}.png`), dst = path.join(GAME, `${name}.webp`);
+  if (have(name) && (fresh(src, dst) || only.includes(name) || only.includes('backgrounds'))) jobs.push(['-q', '90', src, dst]);
+}
+if (jobs.length) {
+  const run = promisify(execFile);
+  const queue = [...jobs];
+  await Promise.all(Array.from({ length: Math.max(1, os.cpus().length - 2) }, async () => {
+    for (let job; (job = queue.shift());) {
+      const dst = job.pop();
+      await run('cwebp', ['-quiet', '-m', '6', '-sharp_yuv', ...job, '-o', dst]);
+    }
+  }));
+}
+const packed = fs.readdirSync(GAME).filter((f) => f.endsWith('.webp'));
+console.log(`packed ${jobs.length} pictures; all ${packed.length} are ${(packed.reduce((n, f) => n + fs.statSync(path.join(GAME, f)).size, 0) / 1e6).toFixed(1)} MB`);

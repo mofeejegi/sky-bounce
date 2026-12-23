@@ -20,11 +20,11 @@ The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hacka
 
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, for exactly ninety seconds after a count of three. The score is how high she got.
 - **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
-- **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached.
+- **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
 - **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, a turn nobody signs is left off, and a board can be cleared at the start of a day by holding a button down.
 - **A ghost to beat.** The run at the top of that world's board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
-- **A leaderboard for the crowd.** On the web, a stand's game has an **Open leaderboard** button on the Dash's start screen. It opens a second window of the same browser, to drag to a second monitor: the top ten in large type, each player's height and the clock while a turn is played, one player or two, and new rows lit as they go up. When nobody is playing it goes round the worlds' boards. The two windows talk to each other directly, so it needs no server.
+- **A leaderboard for the crowd.** In a browser on a computer, the Dash's start screen has an **Open leaderboard** button. It opens a second window of the same browser, to drag to a second monitor: the top ten in large type, each player's height and the clock while a turn is played, one player or two, and new rows lit as they go up. When nobody is playing it goes round the worlds' boards. The two windows talk to each other directly, so it needs no server.
 - **It looks after itself.** Started for a stand, the game opens on the Dash, and a result nobody has touched for 25 seconds gives way to the Dash's start screen again. The rest of the game is still there for anyone who wants to see it, a BACK away, and on the main menu the Dash's row pulses so it is the first thing a passer-by sees.
 
 To start it for a stand:
@@ -33,7 +33,18 @@ To start it for a stand:
 ./gradlew :desktopApp:run --args="--cloud9"     # desktop, in a wide window
 ```
 
-On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. For a second monitor, press **Open leaderboard**, drag the new window across and press **Full screen** in it, before making the game itself full screen. Use the same browser for both: another browser keeps its own boards. Without either, the Dash is one row of the main menu, and the rest of the game is as it was.
+On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. For a second monitor, press **Open leaderboard**, drag the new window across and press **Full screen** in it, before making the game itself full screen. Use the same browser for both: another browser keeps its own boards. Without either, the Dash is one row of the main menu, the leaderboard's button is still on its start screen, and the rest of the game is as it was.
+
+## Built with JetBrains tools
+
+Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' IDE; the project settings are in [.idea](.idea).
+
+| Tool | What it did here |
+| --- | --- |
+| **IntelliJ IDEA** | The IDE the project is developed in: the simulation, the shared renderer and menus, the four platform apps, the Gradle build and the web page are all open in it as one project. |
+| **Kotlin Multiplatform IDE plugin** | Lets IntelliJ IDEA treat the project as one app on four platforms: it runs the Android, iOS, desktop and web versions from the same window, moves between a shared `expect` declaration and each platform's `actual`, and checks that the machine is set up to build them all. |
+| **Kotlin and Kotlin Multiplatform** | The language, and the compiler that turns one simulation into JVM, native, JavaScript and WebAssembly code. |
+| **Compose Multiplatform** | Draws everything: the game itself on one canvas, and every menu around it, on all four platforms. |
 
 ## What is in the game
 
@@ -56,7 +67,7 @@ What the experiment has shown so far:
 - **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 97 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
 - **One renderer.** A run is drawn on a single Compose canvas: painted sprites, a jointed character, text and effects. There is no game engine underneath.
 - **What each platform still needed for itself:** a way to play sound (SoundPool and AudioTrack on Android, AVAudioPlayer on iOS, Web Audio in a browser, a software mixer on the desktop), the motion sensor for tilt steering, somewhere to keep the save, and an entry point.
-- **The web took the most work.** A first visit downloads about 26 MB, so the game has its own loading screen that retries pictures; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).
+- **The web took the most work.** A first visit downloads about 14 MB, nearly half of it in 235 pictures, so the game has its own loading screen that asks for many at once and retries any that fail; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).
 - **What is not shown yet.** The target is 60 frames a second. That was measured on an Android emulator and, for an earlier build, on one Samsung phone. In Chrome on a laptop (an M2 Max, a 1920 by 992 window) a whole two-player turn of the Dash held 119 to 120. It has not been measured on iOS, on a modest PC, or for the current build on a phone, and several parts of the game have not been played by anyone but their author. [DEVELOPMENT.md](DEVELOPMENT.md) lists all of it.
 
 ## Project layout

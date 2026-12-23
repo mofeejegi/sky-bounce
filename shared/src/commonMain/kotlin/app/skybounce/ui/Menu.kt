@@ -601,7 +601,8 @@ fun DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Heading("${Catalog.worlds[world].title} board", 18.sp, Modifier.weight(1f))
             // the same board in a window of its own, for a second monitor that the people watching can see
-            controller.crowd?.let { window -> BigButton("Open leaderboard", kind = ButtonKind.Quiet, small = true) { window.open() } }
+            // (not on a phone, which has one screen and would only be taken away from the game)
+            if (twoPlayers) controller.crowd?.let { window -> BigButton("Open leaderboard", kind = ButtonKind.Quiet, small = true) { window.open() } }
             // emptied at the start of a day at a stand: held down, since it cannot be undone
             if (controller.board.entries.isNotEmpty()) { Spacer(Modifier.width(8.dp)); HoldButton("Hold to clear") { controller.clearBoard() } }
         }

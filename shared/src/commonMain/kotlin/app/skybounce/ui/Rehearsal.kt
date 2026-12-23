@@ -1,0 +1,105 @@
+package app.skybounce.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import app.skybounce.game.GameController
+import app.skybounce.platform.MemoryStore
+import app.skybounce.render.GameArt
+import app.skybounce.render.SkyLettering
+import app.skybounce.render.Textures
+import app.skybounce.render.drawGame
+import app.skybounce.render.drawOddments
+
+/**
+ * A few moments of the game, played by nobody and drawn once each underneath the loading screen, on the web.
+ *
+ * A browser builds the small programs that the graphics card draws with (a glow, a tinted cloud, the lightning of a
+ * charged bounce) the first time each is wanted, and the frame waits for it: tens of milliseconds, more on some PCs.
+ * In a run that is a stumble at the first thermal, the first fall, the first meteor. Drawing one of everything here
+ * moves all of that behind the loading bar. The pictures are sent to the graphics card here too ([Textures]).
+ *
+ * All of it is lost whenever the window changes size (full screen, another monitor): the drawing engine starts
+ * afresh with every new canvas. So it is gone through again then, underneath a menu or a paused game, whose own
+ * sky covers it (see `Game`).
+ */
+internal class Rehearsal(val sparing: Boolean) {
+    private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0)
+
+    /** The start, each set piece, both puzzles, the chase, a long fall, a night sky and open space, and the air of the other worlds. */
+    private val moments = listOf(
+        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90),
+        Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1), Moment(0, 6, 140, steer = 1), Moment(0, 6, 170, steer = 1), Moment(0, 60, 60),
+        Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4),
+    ).let { if (sparing) it.filter { m -> m.world == 0 && m.level < 500 } else it }
+
+    val controller = GameController(MemoryStore(), guest = true)
+    private var at = -1
+    /** Changes with every frame, for the canvas to follow. */
+    var tick by mutableIntStateOf(0)
+        private set
+    var finished by mutableStateOf(false)
+        private set
+    val progress: Float get() = (tick.toFloat() / (moments.size + 6)).coerceAtMost(1f)
+
+    /** The next moment, one a frame; then the pictures of a first run, as many frames as they take. */
+    fun next() {
+        try {
+            if (at < moments.size - 1) {
+                val m = moments[++at]
+                controller.rehearse(m.world, m.level, m.frames, m.steer)
+            } else {
+                Textures.hurry = true
+                if (at++ == moments.size - 1) { controller.playRace(1); controller.frame(1.0 / 60) }
+                else if (Textures.idle || at > moments.size + PATIENCE) finish()
+            }
+        } catch (e: Throwable) { stopped(e) }
+        tick++
+    }
+
+    fun finish() { Textures.hurry = false; finished = true }
+
+    /** It is only a rehearsal, so the game goes on without the rest of it; the console says why. */
+    fun stopped(e: Throwable) { println("rehearsal stopped at moment $at: $e"); finish() }
+
+    init { Textures.sparing = sparing; Textures.forget() }
+
+    private companion object {
+        /** Frames after which the pictures still waiting are left to go one at a time. */
+        const val PATIENCE = 90
+    }
+}
+
+/** Where the rehearsal is drawn and driven: the size of the game, and covered by the loading screen or by the game itself. */
+@Composable
+internal fun RehearsalStage(rehearsal: Rehearsal, art: GameArt) {
+    val text = rememberTextMeasurer(cacheSize = 160)
+    SkyLettering.family = LocalTextStyle.current.fontFamily
+    LaunchedEffect(rehearsal) { while (!rehearsal.finished) withFrameNanos { rehearsal.next() } }
+    DisposableEffect(rehearsal) { onDispose { Textures.hurry = false } } // (a turn may begin before it is over)
+    Canvas(Modifier.fillMaxSize()) {
+        if (rehearsal.tick > 0) drawRehearsal(rehearsal, art, text)
+    }
+    // and what stands over the game: its buttons, the clock, and the count before a turn of the Dash
+    if (rehearsal.tick > 0) Box(Modifier.fillMaxSize()) { Hud(rehearsal.controller, art, touchControls = rehearsal.sparing) }
+}
+
+private fun DrawScope.drawRehearsal(rehearsal: Rehearsal, art: GameArt, text: TextMeasurer) {
+    try {
+        drawGame(rehearsal.controller, art, text)
+        drawOddments(text, art)
+    } catch (e: Throwable) { rehearsal.stopped(e) }
+}

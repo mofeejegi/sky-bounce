@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 /**
  * The 90-Second Dash: one fixed sky for each world, the same for everybody, climbed against the clock. A turn always
  * lasts [SECONDS]; the score is the highest she got. A fall never ends it (the presentation layer
- * carries her back to her highest trampoline, which costs time). Nothing of a profile goes into it:
+ * carries her back to her highest trampoline and holds her over it for [HOLD] seconds, which costs time). Nothing of a profile goes into it:
  * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
  * a stand, all play exactly the same turn.
  */
@@ -17,6 +17,8 @@ object Dash {
     const val COUNTDOWN = 3.0
     /** How many levels she may fall before she is carried back up. */
     const val FALL = 3
+    /** How long she is then held over her trampoline before she is let go, in seconds. The clock keeps running. */
+    const val HOLD = 2.0
     const val SEED = 90_210L
 
     /**

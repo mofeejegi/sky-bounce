@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import app.skybounce.core.Bed
 import app.skybounce.core.BedType
 import app.skybounce.core.Config
 import app.skybounce.core.Daily
@@ -115,8 +116,8 @@ class GameController(
      * the main menu the Dash's row pulses, so that it is the first thing a passer-by sees.
      */
     val event: Boolean = !guest && eventStart(),
-    /** The leaderboard for the people watching, in a window of its own: at a stand, on the web. Null everywhere else. */
-    val crowd: CrowdWindow? = if (event) crowdWindow() else null,
+    /** The leaderboard for the people watching, in a browser window of its own: on the web. Null everywhere else. */
+    val crowd: CrowdWindow? = if (guest) null else crowdWindow(),
 ) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
     val profile: Profile = Profile.decode(store.get(PROFILE_KEY)).also { p ->
@@ -213,6 +214,8 @@ class GameController(
 
     /** The best height the current run is trying to pass (the ribbon in the sky). */
     val bestToBeat: Int get() = run.cfg.bestToBeat
+    /** True while nobody is playing: a menu is up, or the run is paused or over. */
+    val quiet: Boolean get() = screen != Screen.Game || run.status == RunStatus.Paused || run.status == RunStatus.Over
     /** What the ribbon is called: the player's own best, or in the Dash the height at the top of its board. */
     val ribbonLabel: String get() = if (race != null) "TOP OF THE BOARD" else "YOUR BEST"
 
@@ -473,7 +476,7 @@ class GameController(
     }
 
     /** The rescue boost, and nothing else: what a player's boost key does in a two-player Dash. */
-    fun boost() { if (!demo && raceWait <= 0f) { coachIdle = 0f; stepper.queueRescue(run) } }
+    fun boost() { if (!demo && raceWait <= 0f && raceHold <= 0f) { coachIdle = 0f; stepper.queueRescue(run) } }
 
     /** Escape / back: leave a menu, or pause and resume a run. Returns false if there was nothing to do. */
     fun back(): Boolean = when {
@@ -487,7 +490,7 @@ class GameController(
     }
 
     /** [dir] -1 or 1 dashes that way; 0 follows the held steering, then the current velocity. */
-    fun dash(dir: Int = 0) { if (!demo && raceWait <= 0f) { coachIdle = 0f; stepper.queueDash(run, dir) } }
+    fun dash(dir: Int = 0) { if (!demo && raceWait <= 0f && raceHold <= 0f) { coachIdle = 0f; stepper.queueDash(run, dir) } }
 
     /**
      * A finger is down on the sky, or the main key is held. Swinging round a slingshot body this winds
@@ -529,6 +532,25 @@ class GameController(
         runStars = 0
         save()
         handle(events)
+    }
+
+    /**
+     * Sets this (silent, unsaved) game going at trampoline [level] of [world] and plays it on for [frames] frames
+     * with [steer] held, for a scene that is only drawn to ready the graphics card (see `Rehearsal`).
+     */
+    internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int) {
+        demo = false
+        run.configure(progression.configFor(Config(), world, false, 0, 0).copy(startLevel = level, bestToBeat = (level * 11.5).toInt() + 12))
+        events.clear()
+        run.start(events)
+        stepper.reset()
+        clearInput()
+        screen = Screen.Game
+        handle(events)
+        // everything she can carry or do at once
+        run.charged = 3; run.balloon = 2; run.dash = 1
+        buttonSteer = steer
+        repeat(frames) { if (it == frames - 6) { dash(1); scene.celebrate(run) }; frame(1.0 / 60) }
     }
 
     /** Another run of the same kind. */
@@ -649,6 +671,12 @@ class GameController(
     var raceSeconds by mutableIntStateOf(Dash.SECONDS.toInt())
         private set
     private var raceWait = 0f
+    /** After a fall: the trampoline she is held over, and the time on the run's clock when she is let go. */
+    private var heldOver: Bed? = null
+    private var heldUntil = 0.0
+    /** Seconds until she is let go after a fall in the Dash, 0 when she is free: the renderer shows it running out. */
+    var raceHold = 0f
+        private set
     /** True once this turn's clock has run out. */
     var raceDone = false
         private set
@@ -697,6 +725,7 @@ class GameController(
         race = Race(players)
         raceDone = false; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
+        heldOver = null; raceHold = 0f
         trace.clear()
         ghost = null
         dashWorld = world
@@ -724,7 +753,7 @@ class GameController(
     private fun endRace() {
         if (race == null) return
         while (entryPlayer >= 0) if (entryName.isEmpty()) nextEntry() else confirmInitials()
-        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null
+        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null; heldOver = null; raceHold = 0f
     }
 
     /** The count before the clock starts: she hangs over the first trampoline and nothing moves. */
@@ -735,7 +764,7 @@ class GameController(
         if (count != raceCount) { raceCount = count; if (!guest) { if (count > 0) sound.tap() else sound.play("gate", 0.8f) } }
     }
 
-    /** One frame of a turn, after the simulation: the clock, the ghost, and the clouds that carry her back up after a fall. */
+    /** One frame of a turn, after the simulation: the clock, the ghost, and the clouds that carry her back up after a fall and hold her there a moment. */
     private fun followRace(dt: Double) {
         val r = race ?: return
         if (overlay is Overlay.DashOver) {
@@ -747,18 +776,29 @@ class GameController(
         trace.record(run.time, run.player.x, run.player.y)
         ghost = if (r.players == 1 && !guest) champion.at(run.time) else null
         if (ghost != null) poseGhost(run.time, dt.toFloat())
-        if (run.fallDepth >= Dash.FALL && run.player.vy > 0) {
+        val held = heldOver
+        if (held != null) {
+            if (run.time >= heldUntil) { heldOver = null; raceHold = 0f } else hold(held)
+        } else if (run.fallDepth >= Dash.FALL && run.player.vy > 0) {
             // back to just above the highest trampoline (or cloud) under her best landing that is still there
             val bed = run.platforms.lastOrNull { it.i <= run.topLevel && !it.ghost && !it.broken } ?: run.platforms.first()
             val fromX = run.player.x.toFloat(); val fromY = run.player.y.toFloat()
-            run.player.x = bed.x; run.player.y = bed.y - 170.0; run.player.vx = 0.0; run.player.vy = 0.0
-            run.prevPlayer.x = run.player.x; run.prevPlayer.y = run.player.y
+            heldOver = bed
+            heldUntil = run.time + Dash.HOLD
+            hold(bed)
             scene.whisk(fromX, fromY, run.player.x.toFloat(), run.player.y.toFloat())
             if (!guest) sound.play("save", 0.7f)
         }
         val left = Dash.secondsLeft(run.time)
         if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
         if (run.time >= Dash.SECONDS) finishRace()
+    }
+
+    /** Keeps her still over [bed] (it may be a drifting one, so she goes with it) while the wait after a fall runs out. */
+    private fun hold(bed: Bed) {
+        run.player.x = bed.x; run.player.y = bed.y - 170.0; run.player.vx = 0.0; run.player.vy = 0.0
+        run.prevPlayer.x = run.player.x; run.prevPlayer.y = run.player.y
+        raceHold = (heldUntil - run.time).toFloat()
     }
 
     /** Poses the ghost from its own motion at [time]: it goes through her jump cycle as she does, a bounce at a time. */
@@ -1001,7 +1041,7 @@ class GameController(
         else {
             events.clear()
             stepper.hold = pointerHeld || keyHeld
-            stepper.advance(run, steer, null, dt, events)
+            stepper.advance(run, if (raceHold > 0f) 0.0 else steer, null, dt, events)
             handle(events)
             followMini(dt, events)
             followRace(dt)

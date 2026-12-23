@@ -37,6 +37,8 @@ tasks.register<JavaExec>("snapshots") {
     if (project.hasProperty("motion")) args("motion") // measure how smoothly her joints move
     if (project.hasProperty("poster")) args("poster") // the itch.io cover and its extra screenshot, into gameoff/
     if (project.hasProperty("film")) args("film") // the trailer, into gameoff/ (needs ffmpeg)
+    if (project.hasProperty("dashfilm")) args("dashfilm") // the film of the Dash, into cloud9/ (needs ffmpeg, node, Chrome and the web build)
+    if (project.hasProperty("pace")) args("pace=" + project.property("pace")) // e.g. -Ppace=0.1: a tenth of every scene of a film
     if (project.hasProperty("only")) args("only=" + project.property("only")) // e.g. -Ponly=tutorial,actions
     jvmArgs("-Djava.awt.headless=true")
 }

@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import app.skybounce.core.Bed
 import app.skybounce.core.BedType
+import app.skybounce.core.Dash
+import app.skybounce.core.Run
 import app.skybounce.core.RunStatus
 import app.skybounce.core.SetPiece
 import app.skybounce.core.TutorialStep
@@ -57,6 +61,7 @@ import app.skybounce.game.Sights
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
@@ -209,9 +214,10 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     val f = Frame(c, art, text, w, h, fullW, meters, night, lerp(Palette.ink, Color(0xFFEAEFFF), pale), scene.time, focusY, reserve, bank, warm, space, pale)
 
     withTransform({ scale(k, k, Offset.Zero) }) {
-        // Not on the web: there every picture at once is about 175 MB of textures in one frame, more
-        // than some phones' browsers will give a page. Pictures go to the GPU as they are first drawn.
-        if (c.frame < 6L && !artDownloads) { RenderDebug.stage = "warm-up"; prewarm(art) }
+        // Not all at once on the web: there every picture is about 290 MB of textures, more than the
+        // graphics engine keeps at a time and than some phones' browsers will give a page (see Textures).
+        RenderDebug.stage = "warm-up"
+        if (artDownloads) with(Textures) { ready(art, c.run, here, next) } else if (c.frame < 6L) prewarm(art)
         RenderDebug.stage = "backdrop"
         if (!RenderDebug.off(RenderDebug.BACKDROP)) drawBackdrops(f) else drawRect(Color(0xFFCFE3D6), Offset.Zero, Size(fullW, h))
         if (RenderDebug.off(RenderDebug.FAIL)) error("test failure")
@@ -277,15 +283,91 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
  * texture the first time it is drawn; doing that up front avoids a hitch the first time each pose,
  * trampoline or backdrop appears mid-run.
  */
-private fun DrawScope.prewarm(art: GameArt) {
-    for (img in art.all) {
-        if (img.width <= 2) continue
-        drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(2, 2), 0.02f, Fill, null, BlendMode.SrcOver, FilterQuality.Low)
+private fun DrawScope.prewarm(art: GameArt) { for (img in art.all) prewarm(img) }
+
+/** (At the quality the sprites are drawn with, so that the smaller copies of the picture it needs are made now too.) */
+private fun DrawScope.prewarm(img: ImageBitmap) {
+    if (img.width <= 2) return
+    drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(2, 2), 0.02f, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
+}
+
+/**
+ * Sends pictures to the graphics card before they are needed, where they cannot all be sent at once (the web).
+ * What the zone she is in and the one after it use goes first, then the rest of what a run can meet. Behind the
+ * loading screen ([hurry]) many go in a frame; later, one. Without this each picture was sent in the frame that first
+ * showed it, and the bigger ones held that frame up.
+ */
+internal object Textures {
+    /** Set while nothing is being played: send as much in a frame as is sensible. */
+    var hurry = false
+    /** A phone's browser gives a page less memory: only what is wanted soon is sent ahead there. */
+    var sparing = false
+    /** Nothing is waiting to be sent for the zone that was drawn last. */
+    var idle = false
+        private set
+    private val sent = HashSet<ImageBitmap>()
+    private val waiting = ArrayDeque<ImageBitmap>()
+    /** The zones whose pictures have been looked out already (two players can be in two at once), all of one [world]. */
+    private val planned = HashSet<Int>()
+    private var world = -1
+
+    /** The graphics card has let go of everything (the window changed size: see `Rehearsal`): send it all again. */
+    fun forget() { sent.clear(); waiting.clear(); planned.clear(); idle = false }
+
+    fun DrawScope.ready(art: GameArt, run: Run, zone: Int, next: Int) {
+        // (in another world everything is sent afresh: by then the graphics engine may have dropped what it used least)
+        if (run.worldOfZone(zone) != world) { world = run.worldOfZone(zone); forget() }
+        if (planned.add(zone * 100 + next)) plan(art, run, zone, next)
+        var pixels = if (hurry) 5_000_000 else 1
+        while (pixels > 0) {
+            val img = waiting.removeFirstOrNull() ?: break
+            if (!sent.add(img)) continue
+            prewarm(img)
+            pixels -= img.width * img.height
+        }
+        idle = waiting.isEmpty()
+    }
+
+    private fun plan(art: GameArt, run: Run, zone: Int, next: Int) {
+        val worlds = listOf(run.worldOfZone(zone), run.worldOfZone(next)).distinct()
+        val want = ArrayList<ImageBitmap>()
+        want += art.backgrounds[zone]
+        want += art.backgrounds[next]
+        for (w in worlds) { want += art.beds[w].values; want += art.brokenBeds[w] }
+        want += art.run
+        if (!sparing) {
+            want += art.poses.values
+            want += art.sights
+            for (z in art.backgrounds.indices) if (run.worldOfZone(z) == worlds[0]) want += art.backgrounds[z]
+        }
+        waiting.addAll(0, want.filter { it !in sent })
+    }
+}
+
+private val roughPaint = Paint().apply { isAntiAlias = false }
+
+/**
+ * Fills a long wavy shape, leaving its edges unsmoothed. A graphics card can fill such a shape by itself; smoothing its
+ * edges as well is more than the drawing engine will ask of it, so the processor paints the whole area
+ * instead and sends it over as a picture, every frame it is on screen. Where the edge shows, a line is drawn along it.
+ */
+internal fun DrawScope.fillRough(path: Path, brush: Brush, alpha: Float = 1f) {
+    brush.applyTo(size, roughPaint, alpha)
+    drawContext.canvas.drawPath(path, roughPaint)
+}
+
+/** A line along [wave] from the left of the playfield to the right, in short straight pieces (see [fillRough]). */
+private inline fun DrawScope.waveLine(f: Frame, color: Color, width: Float, alpha: Float, step: Float, wave: (Float) -> Float) {
+    var x = 0f
+    while (x < f.w) {
+        val to = min(f.w, x + step)
+        drawLine(color, Offset(x, wave(x)), Offset(to, wave(to)), width, alpha = alpha)
+        x = to
     }
 }
 
 /** Draws a centre-anchored sprite at world position with a world-unit width. */
-private fun DrawScope.sprite(
+internal fun DrawScope.sprite(
     img: ImageBitmap, cx: Float, cy: Float, width: Float, rotation: Float = 0f, flipX: Boolean = false,
     scaleX: Float = 1f, scaleY: Float = 1f, alpha: Float = 1f, colorFilter: ColorFilter? = null, dy: Float = 0f,
 ) {
@@ -770,7 +852,7 @@ private fun DrawScope.drawWind(f: Frame) {
         val swell = (5f + (i % 3) * 2f) * (0.8f + 0.2f * sin(f.t * 0.5f + i * 1.3f)) * (if (i % 2 == 0) 1f else -1f)
         val a = min(1f, strength) * 0.24f * (0.6f + 0.4f * sin(f.t * 0.6f + i * 1.7f))
         withTransform({ translate(head - way * len, y); scale(way * len, swell, Offset.Zero) }) {
-            drawPath(GUST, GUST_FADE, alpha = a)
+            fillRough(GUST, GUST_FADE, a)
         }
     }
 }
@@ -778,6 +860,7 @@ private fun DrawScope.drawWind(f: Frame) {
 // ---------------------------------------------------------------- lines in world space
 
 private val ribbonPath = Path()
+private val RIBBON_GOLD = SolidColor(Palette.gold)
 
 /**
  * Your best height, as a gold ribbon strung across the sky. Passing it is the moment of a run: the
@@ -800,9 +883,10 @@ private fun DrawScope.drawBestRibbon(f: Frame) {
     x = f.w
     while (x >= 0f) { path.lineTo(x, wave(x) + 3.5f); x -= 20f }
     path.close()
-    drawPath(path, Palette.gold, alpha = 0.9f * alpha)
-    x = 0f
-    while (x < f.w) { drawLine(Color(0xFFFFF4CC), Offset(x, wave(x) - 1.2f), Offset(x + 20f, wave(x + 20f) - 1.2f), 1.2f, alpha = 0.8f * alpha); x += 20f }
+    fillRough(path, RIBBON_GOLD, 0.9f * alpha)
+    waveLine(f, Palette.gold, 1.4f, 0.9f * alpha, 20f) { wave(it) - 3.4f }
+    waveLine(f, Palette.gold, 1.4f, 0.9f * alpha, 20f) { wave(it) + 3.4f }
+    waveLine(f, Color(0xFFFFF4CC), 1.2f, 0.8f * alpha, 20f) { wave(it) - 1.2f }
     // a pennant at the left, and the height
     val py = wave(22f)
     drawPath(Path().apply { moveTo(14f, py - 3f); lineTo(14f, py + 22f); lineTo(22f, py + 16f); lineTo(30f, py + 22f); lineTo(30f, py - 3f); close() }, Palette.amber, alpha = alpha)
@@ -1401,13 +1485,8 @@ private fun DrawScope.drawDanger(f: Frame) {
         while (x <= f.w) { lineTo(x, wave(x)); x += 12f }
         lineTo(f.w, wave(f.w)); lineTo(f.w, f.h + 40f); close()
     }
-    drawPath(fill, Brush.verticalGradient(listOf(Color(0xFFE2785C).copy(alpha = 0.24f + near * 0.12f), Color(0xFF8C3048).copy(alpha = 0.6f)), y, min(f.h + 40f, y + 260f)))
-    val edge = Path().apply {
-        moveTo(0f, wave(0f))
-        var x = 12f
-        while (x <= f.w) { lineTo(x, wave(x)); x += 12f }
-    }
-    drawPath(edge, Color(0xFFFFC8AA).copy(alpha = 0.6f + near * 0.4f), style = Stroke(2f))
+    fillRough(fill, Brush.verticalGradient(listOf(Color(0xFFE2785C).copy(alpha = 0.24f + near * 0.12f), Color(0xFF8C3048).copy(alpha = 0.6f)), y, min(f.h + 40f, y + 260f)))
+    waveLine(f, Color(0xFFFFC8AA), 2f, 0.6f + near * 0.4f, 12f) { wave(it) }
     label(f, "RECOVERY LIMIT · FIVE LEVELS BELOW YOUR BEST LANDING", 18f, y + 20f, 9.5f, Color(0xFFFFECE0).copy(alpha = 0.95f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.7f)
 }
 
@@ -1816,6 +1895,15 @@ private fun DrawScope.drawPlayer(f: Frame) {
         drawOval(Brush.radialGradient(listOf(Color(0xFFFFD9D0), Color(0xFFD9604C)), Offset(bx - 4f, by - 6f), 17f), Offset(bx - 11.5f, by - 14.5f), Size(23f, 29f))
         drawPath(Path().apply { moveTo(bx - 2.5f, by + 16.5f); lineTo(bx + 2.5f, by + 16.5f); lineTo(bx, by + 12.5f); close() }, Color(0xFFC4523F))
         drawOval(Color.White.copy(alpha = 0.55f), Offset(bx - 8f, by - 11f), Size(6f, 9f))
+    }
+    // held after a fall in the Dash: sat on a small cloud, with the wait running out in a ring round her
+    val hold = f.c.raceHold
+    if (hold > 0f) {
+        val left = (hold / Dash.HOLD.toFloat()).coerceIn(0f, 1f)
+        drawCircle(Palette.ink, 47f, Offset(x, y), alpha = 0.22f, style = Stroke(5f))
+        drawArc(Color.White, -90f, 360f * left, false, Offset(x - 47f, y - 47f), Size(94f, 94f), alpha = 0.95f, style = Stroke(5f, cap = StrokeCap.Round))
+        sprite(f.art.clouds[1], x, y + 36f, 112f)
+        label(f, "${ceil(hold).toInt()}", x, y - 70f, 28f, Color.White, weight = FontWeight.ExtraBold, outline = Palette.ink)
     }
     // slow-sky bubble
     if (run.slow > 0) {

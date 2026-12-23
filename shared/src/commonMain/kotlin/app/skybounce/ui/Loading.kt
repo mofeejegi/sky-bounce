@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,9 +53,9 @@ import skybounce.shared.generated.resources.allDrawableResources
 class ArtDownload(private val files: List<DrawableResource> = Res.allDrawableResources.values.toList()) {
     private val left = files.toMutableList()
 
-    /** Files that have arrived. */
-    var done by mutableStateOf(0)
-        private set
+    /** The files that have arrived, in the order they did. */
+    val arrived = mutableStateListOf<DrawableResource>()
+    val done: Int get() = arrived.size
     val total: Int get() = files.size
     /** Some files did not arrive after every try; [run] again to ask for them. */
     var failed by mutableStateOf(false)
@@ -71,7 +72,7 @@ class ArtDownload(private val files: List<DrawableResource> = Res.allDrawableRes
                 launch {
                     while (true) {
                         val file = queue.removeFirstOrNull() ?: break
-                        if (fetch { getDrawableResourceBytes(env, file) }) { left -= file; done++ }
+                        if (fetch { getDrawableResourceBytes(env, file) }) { left -= file; arrived += file }
                     }
                 }
             }
@@ -94,8 +95,11 @@ class ArtDownload(private val files: List<DrawableResource> = Res.allDrawableRes
     }
 
     companion object {
-        /** Files fetched side by side. */
-        const val WORKERS = 10
+        /**
+         * Files asked for side by side. The files are small, so on a connection that answers slowly most of the
+         * time goes in waiting for each answer: asking for many at once is what keeps the line busy.
+         */
+        const val WORKERS = 48
         const val TRIES = 4
         const val RETRY_MS = 700L
     }
