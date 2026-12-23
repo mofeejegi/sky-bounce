@@ -52,6 +52,12 @@ hb-subset InterVariable.ttf --unicodes="U+0020-007E,U+00A0-00FF,U+2010-2026,U+20
 
 A character outside that list falls back to the platform's font: add it to the list and cut the three files again.
 
+### Safe areas on a phone
+
+The sky runs to every edge of the window, and whatever is read or pressed stays clear of the notch, the status bar and the navigation bar: every screen pads itself by `safeArea()`. In the apps that is Compose's `WindowInsets.safeDrawing`. Compose for the web always reports nothing there, so `SafeArea.web.kt` measures the browser's own `env(safe-area-inset-...)`. The browser's bars are coloured like the top of the sky (`colourBars`).
+
+Tried on a simulated iPhone 17 (iOS 26.5: Safari, and a full-height web view) and an emulated Android 16 phone (Chrome 151), not on real phones. That emulator shows no WebGL canvas at all, not even an empty test page's, so its pictures were made by copying the game's pixels onto a plain canvas.
+
 ## Verify
 
 ```sh
@@ -73,7 +79,7 @@ node audio/build.mjs   # writes shared/src/commonMain/composeResources/files/aud
 
 Every sound is synthesized by that script from sine partials and filtered noise: nothing is sampled or downloaded, and a rebuild writes identical files. They are 16-bit mono WAV at 32 kHz (3.9 MB in all, 2.5 MB of it the music). The music is sixteen bars at 96 bpm, written round a loop so it repeats with no seam. To use a recording instead, replace the WAV of the same name and take that sound out of the script.
 
-`Sound.kt` maps gameplay events to effects (stars taken in quick succession climb a scale; a perfect landing's chime steps up with the combo) and sets the music level for what is on screen. Each platform plays the files its own way (`Audio.*.kt`): Android uses a SoundPool for effects and a looping AudioTrack for music; iOS uses AVAudioPlayer in an ambient session, so it obeys the silent switch; desktop mixes in software on one output line; the web uses Web Audio, which browsers only allow to start after the first tap or key press.
+`Sound.kt` maps gameplay events to effects (stars taken in quick succession climb a scale; a perfect landing's chime steps up with the combo) and sets the music level for what is on screen. Each platform plays the files its own way (`Audio.*.kt`): Android uses a SoundPool for effects and a looping AudioTrack for music; iOS uses AVAudioPlayer in an ambient session, so it obeys the silent switch; desktop mixes in software on one output line; the web uses Web Audio, which browsers only allow to start after the first tap or key press. On an iPhone the silent switch mutes Web Audio, in Chrome as in Safari, unless the page says its sound is for playback (`navigator.audioSession.type`), so the game says so whenever its effects or music are on; that also pauses anything else the phone is playing.
 
 ## Frame rate
 

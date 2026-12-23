@@ -20,6 +20,14 @@ internal fun jsRound(v: Double): Int = floor(v + 0.5).toInt()
 
 /** What [Run.seesawContact] returns while she rides an end of the seesaw down: no bounce, and nothing else is touched. */
 private const val RIDING = -2
+/** How far above a trampoline, a balloon and a hoop she is held after a fall (see [Run.perch]). */
+private const val PERCH_BED = 170.0
+private const val PERCH_BALLOON = 120.0
+private const val PERCH_HOOP = 86.0
+/** A rock she is held over still has this many seconds of falling in it when she is let go. */
+private const val ROCK_AHEAD = 2.0
+/** A blinking mat she is held over is back this long before she is let go. */
+private const val BLINK_EARLY = 0.3
 
 /**
  * One run of Sky Bounce: the complete gameplay state plus the rules that advance it.
@@ -100,6 +108,8 @@ class Run(cfg: Config = Config()) {
     var pieceSeen = -1
     /** The level of the last thing she bounced on: a trampoline, a balloon, a hoop, a rock or a slingshot body. */
     var support = 0
+    /** True while she is held up after a fall in the Dash (see [DashCatch]): she neither falls nor steers, and the sky goes on round her. */
+    var held = false
 
     // The chase. The fiend is a second bouncer: at every moment he is part-way through one bound, from
     // the perch he left (a trampoline, a cloud, the top of a balloon, or thin air on his jetpack) to the next.
@@ -209,7 +219,7 @@ class Run(cfg: Config = Config()) {
         orbitArmed = false; orbitWinding = false
         chaseSlot = -1; chaseSeen = -1; chaseX = 0.0; chaseY = 0.0; chasePrevX = 0.0; chasePrevY = 0.0; chaseVy = 0.0
         chaseFrom = 0; chaseTo = 0; chaseT = 0.0; chaseDur = 0.0; chaseJet = false; chaseLunge = false; chaseDazed = false; chaseKind = 0; chaseBalloon = null; perchBalloon = null
-        support = 0
+        support = 0; held = false
         // A head start still generates every bed from the ground up, so the layout is the same one.
         for (i in 0 until max(cfg.initialBeds, cfg.startLevel + cfg.bedsAhead + 1)) generateBed(i)
         player.vy = cfg.spawnVy * cfg.worlds[worldAt(0)].launch
@@ -594,7 +604,8 @@ class Run(cfg: Config = Config()) {
             bounces++
             // The recovery line follows her up them only as far as the level under the cloud, so the
             // cloud always catches a fall from one (and a safety balloon is not spent on the way down).
-            val on = min(levelAt(my), l.level + c.fallLevels - 1)
+            // (Where a fall never ends the run, no further than keeps the cloud from being cleared away under her.)
+            val on = min(levelAt(my), l.level + min(c.fallLevels, c.bedsBehind - 1) - 1)
             support = on
             val bonus = if (perfect) min(combo, c.comboCap) else 0
             starCount += bonus
@@ -1083,10 +1094,51 @@ class Run(cfg: Config = Config()) {
         }
     }
 
+    // ---- Set back after a fall ----------------------------------------------------
+
+    /**
+     * What she is set back over after a fall in the Dash, to be let go at world time [until]: the highest
+     * thing she has reached, whatever it is. Where there are no trampolines that is a balloon, a hoop, a
+     * slingshot body or a falling rock. It is made ready for her: a balloon she burst is there again, a
+     * crumbled mat is whole, and a blinking one will be there when she comes down on it. So whatever she
+     * fell from, there is always something under her when she is let go, and the way on is open.
+     */
+    fun perch(until: Double): Perch {
+        val c = cfg
+        val bed = platforms.lastOrNull { it.i <= topLevel && !it.ghost }
+        val balloon = balloons.filter { it.level <= topLevel }.let { all ->
+            val row = all.maxOfOrNull { it.level }
+            all.filter { it.level == row }.minByOrNull { abs(it.x - player.x) }
+        }
+        val hoop = hoops.lastOrNull { it.level <= topLevel }
+        val sling = slings.lastOrNull { it.level <= topLevel }
+        // a rock no higher than she has been, that will still be on its way down when she lands on it
+        val rock = meteors.filter { m ->
+            val then = m.y(until + ROCK_AHEAD)
+            levelAt(m.y(time)) <= topLevel && then > m.y(time) && then < m.floor - c.meteorFade
+        }.minByOrNull { it.y(until) }
+        val best = maxOf(bed?.i ?: -1, balloon?.level ?: -1, hoop?.level ?: -1, sling?.level ?: -1, rock?.let { levelAt(it.y(until)) } ?: -1)
+        return when {
+            best < 0 -> perchOn(platforms.first { !it.ghost }, until) // cannot happen, but never strand her
+            best == bed?.i -> perchOn(bed, until)
+            best == balloon?.level -> { balloon.popped = false; Perch(PERCH_BALLOON, { balloon.x }, { balloon.y }, { balloon.level }) }
+            best == hoop?.level -> { hoop.cool = 0.0; Perch(PERCH_HOOP, { hoop.x }, { hoop.y }, { hoop.level }) }
+            best == sling?.level -> { sling.cool = 0.0; Perch(PERCH_BED, { sling.x }, { sling.y }, { sling.level }) }
+            else -> rock!!.let { m -> Perch(PERCH_BED, { m.x(it) }, { m.y(it) }, { levelAt(m.y(it)) }) }
+        }
+    }
+
+    private fun perchOn(bed: Bed, until: Double): Perch {
+        bed.brokenAt = -1.0
+        // (it comes back just before she is let go)
+        if (bed.type == BedType.Blink) bed.phase = cfg.blinkPeriod - (until - BLINK_EARLY) % cfg.blinkPeriod
+        return Perch(PERCH_BED, { bed.x }, { bed.y }, { bed.i })
+    }
+
     // ---- Actions --------------------------------------------------------------
 
     fun useRescue(events: MutableList<GameEvent> = mutableListOf()): Boolean {
-        if (status != RunStatus.Playing || !rescue || !cfg.boost || orbitSling != null) return false
+        if (status != RunStatus.Playing || held || !rescue || !cfg.boost || orbitSling != null) return false
         rescue = false
         player.vy = min(player.vy, cfg.rescueVy * cfg.worlds[worldAt(levelAt(player.y))].launch)
         events += GameEvent.Rescue(player.x, player.y)
@@ -1094,7 +1146,7 @@ class Run(cfg: Config = Config()) {
     }
 
     fun useDash(steer: Double, events: MutableList<GameEvent> = mutableListOf()): Boolean {
-        if (status != RunStatus.Playing || dash == 0 || orbitSling != null) return false
+        if (status != RunStatus.Playing || held || dash == 0 || orbitSling != null) return false
         dash -= 1
         var dir = if (steer > 0) 1 else if (steer < 0) -1 else 0
         if (dir == 0) dir = if (player.vx < 0) -1 else 1
@@ -1159,7 +1211,8 @@ class Run(cfg: Config = Config()) {
         moveLifts(dt)
         moveSeesaws(dt, events)
         val swinging = orbitSling
-        if (swinging != null) {
+        if (held) moveBeds(dt)
+        else if (swinging != null) {
             moveBeds(dt)
             swing(swinging, input.hold, dt, events)
         } else fly(input, steer, level, spec, piece, dt, events)
@@ -1408,7 +1461,7 @@ class Run(cfg: Config = Config()) {
             events += GameEvent.RunEnded(score, bounces, pickups, topLevel, starCount)
         }
         // the seesaw's rock coming down on her ends the run, safety balloon or not
-        if (status == RunStatus.Playing) seesawUnder()?.let {
+        if (status == RunStatus.Playing && !held) seesawUnder()?.let {
             status = RunStatus.Over
             events += GameEvent.SeesawCrushed(p.x, p.y, it.level)
             events += GameEvent.RunEnded(score, bounces, pickups, topLevel, starCount)

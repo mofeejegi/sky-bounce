@@ -6,8 +6,8 @@ import kotlin.math.roundToInt
 
 /**
  * The 90-Second Dash: one fixed sky for each world, the same for everybody, climbed against the clock. A turn always
- * lasts [SECONDS]; the score is the highest she got. A fall never ends it (the presentation layer
- * carries her back to her highest trampoline and holds her over it for [HOLD] seconds, which costs time). Nothing of a profile goes into it:
+ * lasts [SECONDS]; the score is the highest she got. A fall never ends it: [DashCatch] carries her back
+ * to the highest thing she reached and holds her over it for [HOLD] seconds, which costs time. Nothing of a profile goes into it:
  * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
  * a stand, all play exactly the same turn.
  */
@@ -38,6 +38,62 @@ object Dash {
 
     /** Whole seconds left on the clock, as it is shown: 90 at the start, 0 when the turn is over. */
     fun secondsLeft(time: Double): Int = kotlin.math.ceil(max(0.0, SECONDS - time) - 1e-9).toInt()
+}
+
+/**
+ * What she hangs over after a fall in the Dash: a trampoline, or a balloon, hoop, body or rock where
+ * there are none. [x], [y] and [level] say where it is at a world time (some of them move), and [above]
+ * how far over it she hangs. See [Run.perch].
+ */
+class Perch(val above: Double, val x: (Double) -> Double, val y: (Double) -> Double, val level: (Double) -> Int)
+
+/**
+ * A fall in the Dash. Once she has dropped [Dash.FALL] levels below the last thing that counts, she is
+ * carried back over the highest thing she reached, held there for [Dash.HOLD] seconds of the turn's
+ * clock and let go. Falls are then counted from where she was let go, not from the highest level of the
+ * turn: that can be some way above it, and counted from there she would be falling again the moment she
+ * was let go, and be held again, and never get away.
+ */
+class DashCatch {
+    /** Seconds until she is let go, 0 when she is free. */
+    var left = 0.0
+        private set
+    private var perch: Perch? = null
+    private var until = 0.0
+    /** The level a fall is counted from: the highest she has bounced on since the turn began, or since she was last let go. */
+    private var from = 0
+
+    fun reset() { left = 0.0; perch = null; until = 0.0; from = 0 }
+
+    /** Call after every frame of a turn. True in the frame in which she is caught. */
+    fun follow(run: Run): Boolean {
+        val over = perch
+        if (over != null) {
+            if (run.time < until) hang(run, over)
+            else {
+                perch = null; left = 0.0
+                run.held = false
+                from = over.level(run.time)
+                run.support = from
+            }
+            return false
+        }
+        from = max(from, run.support)
+        // (a slingshot body has hold of her while she swings round it, whichever way she is going)
+        if (run.orbitSling != null || run.player.vy <= 0 || run.player.y / run.cfg.gap + from < Dash.FALL) return false
+        until = run.time + Dash.HOLD
+        run.held = true
+        perch = run.perch(until).also { hang(run, it) }
+        return true
+    }
+
+    /** Keeps her still over what she is held over (it may be moving, so she goes with it). */
+    private fun hang(run: Run, over: Perch) {
+        val p = run.player
+        p.x = over.x(run.time); p.y = over.y(run.time) - over.above; p.vx = 0.0; p.vy = 0.0
+        run.prevPlayer.x = p.x; run.prevPlayer.y = p.y
+        left = until - run.time
+    }
 }
 
 /** One line of the Dash's leaderboard: three initials and a height in metres. */

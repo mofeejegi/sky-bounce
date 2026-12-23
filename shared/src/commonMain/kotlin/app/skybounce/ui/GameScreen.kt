@@ -5,9 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -65,6 +63,11 @@ import app.skybounce.render.Textures
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawingSelfTest
 import app.skybounce.render.rememberGameArt
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import app.skybounce.platform.colourBars
+import app.skybounce.platform.safeArea
 
 /**
  * The whole game. Where pictures are downloaded (the web) it waits behind [LoadingScreen] until
@@ -148,6 +151,14 @@ private object DebugCount {
     var selfTest: String? = null
 }
 
+/** The colour along the top of a painted sky (0xRRGGBB), or null if its pixels cannot be read here. */
+private fun skyTop(sky: ImageBitmap): Int? = runCatching {
+    val row = sky.toPixelMap(0, sky.height / 40, sky.width, 1)
+    var r = 0f; var g = 0f; var b = 0f
+    for (x in 0 until row.width) { val c = row[x, 0]; r += c.red; g += c.green; b += c.blue }
+    Color(r / row.width, g / row.width, b / row.width).toArgb() and 0xFFFFFF
+}.getOrNull()
+
 /** A full-bleed playfield with a compact HUD overlaid. */
 @Composable
 private fun Game(controller: GameController, art: GameArt, touchControls: Boolean, rehearsedAt: IntSize) {
@@ -158,7 +169,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
 
     // The touch controls and status row cover the bottom of the screen; tell the renderer how much.
     val density = LocalDensity.current
-    val bottomInset = WindowInsets.safeDrawing.getBottom(density)
+    val bottomInset = safeArea().getBottom(density)
     controller.bottomReservePx = if (touchControls) with(density) { 174.dp.toPx() } + bottomInset else 0f
 
     // On the web a window of a new size is a new canvas, for which nothing is ready any more (see Rehearsal): once
@@ -181,6 +192,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
     LaunchedEffect(controller) {
         var last = 0L
         var ticks = 0
+        var barsFor = -1
         while (true) {
             withFrameNanos { now ->
                 val dt = if (last == 0L) 0.0 else (now - last) / 1_000_000_000.0
@@ -191,6 +203,8 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                     if (!reportProblem("frame", e)) throw e
                 }
                 quiet = controller.quiet
+                // (a phone's browser paints its own bars, above and below the game: in the colour of this sky)
+                if (artDownloads) controller.run.zoneId().let { zone -> if (zone != barsFor) { barsFor = zone; skyTop(art.backgrounds[zone])?.let(::colourBars) } }
                 if (again?.finished == true) again = null
                 // the web's debug view: its switches, and a line for its panel twice a second
                 val skip = debugSkip()
@@ -350,7 +364,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
             val grown = LocalDensity.current.let { Density(it.density * zoom, it.fontScale) }
             CompositionLocalProvider(LocalWide provides wide, LocalWindowWidth provides maxWidth, LocalDensity provides grown) { when (controller.screen) {
                 Screen.Game -> {
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { Hud(controller, art, touchControls) }
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(safeArea())) { Hud(controller, art, touchControls) }
                     // (outside the safe area: its scrim runs under the system bars)
                     RunOverlays(controller, art)
                 }

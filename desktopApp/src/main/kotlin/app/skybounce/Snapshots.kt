@@ -24,6 +24,7 @@ import app.skybounce.core.PickupKind
 import app.skybounce.core.BedType
 import app.skybounce.core.Dash
 import app.skybounce.core.RunStatus
+import app.skybounce.core.SetPiece
 import app.skybounce.core.TutorialStep
 import app.skybounce.platform.Tilt
 import app.skybounce.core.autopilot
@@ -650,6 +651,7 @@ private const val CROWD_Y = 586f
 /**
  * The wait after a fall in the Dash: she is held still over her trampoline for [Dash.HOLD] seconds of the
  * run's clock, whatever is pressed, and then let go; with two players only the one who fell waits.
+ * Then the same where there are no trampolines: over a balloon, a hoop and a rock.
  */
 private fun holdCheck(out: File) {
     Shot(out, 1280, 800, touch = false).apply {
@@ -670,6 +672,22 @@ private fun holdCheck(out: File) {
         run(20, auto = false)
         check(run.player.y > y && other.raceHold == 0f && other.run.bounces > otherBounces) { "not let go, or the other player waited too (${other.run.bounces - otherBounces} bounces)" }
         println("fall in the Dash: held for ${(held * 100).toInt() / 100.0} s at level $top with the clock running; the other player made ${other.run.bounces - otherBounces} bounces meanwhile")
+        close()
+    }
+    for (kind in listOf(SetPiece.Balloons, SetPiece.Hoops, SetPiece.Meteors)) Shot(out, 390, 844, touch = true).apply {
+        controller.open(Screen.Dash); controller.playRace(1)
+        skip(60 * 4)
+        val run = controller.run
+        val piece = (0 until 20).first { run.pieceKind(it) == kind }
+        run.configure(Dash.config(0).copy(startLevel = run.pieceFirstLevel(piece) + 10)); run.start()
+        run(20, auto = false)
+        run.player.x = 25.0; run.player.y = -(run.topLevel - 1.5) * run.cfg.gap; run.player.vx = 0.0; run.player.vy = 300.0
+        skip(60 * 3, auto = false, until = { controller.raceHold > 0f })
+        run(60, auto = false); save("dash_hold_${kind.name.lowercase()}")
+        val bounces = run.bounces
+        skip(60 * 3, auto = false, until = { run.bounces > bounces })
+        check(run.bounces > bounces && controller.raceHold == 0f) { "let go over $kind, she came down on nothing" }
+        run(8, auto = false); save("dash_hold_${kind.name.lowercase()}_off")
         close()
     }
 }

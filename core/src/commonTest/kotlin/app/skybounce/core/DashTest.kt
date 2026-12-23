@@ -38,6 +38,69 @@ class DashTest {
         }
     }
 
+    /** Falls from [level] with nobody touching anything. Returns the waits it took to bounce on something again, or -1 if she never did. */
+    private fun fallFrom(world: Int, level: Int, at: Double, x: Double): Int {
+        val run = Run().also { it.configure(Dash.config(world).copy(startLevel = level)); it.start() }
+        // (the sky a while into the turn: rocks and blinking mats are somewhere else by then)
+        run.held = true
+        while (run.time < at) run.step()
+        run.held = false
+        for (bed in run.platforms) if (bed.type == BedType.Crumble && bed.i <= level) bed.brokenAt = 0.0
+        for (b in run.balloons) if (b.level <= level) b.popped = true
+        val gap = run.cfg.gap
+        run.player.x = x; run.player.y = -(level - Dash.FALL) * gap + 5.0; run.player.vx = 0.0; run.player.vy = 300.0
+        val falls = DashCatch()
+        run.support = level
+        var waits = 0
+        val began = run.time
+        while (run.time < began + 12.0) {
+            if (falls.follow(run)) waits++
+            val before = run.bounces
+            run.step()
+            if (waits > 0 && run.bounces > before) return waits
+        }
+        return -1
+    }
+
+    @Test fun aFallIsOneWaitWhateverSheFellFrom() {
+        // every level of two zones and more in every world: trampolines, balloons, hoops, bodies, rocks and the puzzles
+        val bad = ArrayList<String>()
+        for (world in 0 until Profile.WORLDS) for (level in Dash.FALL + 1..380) for (at in listOf(3.0, 4.1, 5.3)) {
+            val waits = fallFrom(world, level, at, if (level % 2 == 0) 60.0 else 700.0)
+            if (waits != 1) bad += "$world:$level@$at=$waits"
+        }
+        assertTrue(bad.isEmpty(), "${bad.size} falls were not one wait: ${bad.take(40)}")
+    }
+
+    @Test fun aTurnFullOfFallsNeverStrandsHer() {
+        // A pilot who lets go of everything for three seconds in every twelve, for ten turns' worth of time.
+        // Let go after a fall, it waits for its first bounce (it would aim for the next trampoline up at once,
+        // and miss the one under it).
+        for (world in 0 until Profile.WORLDS) {
+            val run = Run().also { it.configure(Dash.config(world)); it.start() }
+            val falls = DashCatch()
+            var step = 0
+            var waits = 0
+            var landing = false
+            var bounces = 0
+            var lastBounce = 0.0
+            while (run.time < 900.0) {
+                val asleep = run.time % 12.0 > 9.0
+                run.step(if (asleep || landing) StepInput() else autopilot(run, step))
+                step++
+                assertEquals(RunStatus.Playing, run.status, "world $world, level ${run.topLevel}")
+                if (falls.follow(run)) { waits++; landing = true; bounces = run.bounces }
+                val rising = run.pieceAt(run.levelAt(run.player.y)).let { it >= 0 && run.pieceKind(it) == SetPiece.Thermal }
+                if (run.bounces != bounces) landing = false
+                if (run.bounces != bounces || rising || run.orbitSling != null) { bounces = run.bounces; lastBounce = run.time }
+                // (one fall and one wait, with time to come down in the lightest world)
+                assertTrue(run.time - lastBounce < Dash.HOLD + 8.0, "world $world, level ${run.topLevel}: nothing under her for ${run.time - lastBounce} s after $waits waits")
+            }
+            assertTrue(waits > 5, "world $world: she fell $waits times")
+            println("world $world: level ${run.topLevel} in ${run.time.toInt()} s with $waits waits")
+        }
+    }
+
     @Test fun eachWorldIsItsOwnSky() {
         // the same trampolines (one seed), under each world's own gravity
         val earth = Run().also { it.configure(Dash.config(0)); it.start() }

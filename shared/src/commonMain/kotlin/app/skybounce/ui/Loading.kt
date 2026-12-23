@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +40,7 @@ import org.jetbrains.compose.resources.getDrawableResourceBytes
 import org.jetbrains.compose.resources.getSystemResourceEnvironment
 import skybounce.shared.generated.resources.Res
 import skybounce.shared.generated.resources.allDrawableResources
+import app.skybounce.platform.safeArea
 
 /**
  * Downloads every picture before the game is shown, where pictures are downloaded at all (the web:
@@ -112,7 +111,7 @@ private val BarFill = Brush.horizontalGradient(listOf(Color(0xFF3FAE86), Color(0
 @Composable
 fun LoadingScreen(fraction: Float, failed: Boolean, onRetry: () -> Unit) {
     val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(250))
-    Box(Modifier.fillMaxSize().background(LoadingSky).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(LoadingSky).windowInsetsPadding(safeArea()), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(24.dp)) {
             SkyTitle("SKY BOUNCE", 50.sp, spacing = 1.sp)
             Heading("An endless climb", 15.sp, color = Ink.copy(alpha = 0.7f))

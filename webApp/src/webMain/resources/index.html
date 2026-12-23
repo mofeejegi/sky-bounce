@@ -160,6 +160,12 @@
                 document.addEventListener(kind, function (e) { e.preventDefault(); });
             });
 
+            // The browser's own bars in the colour of the sky beside them (SafeArea.web.kt says which).
+            window.__skyBars = function (colour) {
+                document.documentElement.style.backgroundColor = colour;
+                document.querySelector('meta[name="theme-color"]').content = colour;
+            };
+
             function findCanvas(node) {
                 if (node.tagName === "CANVAS") return node;
                 var kids = Array.prototype.slice.call(node.children || []);

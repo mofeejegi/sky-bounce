@@ -9,12 +9,21 @@ package app.skybounce.platform
 // only has to start it. (It used to be made on the first touch, with all forty files decoded then:
 // the first seconds of play were silent.) What counts as "the player touched the page" differs
 // between browsers and between a mouse and a finger, so every kind of press and release is listened for.
+//
+// On an iPhone, in Chrome as in Safari, the silent switch mutes Web Audio but not a video or a song: the page
+// has to say that its sound is meant to be heard (WebKit bug 237322; iOS 16.4 and later). Doing so also
+// pauses whatever else the phone is playing, so it is only said when the game has something to play:
+// with its music and effects both turned off, the player's own music is left alone.
 private fun audioInit() {
     js(
         """(function () {
   if (window.__skyAudio) return;
   var AC = window.AudioContext || window.webkitAudioContext;
   var A = { ctx: null, raw: {}, bufs: {}, want: '', vol: 0, cur: '', src: null, gain: null, held: false };
+  function aloud(on) {
+    var s = navigator.audioSession, type = on ? 'playback' : 'auto';
+    if (s && s.type !== type) { try { s.type = type; } catch (e) {} }
+  }
   function decode(name) {
     var c = A.ctx, d = A.raw[name];
     if (!c || !d) return;
@@ -46,6 +55,7 @@ private fun audioInit() {
     make();
     var c = A.ctx;
     if (!c) return;
+    if (A.want) aloud(true);
     if (c.state !== 'running') { try { c.resume().then(sync, function () {}); } catch (e) {} } else sync();
   }
   A.load = function (name, url) {
@@ -64,11 +74,12 @@ private fun audioInit() {
   A.play = function (name, vol) {
     var c = A.ctx, b = A.bufs[name];
     if (!c || !b || c.state !== 'running') return;
+    aloud(true);
     var s = c.createBufferSource(); s.buffer = b;
     var g = c.createGain(); g.gain.value = vol;
     s.connect(g); g.connect(c.destination); s.start();
   };
-  A.music = function (name, vol) { A.want = name; A.vol = vol; sync(); };
+  A.music = function (name, vol) { A.want = name; A.vol = vol; if (A.ctx && A.ctx.state === 'running') aloud(!!name); sync(); };
   A.hold = function (on) {
     A.held = on;
     var c = A.ctx;

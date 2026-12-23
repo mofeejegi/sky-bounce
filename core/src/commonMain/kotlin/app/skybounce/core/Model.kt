@@ -130,7 +130,7 @@ class Bed(
     val w: Double,
     var a: Double,
     val baseA: Double,
-    val phase: Double,
+    var phase: Double,
     val type: BedType,
     var pickup: PickupKind?,
 ) {

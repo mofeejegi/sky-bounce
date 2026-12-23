@@ -1,6 +1,8 @@
 html, body {
     width: 100%;
     height: 100%;
+    /* the height between the browser's bars as they are now, where a phone's browser tells the two apart */
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -13,6 +15,9 @@ html, body {
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
 }
+
+/* What a phone's browser shows behind its own bars: the top of the sky (index.html's __skyBars keeps it up to date). */
+html { background-color: #BFE3F2; }
 
 /* The same sky as the game's own loading screen (Loading.kt), so the two read as one. */
 body {

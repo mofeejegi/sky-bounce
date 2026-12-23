@@ -46,8 +46,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -84,6 +82,7 @@ import app.skybounce.core.RunStatus
 import app.skybounce.game.GameController
 import app.skybounce.game.Overlay
 import app.skybounce.game.Palette
+import app.skybounce.platform.safeArea
 
 enum class HudIcon { Pause, Play, Restart, Left, Right }
 
@@ -262,7 +261,7 @@ fun RunOverlays(controller: GameController, art: GameArt) {
     val paused = controller.hud.status == RunStatus.Paused
     // The scrim fills the whole window, under the status and navigation bars as well; only the card
     // keeps inside the safe area. (The HUD itself is laid out inside the safe area: see GameScreen.)
-    val safe = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+    val safe = Modifier.fillMaxSize().windowInsetsPadding(safeArea())
     if (overlay is Overlay.GameOver) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
             Box(safe, contentAlignment = Alignment.Center) { SummaryCard(overlay.summary, controller, art) }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -80,6 +78,7 @@ import app.skybounce.game.Screen
 import app.skybounce.game.Sights
 import app.skybounce.game.miniClock
 import app.skybounce.render.GameArt
+import app.skybounce.platform.safeArea
 
 /** Subscribes the caller to profile changes and returns the profile. */
 @Composable
@@ -182,7 +181,7 @@ private fun WideFrame(
 ) {
     // the renderer stands her in the middle of the window unless a menu says where
     DisposableEffect(controller) { onDispose { controller.previewCenterPx = Float.NaN } }
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(safeArea()).padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
         Row(Modifier.widthIn(max = 1440.dp).fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = top)
@@ -224,7 +223,7 @@ private fun SubScreen(title: String, controller: GameController, art: GameArt, s
         }
         return
     }
-    val edges = WindowInsets.safeDrawing
+    val edges = safeArea()
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,7 +288,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
         Column(
             // the scroll area is the whole window; the safe-area padding is inside it, so the content
             // scrolls behind the status and navigation bars instead of being cut off at them
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(safeArea()).padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -312,7 +311,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             controller, profile, art,
             // a bar along the bottom edge, so that what scrolls under it is out of sight
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().paper(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp, vertical = 6.dp),
+                .windowInsetsPadding(safeArea().only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
 }

@@ -6,12 +6,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
-import app.skybounce.core.Bed
 import app.skybounce.core.BedType
 import app.skybounce.core.Config
 import app.skybounce.core.Daily
 import app.skybounce.core.Dash
 import app.skybounce.core.DashBoard
+import app.skybounce.core.DashCatch
 import app.skybounce.core.DashTrace
 import app.skybounce.core.GameEvent
 import app.skybounce.core.Mission
@@ -671,12 +671,9 @@ class GameController(
     var raceSeconds by mutableIntStateOf(Dash.SECONDS.toInt())
         private set
     private var raceWait = 0f
-    /** After a fall: the trampoline she is held over, and the time on the run's clock when she is let go. */
-    private var heldOver: Bed? = null
-    private var heldUntil = 0.0
+    private val falls = DashCatch()
     /** Seconds until she is let go after a fall in the Dash, 0 when she is free: the renderer shows it running out. */
-    var raceHold = 0f
-        private set
+    val raceHold: Float get() = falls.left.toFloat()
     /** True once this turn's clock has run out. */
     var raceDone = false
         private set
@@ -725,7 +722,7 @@ class GameController(
         race = Race(players)
         raceDone = false; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
-        heldOver = null; raceHold = 0f
+        falls.reset()
         trace.clear()
         ghost = null
         dashWorld = world
@@ -753,7 +750,7 @@ class GameController(
     private fun endRace() {
         if (race == null) return
         while (entryPlayer >= 0) if (entryName.isEmpty()) nextEntry() else confirmInitials()
-        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null; heldOver = null; raceHold = 0f
+        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null; falls.reset()
     }
 
     /** The count before the clock starts: she hangs over the first trampoline and nothing moves. */
@@ -776,29 +773,14 @@ class GameController(
         trace.record(run.time, run.player.x, run.player.y)
         ghost = if (r.players == 1 && !guest) champion.at(run.time) else null
         if (ghost != null) poseGhost(run.time, dt.toFloat())
-        val held = heldOver
-        if (held != null) {
-            if (run.time >= heldUntil) { heldOver = null; raceHold = 0f } else hold(held)
-        } else if (run.fallDepth >= Dash.FALL && run.player.vy > 0) {
-            // back to just above the highest trampoline (or cloud) under her best landing that is still there
-            val bed = run.platforms.lastOrNull { it.i <= run.topLevel && !it.ghost && !it.broken } ?: run.platforms.first()
-            val fromX = run.player.x.toFloat(); val fromY = run.player.y.toFloat()
-            heldOver = bed
-            heldUntil = run.time + Dash.HOLD
-            hold(bed)
+        val fromX = run.player.x.toFloat(); val fromY = run.player.y.toFloat()
+        if (falls.follow(run)) {
             scene.whisk(fromX, fromY, run.player.x.toFloat(), run.player.y.toFloat())
             if (!guest) sound.play("save", 0.7f)
         }
         val left = Dash.secondsLeft(run.time)
         if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
         if (run.time >= Dash.SECONDS) finishRace()
-    }
-
-    /** Keeps her still over [bed] (it may be a drifting one, so she goes with it) while the wait after a fall runs out. */
-    private fun hold(bed: Bed) {
-        run.player.x = bed.x; run.player.y = bed.y - 170.0; run.player.vx = 0.0; run.player.vy = 0.0
-        run.prevPlayer.x = run.player.x; run.prevPlayer.y = run.player.y
-        raceHold = (heldUntil - run.time).toFloat()
     }
 
     /** Poses the ghost from its own motion at [time]: it goes through her jump cycle as she does, a bounce at a time. */
