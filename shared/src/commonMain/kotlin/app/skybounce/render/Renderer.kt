@@ -54,6 +54,8 @@ import app.skybounce.game.Rig
 import app.skybounce.game.RigShape
 import app.skybounce.game.SIGHT_DEPTH
 import app.skybounce.game.Scene
+import app.skybounce.game.TRAIL_SECONDS
+import app.skybounce.game.Under
 import app.skybounce.game.ActiveSight
 import app.skybounce.game.SightLife
 import app.skybounce.game.SightSpec
@@ -932,6 +934,9 @@ private fun DrawScope.drawSetPieces(f: Frame) {
         if (!reduced) { y += sin(f.t * 0.9f + phase) * 2.5f; tilt = sin(f.t * 0.6f + phase) * 0.025f }
         val key = scene.balloonKey(bl.x, bl.level)
         var alpha = 1f
+        // her feet press its top in before it bursts
+        val dent = scene.give(Under.Balloon, key).coerceAtLeast(0f)
+        if (!bl.popped) { y += dent * 0.4f; sy = 1f - dent * 0.6f / HOTAIR_R / unit; sx = 1f + dent * 0.004f }
         if (bl.popped) {
             // Popped: she bounced on it. The envelope bursts with a flash and what is left sags, tips
             // away from the side she hit and drops out of the sky.
@@ -940,9 +945,9 @@ private fun DrawScope.drawSetPieces(f: Frame) {
             val q = hit / POP_FALL
             val side = scene.balloonSide[key] ?: 0f
             if (hit < 0.14f) glow(x, y - run.cfg.balloonRadius.toFloat() * 0.3f, 74f, Color.White, 0.55f * (1f - hit / 0.14f))
-            y += 16f * min(1f, hit / 0.06f) + 330f * q * q
-            sx = 1f - 0.22f * min(1f, hit / 0.1f)
-            sy = 1f - 0.4f * min(1f, hit / 0.1f)
+            y += 4f + 12f * min(1f, hit / 0.06f) + 330f * q * q
+            sx = 1.03f - 0.25f * min(1f, hit / 0.1f)
+            sy = 0.88f - 0.28f * min(1f, hit / 0.1f)
             tilt = -side * 0.5f * q + (if (side == 0f) 0.2f * q else 0f)
             alpha = 1f - q * q
         }
@@ -1047,10 +1052,10 @@ private fun DrawScope.drawSlingsAndMeteors(f: Frame) {
                 }
             }
         }
-        // just bounced on: it dips under her and comes back
-        val hit = scene.rockHits[scene.rockKey(m)]
-        if (hit != null) y += 9f * exp(-7f * hit) * cos(15f * hit)
-        sprite(f.art.meteors[kind], x, y, width, alpha = alpha)
+        // it dips under her and comes back
+        val key = scene.rockKey(m)
+        y += scene.give(Under.Rock, key)
+        sprite(f.art.meteors[kind], x, y, width, rotation = scene.tip(Under.Rock, key, x, m.w.toFloat() / 2), alpha = alpha)
     }
 
     // Slingshot bodies
@@ -1138,8 +1143,8 @@ private fun DrawScope.drawLifts(f: Frame) {
         // the launcher: mound, coil and cushion; the cushion dips under her and springs back, and sits
         // flat while its trampoline is away
         val px = l.padX.toFloat()
-        val hit = scene.padHits[key]
-        val dip = (if (hit != null) 11f * exp(-7f * hit) * cos(15f * hit) else 0f) + (if (up) 5f else 0f)
+        val spent = if (up) min(1f, l.t.toFloat() / 0.15f) else 0f
+        val dip = scene.give(Under.Pad, key) + 5f * spent
         val filter = if (up) spentFilter else cloudFilter
         val plateW = cfg.liftPadWidth.toFloat() * 1.42f
         val plateH = plateW / LAUNCHER_PLATE
@@ -1158,7 +1163,7 @@ private fun DrawScope.drawLifts(f: Frame) {
             drawImage(coil, IntOffset.Zero, IntSize(coil.width, coil.height), IntOffset.Zero, IntSize(coil.width, coil.height), 1f, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
         }
         if (!up) glow(px, plateTop + plateH * 0.5f, plateW * 0.8f, Palette.gold, 0.26f + 0.16f * pulse)
-        sprite(f.art.launcher[0], px, plateTop + plateH / 2, plateW, scaleY = if (up) 0.86f else 1f, colorFilter = filter)
+        sprite(f.art.launcher[0], px, plateTop + plateH / 2, plateW, scaleY = 1f - 0.14f * spent, colorFilter = filter)
         // ready: a gold arrow floats over it
         if (!up) {
             val ay = plateTop - 15f - (if (still) 0f else 3f * sin(f.t * 3.2f + l.k * 1.3f))
@@ -1172,19 +1177,18 @@ private fun DrawScope.drawLifts(f: Frame) {
         // the trampoline on its puff of cloud; it dips under her like any mat
         val y = f.sy(plane - h)
         val bob = if (still || !up) 0f else sin(f.t * 2.2f + l.k * 1.7f) * 1.5f
-        val hitT = scene.liftHits[key]
-        val wob = if (hitT != null) 1.1f * exp(-4.5f * hitT) * cos(15f * hitT) else 0f
+        val give = scene.give(Under.Lift, key)
         val width = l.w.toFloat() * BED_SPRITE_SCALE
         val kind = BedType.Normal
         val light = bedGlow(kind)
-        sprite(f.art.clouds[if (l.k % 2 == 0) 1 else 3], x, y + 30f + bob, l.w.toFloat() * 1.45f, alpha = 0.96f, colorFilter = cloudFilter)
-        withTransform({ translate(x, y + bob) }) {
+        sprite(f.art.clouds[if (l.k % 2 == 0) 1 else 3], x, y + 30f + bob + give * 0.7f, l.w.toFloat() * 1.45f, alpha = 0.96f, colorFilter = cloudFilter)
+        withTransform({ translate(x, y + bob + give); rotate(scene.tip(Under.Lift, key, x, l.w.toFloat() / 2) * RAD, Offset.Zero) }) {
             withTransform({ translate(0f, width * 0.2f); scale(1f, 0.3f, Offset.Zero) }) { glow(0f, 0f, width * 0.5f, light, 0.22f + pulse * 0.12f) }
-            sprite(f.art.beds[world].getValue(kind), 0f, 0f, width, scaleX = 1f + wob * 0.035f, scaleY = 1f - wob * 0.09f, dy = max(0f, wob) * 3.5f)
+            sprite(f.art.beds[world].getValue(kind), 0f, 0f, width, scaleX = 1f + give * 0.002f, scaleY = 1f - give * 0.005f)
             val hw = l.w.toFloat() * cfg.perfectFraction.toFloat()
             drawOval(
                 Brush.radialGradient(listOf(light.copy(alpha = 0.3f + pulse * 0.12f), light.copy(alpha = 0f)), Offset(0f, 1.5f), hw),
-                Offset(-hw, -2.5f + max(0f, wob) * 3f), Size(hw * 2, 8f),
+                Offset(-hw, -2.5f), Size(hw * 2, 8f),
             )
         }
     }
@@ -1371,8 +1375,8 @@ private fun DrawScope.drawCushion(f: Frame, b: Bed) {
     val y = f.sy(b.y)
     if (y < -140f || y > f.h + 140f) return
     val scene = f.c.scene
-    val wob = scene.wobble(b.i)
-    val landX = scene.wobbleAlong(b.i) + f.w / 2 // where she last landed on it
+    val give = scene.give(Under.Bed, b.i)
+    val landX = scene.gaveAt(Under.Bed, b.i) // where she last landed on it
     val tint = lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF8E86C8), f.space)
     val filter = if (f.warm > 0.02f || f.night > 0.02f || f.space > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
     val haze = lerp(lerp(lerp(Color(0xFFFDF8EE), Color(0xFFFFE9D6), f.warm), Color(0xFF8E9AD0), f.night), Color(0xFF8A82C4), f.space)
@@ -1390,9 +1394,9 @@ private fun DrawScope.drawCushion(f: Frame, b: Bed) {
         for (n in 0 until count) {
             val x = start + n * spacing + sin(f.t * 0.4f + n * 1.9f + row) * 4f
             val near = exp(-((x - landX) / 150f) * ((x - landX) / 150f))
-            val dip = wob * (5f + 13f * near)
+            val dip = give * (0.3f + 0.7f * near)
             val cy = y + (if (row == 0) 20f else 34f) + dip + sin(f.t * 0.5f + n * 1.3f + row * 2f) * 1.5f
-            sprite(f.art.clouds[if ((n + row) % 2 == 0) 1 else 3], x, cy, width, scaleY = 1f - wob * 0.06f * near, alpha = 0.97f, colorFilter = filter)
+            sprite(f.art.clouds[if ((n + row) % 2 == 0) 1 else 3], x, cy, width, scaleY = 1f - give * 0.005f * near, alpha = 0.97f, colorFilter = filter)
         }
     }
     label(f, if (f.c.run.seesawCloud(b.i)) "LAND ON THE HIGH END · BE ON YOUR END WHEN THE ROCK LANDS" else if (f.c.run.liftCloud(b.i)) "THROW THEM UP A FEW SECONDS APART · CLIMB AS THEY SINK" else "CLOUD CUSHION · SAFE", f.w / 2, y + 58f, 9f, f.ink.copy(alpha = 0.8f), weight = FontWeight.ExtraBold, spacing = 1.4f, outline = f.halo)
@@ -1705,7 +1709,8 @@ private fun DrawScope.drawBed(f: Frame, b: Bed) {
     val run = f.c.run
     val x = (b.prevX + (b.x - b.prevX) * f.c.alpha).toFloat()
     val a = (b.prevA + (b.a - b.prevA) * f.c.alpha).toFloat()
-    val y = f.sy(b.y)
+    val give = f.c.scene.give(Under.Bed, b.i)
+    val y = f.sy(b.y) + give
     if (y < -120f || y > f.h + 120f) return
     val width = b.w.toFloat() * BED_SPRITE_SCALE
     // A crumbling mat that has given its one bounce: its pieces drop away, tipping, and fade out.
@@ -1720,21 +1725,21 @@ private fun DrawScope.drawBed(f: Frame, b: Bed) {
         }
     }
     val img = f.art.beds[b.world].getValue(b.type)
-    val wob = f.c.scene.wobble(b.i)
     val solid = if (b.type == BedType.Blink) blinkAlpha(run, b, run.time) else 1f
     val pulse = 0.5f + 0.5f * sin(f.t * 2.4f + b.phase.toFloat())
     val glowColor = bedGlow(b.type)
 
-    withTransform({ translate(x, y); rotate(a * RAD, Offset.Zero) }) {
+    // it sinks under her feet, tipping toward the side she is on, and swings back
+    withTransform({ translate(x, y); rotate((a + f.c.scene.tip(Under.Bed, b.i, x, b.w.toFloat() / 2)) * RAD, Offset.Zero) }) {
         val fx = !RenderDebug.off(RenderDebug.BED_FX)
         // soft hover light under the frame
         if (fx) withTransform({ translate(0f, width * 0.2f); scale(1f, 0.3f, Offset.Zero) }) { glow(0f, 0f, width * 0.5f, glowColor, (0.22f + pulse * 0.12f) * solid) }
-        sprite(img, 0f, 0f, width, scaleX = 1f + wob * 0.035f, scaleY = 1f - wob * 0.09f, alpha = solid, dy = max(0f, wob) * 3.5f)
+        sprite(img, 0f, 0f, width, scaleX = 1f + give * 0.002f, scaleY = 1f - give * 0.005f, alpha = solid)
         // sweet spot: exactly the perfect-landing zone (wider, for its size, on a bumper)
         val hw = b.w.toFloat() * run.perfectShare(b).toFloat()
         if (fx && solid > 0.5f) drawOval(
             Brush.radialGradient(listOf(glowColor.copy(alpha = if (b.type == BedType.Power) 0.5f + pulse * 0.25f else 0.3f + pulse * 0.12f), glowColor.copy(alpha = 0f)), Offset(0f, 1.5f), hw),
-            Offset(-hw, -2.5f + max(0f, wob) * 3f), Size(hw * 2, 8f),
+            Offset(-hw, -2.5f), Size(hw * 2, 8f),
         )
         // the tutorial's "land in the middle" step: the sweet spot is marked out boldly on every mat
         if (f.c.coach?.step == TutorialStep.Perfect) {
@@ -1793,13 +1798,61 @@ private fun DrawScope.drawPrediction(f: Frame) {
 
 // ---------------------------------------------------------------- player
 
+private val tapePath = Path()
+private var tapeX = FloatArray(128)
+private var tapeY = FloatArray(128)
+
+/**
+ * A ribbon through the first [count] points of [xs] and [ys], [rootWidth] wide at the first and [tipWidth] at
+ * the last and fuller by [belly] in between. One smooth outline, filled once, so it has no joins and does not
+ * darken where it crosses itself.
+ */
+private fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, belly: Float): Path {
+    if (edgeX.size < count * 2) { edgeX = FloatArray(count * 2); edgeY = FloatArray(count * 2) }
+    // the left edge from first to last, then the right edge back again
+    for (i in 0 until count) {
+        val a = max(0, i - 1)
+        val b = min(count - 1, i + 1)
+        var dx = xs[b] - xs[a]
+        var dy = ys[b] - ys[a]
+        val len = hypot(dx, dy).coerceAtLeast(0.001f)
+        dx /= len; dy /= len
+        val along = i.toFloat() / (count - 1)
+        val w = (rootWidth + (tipWidth - rootWidth) * along) * (1f - belly / 2 + belly * sin(along * PI.toFloat() * 0.9f)) / 2f
+        edgeX[i] = xs[i] - dy * w; edgeY[i] = ys[i] + dx * w
+        edgeX[count * 2 - 1 - i] = xs[i] + dy * w; edgeY[count * 2 - 1 - i] = ys[i] - dx * w
+    }
+    val path = tapePath
+    path.rewind()
+    path.moveTo(edgeX[0], edgeY[0])
+    for (i in 1 until count * 2) {
+        if (i == count) { path.lineTo(edgeX[i - 1], edgeY[i - 1]); path.lineTo(edgeX[i], edgeY[i]); continue }
+        path.quadraticTo(edgeX[i - 1], edgeY[i - 1], (edgeX[i - 1] + edgeX[i]) / 2, (edgeY[i - 1] + edgeY[i]) / 2)
+    }
+    path.lineTo(edgeX[count * 2 - 1], edgeY[count * 2 - 1])
+    path.close()
+    return path
+}
+private var edgeX = FloatArray(256)
+private var edgeY = FloatArray(256)
+
+/**
+ * The trail behind her: a ribbon drawn out to a point. Three of them, one inside the other and each shorter
+ * than the last, so that it is brightest near her and thins away to nothing.
+ */
 private fun DrawScope.drawTrail(f: Frame) {
     val tr = f.c.scene.trail
-    if (tr.size < 2) return
+    val n = tr.size
+    if (n < 3) return
+    if (tapeX.size < n) { tapeX = FloatArray(n * 2); tapeY = FloatArray(n * 2) }
     val color = if (f.c.run.charged > 0) Color(0xFFFFCD6E) else Color.White
-    for (i in 1 until tr.size) {
-        val q = i.toFloat() / tr.size
-        drawLine(color, Offset(tr[i - 1].x, f.sy(tr[i - 1].y)), Offset(tr[i].x, f.sy(tr[i].y)), 1f + q * 8f, StrokeCap.Round, alpha = q * 0.42f)
+    for (layer in 0..2) {
+        val life = TRAIL_SECONDS * (1f - 0.28f * layer)
+        // from her back to where this layer ends
+        var count = 0
+        while (count < n && tr[n - 1 - count].age <= life) { val t = tr[n - 1 - count]; tapeX[count] = t.x; tapeY[count] = f.sy(t.y); count++ }
+        if (count < 3) return
+        drawPath(tape(tapeX, tapeY, count, 11f - 3f * layer, 0f, 0f), color, alpha = 0.19f)
     }
 }
 
@@ -1835,17 +1888,16 @@ private fun DrawScope.drawRaceGhost(f: Frame) {
 private fun DrawScope.drawPlayer(f: Frame) {
     val run = f.c.run
     val scene = f.c.scene
-    val ready = run.status == RunStatus.Ready
     val x = scene.displayX
     val y = f.sy(scene.displayY)
-    val vy = if (ready) 0f else run.player.vy.toFloat()
 
-    // safety balloons carried overhead: up to three, fanned out, each on its own string
+    // safety balloons carried overhead: up to three, fanned out, each on its own string, behind her whichever way she turns
+    val facing = scene.drawFace * scene.sideOn
     for (k in 0 until run.balloon) {
         val fan = k - (run.balloon - 1) / 2f
-        val bx = x - 18f * scene.drawFace + fan * 15f
+        val bx = x - 18f * facing + fan * 15f
         val by = y - 60f + sin(f.t * 2.2f + k * 1.3f) * 3f - (if (k == 1 && run.balloon == 3) 7f else 0f)
-        drawPath(Path().apply { moveTo(x - 4f * scene.drawFace, y - 14f); quadraticTo(bx + 5f, by + 34f, bx, by + 16f) }, Color(0xB35A3A40), style = Stroke(1f))
+        drawPath(Path().apply { moveTo(x - 4f * facing, y - 14f); quadraticTo(bx + 5f, by + 34f, bx, by + 16f) }, Color(0xB35A3A40), style = Stroke(1f))
         drawOval(Brush.radialGradient(listOf(Color(0xFFFFD9D0), Color(0xFFD9604C)), Offset(bx - 4f, by - 6f), 17f), Offset(bx - 11.5f, by - 14.5f), Size(23f, 29f))
         drawPath(Path().apply { moveTo(bx - 2.5f, by + 16.5f); lineTo(bx + 2.5f, by + 16.5f); lineTo(bx, by + 12.5f); close() }, Color(0xFFC4523F))
         drawOval(Color.White.copy(alpha = 0.55f), Offset(bx - 8f, by - 11f), Size(6f, 9f))
@@ -1870,41 +1922,19 @@ private fun DrawScope.drawPlayer(f: Frame) {
     val charges = min(3, run.charged)
     if (charges > 0) drawCharge(f, x, y, charges, front = false)
 
-    val stretch = min(0.1f, abs(vy) / 5000f)
-    val sx = 1f + scene.squash - stretch * 0.5f
-    val syScale = 1f - scene.squash + stretch
-    val rot = scene.bodyTurn
     drawScarf(f, scene)
-    if (!scene.turning) {
-        // The jointed character: every joint moves continuously, so she animates at the display's frame rate.
-        drawRig(f, scene, x, y, rot, sx, syScale)
-        if (charges > 0) drawCharge(f, x, y, charges, front = true)
-        return
-    }
-    // Mid-turn: painted three-quarter and front views, cross-dissolved.
-    if (scene.poseBlend < 1f && scene.prevPose.ordinal >= Pose.TurnQuarterRise.ordinal) {
-        painted(f, scene.prevPose, x, y, rot, scene.drawFace < 0, sx, syScale, 1f - scene.poseBlend)
-    }
-    painted(f, scene.pose, x, y, rot, scene.drawFace < 0, sx, syScale, 1f)
+    // The jointed character: every joint moves continuously, so she animates at the display's frame rate.
+    drawRig(f, scene, x, y)
     if (charges > 0) drawCharge(f, x, y, charges, front = true)
 }
 
 // Scarf and jacket colours: a grey mask of the garment is drawn over the painting, multiplied by the colour.
 private val COWL_TINT = Catalog.scarves.map { ColorFilter.tint(it.tint, BlendMode.Modulate) }
 private val JACKET_TINT = Catalog.jackets.map { ColorFilter.tint(it, BlendMode.Modulate) }
-private val JACKET_TINT_FAR = Catalog.jackets.map { ColorFilter.tint(lerp(it, Color.Black, 0.2f), BlendMode.Modulate) }
-
-/** One painted turn-around frame, with the chosen scarf and jacket colours laid over it. */
-private fun DrawScope.painted(f: Frame, pose: Pose, x: Float, y: Float, rot: Float, flip: Boolean, sx: Float, sy: Float, alpha: Float) {
-    sprite(f.art.poses.getValue(pose), x, y, PLAYER_SPRITE_SIZE, rot, flip, sx, sy, alpha = alpha)
-    val jacket = f.c.profile.jacket
-    val scarf = f.c.profile.scarf
-    if (jacket > 0) f.art.poseJacket[pose]?.let { sprite(it, x, y, PLAYER_SPRITE_SIZE, rot, flip, sx, sy, alpha = alpha, colorFilter = JACKET_TINT[jacket]) }
-    if (scarf > 0) f.art.poseScarf[pose]?.let { sprite(it, x, y, PLAYER_SPRITE_SIZE, rot, flip, sx, sy, alpha = alpha, colorFilter = COWL_TINT[scarf]) }
-}
 
 /** The far arm and leg are drawn slightly darker so the near ones read in front of them. */
-private val FAR_LIMB = ColorFilter.tint(Color(0xFFC9CCD6), BlendMode.Modulate)
+private val FAR_SHADE = Color(0xFFC9CCD6)
+private val FAR_LIMB = ColorFilter.tint(FAR_SHADE, BlendMode.Modulate)
 
 /**
  * Draws one body piece with its pivot at the current origin. [height] is the piece's height in world
@@ -1924,61 +1954,115 @@ private fun DrawScope.head(p: RigParts, face: Expression, alpha: Float) {
     else part(p.heads[face.ordinal], RigShape.FACE_HEIGHT, RigShape.FACE_PIVOT_X, RigShape.FACE_PIVOT_Y, alpha = alpha)
 }
 
-/** An arm: upper arm from the shoulder, then the forearm and hand from the elbow. Angles as in [Rig]. */
-private fun DrawScope.arm(p: RigParts, x: Float, y: Float, shoulder: Float, elbow: Float, filter: ColorFilter?, jacket: ColorFilter?) {
-    withTransform({ translate(x, y); rotate(-shoulder, Offset.Zero) }) {
+/** An arm: upper arm from the shoulder, forearm from the elbow, and the hand, which comes out from under the cuff. Angles as in [Rig], from joint [first]. */
+private fun DrawScope.arm(p: RigParts, x: Float, y: Float, a: FloatArray, first: Int, filter: ColorFilter?, jacket: ColorFilter?) {
+    withTransform({ translate(x, y); rotate(-a[first], Offset.Zero) }) {
         part(p.upperArm, 16f, 0.5f, 0.12f, filter)
         if (jacket != null) part(p.upperArmJacket, 16f, 0.5f, 0.12f, jacket)
-        withTransform({ translate(0f, RigShape.UPPER_ARM); rotate(-elbow, Offset.Zero) }) {
+        withTransform({ translate(0f, RigShape.UPPER_ARM); rotate(-a[first + 1], Offset.Zero) }) {
+            withTransform({ translate(-0.1f, RigShape.FOREARM); rotate(-a[first + 2], Offset.Zero) }) { part(p.hand, 7.09f, 0.398f, 0.145f, filter) }
             part(p.forearm, 18.3f, 0.42f, 0.07f, filter)
             if (jacket != null) part(p.forearmJacket, 18.3f, 0.42f, 0.07f, jacket)
         }
     }
 }
 
-/** A leg: thigh from the hip, then the lower leg and boot from the knee (the knee bends backwards). */
-private fun DrawScope.leg(p: RigParts, x: Float, y: Float, hip: Float, knee: Float, filter: ColorFilter?) {
-    withTransform({ translate(x, y); rotate(-hip, Offset.Zero) }) {
-        part(p.thigh, 21.9f, 0.5f, 0.1f, filter)
-        withTransform({ translate(0f, RigShape.THIGH); rotate(knee, Offset.Zero) }) { part(p.shin, 28.9f, 0.46f, 0.09f, filter) }
-    }
-}
-
-private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float, rot: Float, sx: Float, sy: Float) {
-    val p = f.art.parts
-    val a = scene.rig.angle
-    val jacket = f.c.profile.jacket
-    val scarf = f.c.profile.scarf
+/**
+ * A bone of her leg from ([x], [y]), [deg] degrees forward of straight down, seen with [sideOn] of her side
+ * showing: as she turns to the front, what points forward points at the viewer, and looks shorter. [painted] is
+ * the way the bone runs in its picture, if that is not straight down.
+ */
+private inline fun DrawScope.bone(x: Float, y: Float, deg: Float, sideOn: Float, painted: Float = 0f, draw: DrawScope.() -> Unit) {
+    val across = sideOn * sin(deg / RAD)
+    val down = cos(deg / RAD)
     withTransform({
         translate(x, y)
-        rotate(rot * RAD, Offset.Zero)
-        scale(sx * scene.drawFace, sy, Offset.Zero)
-        rotate(a[Rig.TORSO], Offset(RigShape.PIVOT_X, RigShape.PIVOT_Y)) // lean about the hips
-    }) {
-        // back to front: far arm, far leg, near leg, torso, head, near arm
-        arm(p, RigShape.SHOULDER_FAR_X, RigShape.SHOULDER_FAR_Y, a[Rig.SHOULDER_F], a[Rig.ELBOW_F], FAR_LIMB, if (jacket > 0) JACKET_TINT_FAR[jacket] else null)
-        leg(p, RigShape.HIP_FAR_X, RigShape.HIP_Y, a[Rig.HIP_B], a[Rig.KNEE_B], FAR_LIMB)
-        leg(p, RigShape.HIP_NEAR_X, RigShape.HIP_Y, a[Rig.HIP_F], a[Rig.KNEE_F], null)
-        withTransform({ translate(-8.2f, -19f) }) {
-            part(p.torso, 27f, 0f, 0f)
-            if (jacket > 0) part(p.torsoJacket, 27f, 0f, 0f, JACKET_TINT[jacket])
-            if (scarf > 0) part(p.torsoScarf, 27f, 0f, 0f, COWL_TINT[scarf])
-        }
-        // every face is painted on the same canvas, so the pivot (where her neck meets her collar) is shared
-        withTransform({ translate(RigShape.NECK_X, RigShape.NECK_Y); rotate(a[Rig.HEAD], Offset.Zero) }) {
-            // a change of face is a cross-fade: the old head underneath, the new one fading in over it
-            if (scene.faceBlend < 1f) head(p, scene.lastExpression, 1f)
-            head(p, scene.expression, scene.faceBlend)
-        }
-        arm(p, RigShape.SHOULDER_NEAR_X, RigShape.SHOULDER_NEAR_Y, a[Rig.SHOULDER_B], a[Rig.ELBOW_B], null, if (jacket > 0) JACKET_TINT[jacket] else null)
-    }
+        rotate(-atan2(across, down) * RAD, Offset.Zero)
+        if (sideOn < 1f) scale(1f, max(0.35f, hypot(across, down)), Offset.Zero)
+        if (painted != 0f) rotate(painted, Offset.Zero)
+    }) { draw() }
 }
 
-private val scarfPath = Path()
-private val scarfLeftX = FloatArray(16)
-private val scarfLeftY = FloatArray(16)
-private val scarfRightX = FloatArray(16)
-private val scarfRightY = FloatArray(16)
+/** A leg: thigh from the hip, lower leg from the knee (which bends backwards), and the boot from the ankle. In the frame of her body, upright: [lean] is her torso's. */
+private fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float, sideOn: Float, filter: ColorFilter?) {
+    val first = if (near) Rig.HIP_F else Rig.HIP_B
+    val thigh = a[first] - lean
+    val shin = thigh - a[first + 1]
+    val foot = shin + a[first + 2]
+    val front = RigShape.FRONT_HIP_X * (if (near) -1f else 1f)
+    val x = front + (Rig.hipX(near, lean) - front) * sideOn
+    val y = Rig.hipY(near, lean)
+    val kneeX = x + RigShape.THIGH * sin(thigh / RAD) * sideOn
+    val kneeY = y + RigShape.THIGH * cos(thigh / RAD)
+    val ankleX = kneeX + RigShape.SHIN * sin(shin / RAD) * sideOn
+    val ankleY = kneeY + RigShape.SHIN * cos(shin / RAD)
+    bone(x, y, thigh, sideOn) { part(p.thigh, 21.9f, 0.5f, 0.1f, filter) }
+    bone(kneeX, kneeY, shin, sideOn) { part(p.shin, 28.9f, 0.46f, 0.09f, filter) }
+    bone(ankleX, ankleY, foot + Rig.TOE, sideOn, Rig.TOE) { part(p.foot, 9.19f, 0.474f, 0.191f, filter) }
+}
+
+/**
+ * Her, from her painted parts. Turning round, she turns toward the viewer: her head and torso change to the ones
+ * painted from the front, her shoulders and hips square up, and her legs are seen end on. At that moment
+ * the picture is the same whichever side it is drawn from, and there she changes sides ([Rig.swapSides]).
+ */
+private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float) {
+    val p = f.art.parts
+    val a = scene.rig.angle
+    val scarf = f.c.profile.scarf
+    val sideOn = scene.sideOn
+    val lean = a[Rig.TORSO]
+    // how much of the front view shows, and how much darker the far arm and leg are
+    val front = smooth(0.72f, 0.42f, sideOn)
+    val farFilter = if (sideOn < 1f) ColorFilter.tint(lerp(Color.White, FAR_SHADE, sideOn), BlendMode.Modulate) else FAR_LIMB
+    val jacket = Catalog.jackets.getOrNull(f.c.profile.jacket)?.takeIf { f.c.profile.jacket > 0 }
+    val jacketNear = if (jacket != null) JACKET_TINT[f.c.profile.jacket] else null
+    val jacketFar = if (jacket != null) ColorFilter.tint(lerp(jacket, Color.Black, 0.2f * sideOn), BlendMode.Modulate) else null
+    fun mix(side: Float, facing: Float) = facing + (side - facing) * sideOn
+
+    withTransform({
+        translate(x, y)
+        rotate(scene.bodyTurn * RAD, Offset.Zero)
+        scale(scene.scaleX * scene.drawFace, scene.scaleY, Offset.Zero)
+    }) {
+        // she leans about the hips
+        fun DrawScope.torso(draw: DrawScope.() -> Unit) = withTransform({ rotate(lean * sideOn, Offset(RigShape.PIVOT_X * sideOn, RigShape.PIVOT_Y)) }) { draw() }
+        fun DrawScope.nearArm() = arm(p, mix(RigShape.SHOULDER_NEAR_X, -RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_NEAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_B, null, jacketNear)
+        // her body and her jacket's lining cross-fade from the side view to the front one
+        val sideAlpha = 1f - smooth(0.5f, 1f, front)
+        val frontAlpha = smooth(0f, 0.5f, front)
+        // back to front: far arm, the inside of her jacket, far leg, near leg, torso, head, near arm (seen from the
+        // front, both arms are behind). Her legs go up into the jacket: its inside is behind them and its cloth before them.
+        torso {
+            arm(p, mix(RigShape.SHOULDER_FAR_X, RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_FAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_F, farFilter, jacketFar)
+            if (front >= 0.5f) nearArm()
+            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) { part(p.torsoInside, 27f, 0f, 0f, alpha = sideAlpha) }
+            if (front > 0f) withTransform({ translate(0f, -19f) }) { part(p.torsoFrontInside, 27f, 0.5f, 0f, alpha = frontAlpha) }
+        }
+        leg(p, near = false, a, lean, sideOn, farFilter)
+        leg(p, near = true, a, lean, sideOn, null)
+        torso {
+            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) {
+                part(p.torso, 27f, 0f, 0f, alpha = sideAlpha)
+                if (jacketNear != null) part(p.torsoJacket, 27f, 0f, 0f, jacketNear, sideAlpha)
+                if (scarf > 0) part(p.torsoScarf, 27f, 0f, 0f, COWL_TINT[scarf], sideAlpha)
+            }
+            if (front > 0f) withTransform({ translate(0f, -19f) }) {
+                part(p.torsoFront, 27f, 0.5f, 0f, alpha = frontAlpha)
+                if (jacketNear != null) part(p.torsoFrontJacket, 27f, 0.5f, 0f, jacketNear, frontAlpha)
+                if (scarf > 0) part(p.torsoFrontScarf, 27f, 0.5f, 0f, COWL_TINT[scarf], frontAlpha)
+            }
+            // every face is painted on the same canvas, so the pivot (where her neck meets her collar) is shared
+            withTransform({ translate(RigShape.NECK_X * sideOn, RigShape.NECK_Y); rotate(a[Rig.HEAD] * sideOn, Offset.Zero) }) {
+                // a change of face is a cross-fade: the old head underneath, the new one fading in over it
+                if (front < 1f && scene.faceBlend < 1f) head(p, scene.lastExpression, sideAlpha)
+                if (front < 1f) head(p, scene.expression, scene.faceBlend * sideAlpha)
+                if (front > 0f) part(p.headFront, RigShape.FRONT_HEAD_HEIGHT, 0.5f, RigShape.FRONT_HEAD_PIVOT_Y, alpha = frontAlpha)
+            }
+            if (front < 0.5f) nearArm()
+        }
+    }
+}
 
 /** The scarf's loose tails: tapered ribbons following the simulated points, drawn behind the body. */
 private fun DrawScope.drawScarf(f: Frame, scene: Scene) {
@@ -1987,41 +2071,15 @@ private fun DrawScope.drawScarf(f: Frame, scene: Scene) {
     for (t in tails.indices.reversed()) { // back tail first
         val tail = tails[t]
         val n = tail.count
-        for (i in 0 until n) {
-            val a = if (i == 0) 0 else i - 1
-            val b = if (i == n - 1) n - 1 else i + 1
-            var dx = tail.x[b] - tail.x[a]
-            var dy = tail.y[b] - tail.y[a]
-            val len = hypot(dx, dy).coerceAtLeast(0.001f)
-            dx /= len; dy /= len
-            val along = i.toFloat() / (n - 1)
-            // widest a little way from the neck, tapering to the tip
-            val w = (tail.rootWidth + (tail.tipWidth - tail.rootWidth) * along) * (0.75f + 0.5f * sin(along * PI.toFloat() * 0.9f)) / 2f
-            val px = tail.x[i]
-            val py = f.sy(tail.y[i])
-            scarfLeftX[i] = px - dy * w; scarfLeftY[i] = py + dx * w
-            scarfRightX[i] = px + dy * w; scarfRightY[i] = py - dx * w
-        }
-        val path = scarfPath
-        path.rewind()
-        path.moveTo(scarfLeftX[0], scarfLeftY[0])
-        for (i in 1 until n) {
-            path.quadraticTo(scarfLeftX[i - 1], scarfLeftY[i - 1], (scarfLeftX[i - 1] + scarfLeftX[i]) / 2, (scarfLeftY[i - 1] + scarfLeftY[i]) / 2)
-        }
-        path.lineTo(scarfLeftX[n - 1], scarfLeftY[n - 1])
-        path.lineTo(scarfRightX[n - 1], scarfRightY[n - 1])
-        for (i in n - 1 downTo 1) {
-            path.quadraticTo(scarfRightX[i], scarfRightY[i], (scarfRightX[i] + scarfRightX[i - 1]) / 2, (scarfRightY[i] + scarfRightY[i - 1]) / 2)
-        }
-        path.lineTo(scarfRightX[0], scarfRightY[0])
-        path.close()
-        drawPath(path, if (t == 0) colors.front else colors.back)
+        for (i in 0 until n) { tapeX[i] = tail.x[i]; tapeY[i] = f.sy(tail.y[i]) }
+        // widest a little way from the neck, tapering to the tip
+        drawPath(tape(tapeX, tapeY, n, tail.rootWidth, tail.tipWidth, 0.5f), if (t == 0) colors.front else colors.back)
         // a lighter fold along one edge gives the ribbon some painted depth
         for (i in 1 until n - 1) {
             val a = 1f - i.toFloat() / (n - 1)
             drawLine(
-                colors.light, Offset((scarfLeftX[i - 1] * 3 + scarfRightX[i - 1]) / 4, (scarfLeftY[i - 1] * 3 + scarfRightY[i - 1]) / 4),
-                Offset((scarfLeftX[i] * 3 + scarfRightX[i]) / 4, (scarfLeftY[i] * 3 + scarfRightY[i]) / 4),
+                colors.light, Offset((edgeX[i - 1] * 3 + edgeX[n * 2 - i]) / 4, (edgeY[i - 1] * 3 + edgeY[n * 2 - i]) / 4),
+                Offset((edgeX[i] * 3 + edgeX[n * 2 - 1 - i]) / 4, (edgeY[i] * 3 + edgeY[n * 2 - 1 - i]) / 4),
                 1.1f, StrokeCap.Round, alpha = (if (t == 0) 0.55f else 0.3f) * a,
             )
         }

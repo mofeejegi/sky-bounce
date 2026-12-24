@@ -30,9 +30,6 @@ class GameArt(
     val backgrounds: List<ImageBitmap>,
     /** The separate body pieces of the jointed character (see Rig.kt). */
     val parts: RigParts,
-    /** Grey masks of the scarf and jacket on the painted turn-around frames, for recolouring. */
-    val poseScarf: Map<Pose, ImageBitmap>,
-    val poseJacket: Map<Pose, ImageBitmap>,
     val star: ImageBitmap,
     val bigStar: ImageBitmap,
     val rankIcon: ImageBitmap,
@@ -70,16 +67,13 @@ class GameArt(
 ) {
     /** Every bitmap, for the texture warm-up and for [ready]. */
     val all: List<ImageBitmap> by lazy {
-        poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + poseScarf.values + poseJacket.values +
-            parts.heads + listOf(parts.torso, parts.upperArm, parts.forearm, parts.thigh, parts.shin, parts.torsoScarf, parts.torsoJacket,
-                parts.upperArmJacket, parts.forearmJacket, star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
+        poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + parts.all +
+            listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
     }
 
     /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play on the web (see `Textures`). */
     val run: List<ImageBitmap> by lazy {
-        parts.heads + listOf(parts.torso, parts.upperArm, parts.forearm, parts.thigh, parts.shin, parts.torsoScarf, parts.torsoJacket, parts.upperArmJacket,
-            parts.forearmJacket, star, bigStar, gate, hoop) + poseScarf.keys.map { poses.getValue(it) } + poseScarf.values + poseJacket.values +
-            pickups.values + clouds + hotAir + meteors + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
+        parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
     }
 
     /**
@@ -106,14 +100,20 @@ class KeeperParts(
 class RigParts(
     /**
      * Her head with each face, indexed by [app.skybounce.game.Expression]. The first is her everyday
-     * head (the same one as in the turn-around paintings); the rest are the reaction faces, which
-     * share a canvas and pivot of their own (see RigShape).
+     * head; the rest are the reaction faces, which share a canvas and pivot of their own (see RigShape).
      */
     val heads: List<ImageBitmap>, val torso: ImageBitmap, val upperArm: ImageBitmap,
-    val forearm: ImageBitmap, val thigh: ImageBitmap, val shin: ImageBitmap,
+    val forearm: ImageBitmap, val hand: ImageBitmap, val thigh: ImageBitmap, val shin: ImageBitmap, val foot: ImageBitmap,
     /** Grey masks, the same size as the piece they cover, drawn tinted over it to change its colour. */
     val torsoScarf: ImageBitmap, val torsoJacket: ImageBitmap, val upperArmJacket: ImageBitmap, val forearmJacket: ImageBitmap,
-)
+    /** Her head and torso from straight in front, for the middle of a turn, and the torso's masks. */
+    val headFront: ImageBitmap, val torsoFront: ImageBitmap, val torsoFrontScarf: ImageBitmap, val torsoFrontJacket: ImageBitmap,
+    /** The inside of her jacket where it falls open in front, from the side and from the front: behind her legs. */
+    val torsoInside: ImageBitmap, val torsoFrontInside: ImageBitmap,
+) {
+    val all: List<ImageBitmap> get() = heads + listOf(torso, upperArm, forearm, hand, thigh, shin, foot, torsoScarf, torsoJacket, upperArmJacket, forearmJacket,
+        headFront, torsoFront, torsoFrontScarf, torsoFrontJacket, torsoInside, torsoFrontInside)
+}
 
 @Composable
 fun rememberGameArt(): GameArt {
@@ -212,17 +212,13 @@ fun rememberGameArt(): GameArt {
             imageResource(Res.drawable.part_head_grit),
         ),
         imageResource(Res.drawable.part_torso), imageResource(Res.drawable.part_upperarm),
-        imageResource(Res.drawable.part_forearm), imageResource(Res.drawable.part_thigh), imageResource(Res.drawable.part_shin),
+        imageResource(Res.drawable.part_forearm), imageResource(Res.drawable.part_hand),
+        imageResource(Res.drawable.part_thigh), imageResource(Res.drawable.part_shin), imageResource(Res.drawable.part_foot),
         imageResource(Res.drawable.part_torso_scarf), imageResource(Res.drawable.part_torso_jacket),
         imageResource(Res.drawable.part_upperarm_jacket), imageResource(Res.drawable.part_forearm_jacket),
-    )
-    val poseScarf = mapOf(
-        Pose.TurnQuarterRise to imageResource(Res.drawable.pose_turn_q_rise_scarf), Pose.TurnFrontRise to imageResource(Res.drawable.pose_turn_f_rise_scarf),
-        Pose.TurnQuarterFall to imageResource(Res.drawable.pose_turn_q_fall_scarf), Pose.TurnFrontFall to imageResource(Res.drawable.pose_turn_f_fall_scarf),
-    )
-    val poseJacket = mapOf(
-        Pose.TurnQuarterRise to imageResource(Res.drawable.pose_turn_q_rise_jacket), Pose.TurnFrontRise to imageResource(Res.drawable.pose_turn_f_rise_jacket),
-        Pose.TurnQuarterFall to imageResource(Res.drawable.pose_turn_q_fall_jacket), Pose.TurnFrontFall to imageResource(Res.drawable.pose_turn_f_fall_jacket),
+        imageResource(Res.drawable.part_head_front), imageResource(Res.drawable.part_torso_front),
+        imageResource(Res.drawable.part_torso_front_scarf), imageResource(Res.drawable.part_torso_front_jacket),
+        imageResource(Res.drawable.part_torso_inside), imageResource(Res.drawable.part_torso_front_inside),
     )
     val star = imageResource(Res.drawable.icon_star)
     val bigStar = imageResource(Res.drawable.icon_bigstar)
@@ -282,7 +278,7 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.charge_arc_4), imageResource(Res.drawable.charge_arc_5), imageResource(Res.drawable.charge_arc_6), imageResource(Res.drawable.charge_arc_7),
     )
     // imageResource returns the same bitmap once loaded, so the art is built once and then reused
-    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.heads, parts.forearmJacket, poseScarf, poseJacket, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, keeper.all, launcher, chargeArcs, seesaw) {
-        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, poseScarf, poseJacket, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, keeper, launcher, chargeArcs, seesaw)
+    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, keeper.all, launcher, chargeArcs, seesaw) {
+        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, keeper, launcher, chargeArcs, seesaw)
     }
 }

@@ -1,8 +1,19 @@
 package app.skybounce.game
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * A jointed character: the body is drawn from separate painted parts, and this class decides every
@@ -14,6 +25,14 @@ import kotlin.math.sin
  * way she faces). Limb angles are measured in torso space: 0 = hanging straight down, 90 = pointing
  * the way she faces, 180 = straight up, negative = behind her. An elbow or knee value is the bend at
  * that joint: the lower limb's angle is the upper limb's angle plus an elbow bend, or minus a knee bend.
+ * A wrist bends on from the forearm the way an elbow does. An ankle is 0 with the toes pointed, as the
+ * boot is painted, and positive with the toes drawn up.
+ *
+ * Her arms beat once a bounce, like a slow pair of wings: low and out to the sides as she sinks into the
+ * mat, sweeping up as she leaves it, opening on the way up, and coming down again to land. Elbows trail
+ * her shoulders and hands trail her elbows, and all of them swing a little past where they are going.
+ * While something is under her feet her legs are worked out the other way round: the feet are put on it,
+ * and the hips and knees bend to fit ([plant]).
  */
 /**
  * What she is doing right now, beyond rising and falling: set by [Scene] every frame and read by
@@ -39,10 +58,13 @@ class RigCues {
     var netted = 0f
     var netKicks = 0
     var netKickT = 99f
+    /** Her sideways speed the way she faces, and how far behind a change of it her limbs are left (degrees). */
+    var pace = 0f
+    var drag = 0f
 
     fun reset() {
         dashT = 99f; boostT = 99f; perfectT = 99f; cheerT = 99f; hoopT = 99f; hangT = 99f
-        tuck = 0f; panic = 0f; glide = 0f; netted = 0f; netKicks = 0; netKickT = 99f
+        tuck = 0f; panic = 0f; glide = 0f; netted = 0f; netKicks = 0; netKickT = 99f; pace = 0f; drag = 0f
     }
 }
 
@@ -58,66 +80,169 @@ class Rig {
     private val velocity = FloatArray(JOINTS)
     private val target = FloatArray(JOINTS)
     private val air = FloatArray(JOINTS)
+    /** The angles as they were a frame ago. */
+    private val before = FloatArray(JOINTS)
     private var started = false
+
+    /** Which leg leads in the air, 1 = the near one: it changes with every landing. */
+    private var lead = 1f
+    private var leadTo = 1f
+    /** For each leg: whether its foot is still on what she last landed on, and how far ahead of her it is. */
+    private val stuck = BooleanArray(2)
+    private val footX = FloatArray(2)
 
     /**
      * @param vy vertical speed (negative = rising)
      * @param landT seconds since the last landing
-     * @param gap distance from her feet to the mat directly below while falling (large when there is none)
-     * @param idle 0..1 hop phase on the start screen, or a negative value during play
-     * @param calm true for the idle scene behind the menus: the plain jump only, none of the [cues]
+     * @param toMat seconds until she comes down on something (large when there is nothing under her)
+     * @param calm true for the idle scene behind the menus: the plain jump only, none of the [cues], and smaller
      */
-    fun update(dt: Float, vy: Float, landT: Float, gap: Float, time: Float, idle: Float, calm: Boolean = false) {
-        // 1. Flight pose from vertical speed: arms sweep from overhead to the sides on the way up, and float
-        //    back up overhead as she falls, upright, with one knee raised.
-        sample(AIR_SPEEDS, AIR_POSES, if (idle >= 0f) -220f + idle * 260f else vy, air)
+    fun update(dt: Float, vy: Float, landT: Float, toMat: Float, time: Float, calm: Boolean = false) {
+        // 1. Flight pose from vertical speed: arms high as she leaves the mat, opening out to the sides at
+        //    the top, and floating up again only in a long fall; one knee raised over the top.
+        sample(AIR_SPEEDS, AIR_POSES, vy, air)
         target.copyFromArray(air)
+        val stroke = if (calm) CALM_STROKE else 1f
 
-        if (idle < 0f) {
-            // 2. Landing approach from distance to the mat: swing upright, reach down, then bend to meet it.
-            if (gap < REACH_FROM) {
-                blend(target, REACH, smooth(REACH_FROM, REACH_FULL, gap))
-                if (gap < REACH_FULL) blend(target, TOUCHDOWN, smooth(REACH_FULL, 4f, gap))
-            }
-            // 3. Just after a landing: deep crouch, push off, then hand back to the flight pose.
-            if (landT < TAKEOFF_END) {
-                if (landT < CROUCH_END) {
-                    target.copyFromArray(CROUCH)
-                    blend(target, PUSH_OFF, ease(landT / CROUCH_END))
-                } else {
-                    val t = ease((landT - CROUCH_END) / (TAKEOFF_END - CROUCH_END))
-                    for (i in 0 until JOINTS) target[i] = PUSH_OFF[i] + (shortest(PUSH_OFF[i], air[i], i) - PUSH_OFF[i]) * t
-                }
-            }
+        // 2. Coming down on something: the arms come down first and slowest, then the legs reach for it, and
+        //    last her body bows over them as they give.
+        if (toMat < LOWER_FROM) {
+            blend(target, LAND, stroke * smooth(LOWER_FROM, 0.02f, toMat), ARMS)
+            blend(target, LAND, smooth(REACH_FROM, REACH_FULL, toMat), LEGS)
+            blend(target, LAND, smooth(BOW_FROM, 0f, toMat), TRUNK)
+            val ahead = (cues.pace * 0.03f).coerceIn(-9f, 9f) * smooth(REACH_FROM, REACH_FULL, toMat)
+            target[HIP_F] += ahead; target[HIP_B] += ahead
+        }
+        // 3. Just after a landing: legs straighten, her body comes up over them, and the arms sweep up last.
+        if (landT < SWEEP_END) {
+            blend(target, SPRING, 1f - smooth(PUSH_END, LEGS_END, landT), LEGS)
+            blend(target, LAND, 1f - smooth(0f, RISE_END, landT), TRUNK)
+            blend(target, LAND, stroke * (1f - smooth(0f, SWEEP_END, landT)), ARMS)
+        }
+        // the leg that leads changes while both are straight, so the change is never seen
+        lead += (leadTo - lead) * min(1f, dt * 10f)
+        for (k in 0 until 3) {
+            val f = target[HIP_F + k]; val b = target[HIP_B + k]
+            target[HIP_F + k] = b + (f - b) * lead
+            target[HIP_B + k] = f + (b - f) * lead
         }
 
-        if (idle < 0f && !calm && !plain) actions(landT, time)
+        if (!calm && !plain) actions(landT, time)
 
-        // A little life: hands and feet never sit perfectly still.
-        target[ELBOW_F] += sin(time * 5.3f) * 2.5f
-        target[ELBOW_B] += sin(time * 4.7f + 1.3f) * 2.5f
-        target[KNEE_B] += sin(time * 3.9f + 0.6f) * 2f
+        // A little life: hands and feet never sit perfectly still, and they are left behind when she speeds up.
+        target[ELBOW_F] += sin(time * 2.9f) * 3f
+        target[ELBOW_B] += sin(time * 2.6f + 1.3f) * 3f
+        target[WRIST_F] += sin(time * 3.4f + 0.7f) * 4f
+        target[WRIST_B] += sin(time * 3.1f + 2.1f) * 4f
+        target[KNEE_B] += sin(time * 2.7f + 0.6f) * 2f
         target[HEAD] += sin(time * 2.1f) * 1.5f
+        val drag = cues.drag
+        target[SHOULDER_F] += drag; target[SHOULDER_B] += drag
+        target[HIP_F] += drag * 0.6f; target[HIP_B] += drag * 0.6f
 
-        if (!started) { for (i in 0 until JOINTS) { angle[i] = target[i]; velocity[i] = 0f }; started = true; return }
+        if (!started) { for (i in 0 until JOINTS) { angle[i] = target[i]; velocity[i] = 0f; before[i] = angle[i] }; started = true; return }
+        before.copyFromArray(angle)
 
-        // 4. Spring every joint toward its target. Implicit integration: stable at any frame time.
+        // 4. Spring every joint toward its target. Implicit integration: stable at any frame time. The joints are
+        //    taken from the body outward, and each is asked to trail the one before it.
         val h = min(dt, 0.05f)
         for (i in 0 until JOINTS) {
             val w = STIFFNESS[i]
-            val goal = if (i == SHOULDER_F || i == SHOULDER_B) nearest(target[i], angle[i]) else target[i]
-            val f = 1f + 2f * h * w
-            val hww = h * w * w
-            val det = 1f / (f + h * hww)
-            val x = (f * angle[i] + h * velocity[i] + h * hww * goal) * det
-            velocity[i] = (velocity[i] + hww * (goal - angle[i])) * det
-            angle[i] = x
+            val goal = when (i) {
+                SHOULDER_F, SHOULDER_B -> nearest(target[i], angle[i])
+                ELBOW_F, ELBOW_B -> target[i] - (velocity[i - 1] * 0.05f).coerceIn(-34f, 34f)
+                WRIST_F, WRIST_B -> target[i] - ((velocity[i - 2] + velocity[i - 1]) * 0.04f).coerceIn(-36f, 36f)
+                else -> target[i]
+            }
+            velocity[i] = (velocity[i] + h * w * w * (goal - angle[i])) / (1f + 2f * DAMPING[i] * h * w + h * h * w * w)
+            angle[i] += h * velocity[i]
         }
+        // (a knee does not bend forward)
+        for (i in KNEES) if (angle[i] < 0f) { angle[i] = 0f; if (velocity[i] < 0f) velocity[i] = 0f }
         // keep the free-spinning shoulders from drifting to huge values
-        for (i in intArrayOf(SHOULDER_F, SHOULDER_B)) if (angle[i] > 720f || angle[i] < -720f) angle[i] -= 360f * floor(angle[i] / 360f)
+        for (i in SHOULDERS) if (angle[i] > 720f || angle[i] < -720f) angle[i] -= 360f * floor(angle[i] / 360f)
     }
 
-    fun reset() { started = false; cues.reset() }
+    fun reset() { started = false; cues.reset(); lead = 1f; leadTo = 1f; stuck.fill(false) }
+
+    /** She has come down on something: both feet are on it until her legs are straight again. */
+    fun landed() { leadTo = 1f - leadTo; stuck.fill(true) }
+
+    /**
+     * Half-way through a turn she is drawn from her other side, so the arm and the leg that were nearer are
+     * now the farther ones. Each limb takes the other's place, and nothing on the screen moves.
+     */
+    fun swapSides() {
+        for (j in floatArrays) for (k in 0 until 3) {
+            val f = j[SHOULDER_F + k]; j[SHOULDER_F + k] = -j[SHOULDER_B + k]; j[SHOULDER_B + k] = -f
+            val g = j[HIP_F + k]; j[HIP_F + k] = j[HIP_B + k]; j[HIP_B + k] = g
+        }
+        lead = 1f - lead; leadTo = 1f - leadTo
+        val s = stuck[0]; stuck[0] = stuck[1]; stuck[1] = s
+        val x = footX[0]; footX[0] = footX[1]; footX[1] = x
+    }
+    private val floatArrays = arrayOf(angle, velocity, before)
+
+    /**
+     * Puts her feet on what is under them. In the frame of her body (its middle at the origin, facing right)
+     * the ground is the line y = [groundY] + [slope] * x. On the way down a foot that would be through it is
+     * held on it, toes first and then flat, and the leg bends to fit; it begins to give a moment before the
+     * foot is there, as a leg does, or it would fold in a single frame. After a landing ([pushing]) both feet
+     * stay on it, sliding back by [slip], until the legs are nearly straight and she goes up on her toes and off.
+     * [weight] (0..1) eases the hold in when something appears under her suddenly.
+     */
+    fun plant(dt: Float, groundY: Float, slope: Float, weight: Float, pushing: Boolean, slip: Float) {
+        val lean = angle[TORSO]
+        val tilt = atan(slope) * DEGREES
+        for (leg in 0..1) {
+            val hip = if (leg == 0) HIP_F else HIP_B
+            val knee = hip + 1
+            val ankle = hip + 2
+            val hx = hipX(leg == 0, lean)
+            val hy = hipY(leg == 0, lean)
+            val thigh = angle[hip] - lean
+            val shin = thigh - angle[knee]
+            var ax = hx + RigShape.THIGH * sin(thigh * RADIANS) + RigShape.SHIN * sin(shin * RADIANS)
+            var ay = hy + RigShape.THIGH * cos(thigh * RADIANS) + RigShape.SHIN * cos(shin * RADIANS)
+            var foot = shin + angle[ankle] + tilt // from the ground up: 0 = toes pointing down at it, SOLE_FLAT = flat on it
+            if (pushing) {
+                if (!stuck[leg]) continue
+                footX[leg] = (footX[leg] - slip).coerceIn(hx - 16f, hx + 16f)
+                ax = footX[leg]
+                val ground = groundY + slope * ax
+                val dx = ax - hx
+                val straight = sqrt(max(0f, LEG_STRAIGHT * LEG_STRAIGHT - dx * dx))
+                val clear = soft(ground - (hy + straight), PUSH_SOFT)
+                if (clear > TIPTOE) { stuck[leg] = false; continue }
+                ay = ground - clear
+                foot = roll(clear)
+            } else {
+                footX[leg] = ax
+                val ground = groundY + slope * ax
+                val clear = ground - ay
+                if (clear > SOLE + 6f * TOUCH_SOFT) continue
+                val to = clear + (soft(clear, TOUCH_SOFT) - clear) * weight
+                ay = ground - to
+                foot += (min(SOLE_FLAT, max(foot, roll(to))) - foot) * weight
+            }
+            // the hip and knee that put the ankle there, knee forward
+            val dx = ax - hx
+            val dy = ay - hy
+            val d = hypot(dx, dy).coerceIn(4f, LEG - 0.05f)
+            val bend = 180f - acos(((T2 + S2 - d * d) / (2f * RigShape.THIGH * RigShape.SHIN)).coerceIn(-1f, 1f)) * DEGREES
+            val swing = (atan2(dx, dy) + acos(((T2 + d * d - S2) / (2f * RigShape.THIGH * d)).coerceIn(-1f, 1f))) * DEGREES
+            val toHip = swing + lean - before[hip]
+            val toKnee = bend - before[knee]
+            val toAnkle = foot - tilt - (swing - bend) - before[ankle]
+            // (whatever turns up under her, a leg folds no faster than this: the foot is a hair late instead)
+            val part = min(1f, MAX_FOLD * max(dt, 0.001f) / max(1f, max(abs(toHip), max(abs(toKnee), abs(toAnkle)))))
+            angle[hip] = before[hip] + toHip * part
+            angle[knee] = before[knee] + toKnee * part
+            angle[ankle] = before[ankle] + toAnkle * part
+            // the springs carry on from here, at the speed the leg is really moving
+            if (dt > 0f) for (i in hip..ankle) velocity[i] = ((angle[i] - before[i]) / dt).coerceIn(-MAX_KICK, MAX_KICK)
+        }
+    }
 
     /**
      * What she does on top of the basic jump. Each is one pose blended over the flight pose with a
@@ -196,9 +321,9 @@ class Rig {
 
     private fun FloatArray.copyFromArray(src: FloatArray) { for (i in indices) this[i] = src[i] }
 
-    private fun blend(into: FloatArray, pose: FloatArray, t: Float) {
+    private fun blend(into: FloatArray, pose: FloatArray, t: Float, joints: IntRange = ALL) {
         if (t <= 0f) return
-        for (i in 0 until JOINTS) into[i] += (shortest(into[i], pose[i], i) - into[i]) * t
+        for (i in joints) into[i] += (shortest(into[i], pose[i], i) - into[i]) * t
     }
 
     /** For shoulders, the equivalent of [to] nearest to [from], so arms swing the short way round. */
@@ -220,47 +345,87 @@ class Rig {
 
     companion object {
         const val TORSO = 0; const val HEAD = 1
-        const val SHOULDER_F = 2; const val ELBOW_F = 3; const val SHOULDER_B = 4; const val ELBOW_B = 5
-        const val HIP_F = 6; const val KNEE_F = 7; const val HIP_B = 8; const val KNEE_B = 9
-        const val JOINTS = 10
+        /** The far arm (F, in front of her) and the near arm (B, behind her). */
+        const val SHOULDER_F = 2; const val ELBOW_F = 3; const val WRIST_F = 4
+        const val SHOULDER_B = 5; const val ELBOW_B = 6; const val WRIST_B = 7
+        /** The near leg (F) and the far leg (B). */
+        const val HIP_F = 8; const val KNEE_F = 9; const val ANKLE_F = 10
+        const val HIP_B = 11; const val KNEE_B = 12; const val ANKLE_B = 13
+        const val JOINTS = 14
+
+        private val ALL = 0 until JOINTS
+        private val TRUNK = TORSO..HEAD
+        private val ARMS = SHOULDER_F..WRIST_B
+        private val LEGS = HIP_F..ANKLE_B
+        private val KNEES = intArrayOf(KNEE_F, KNEE_B)
+        private val SHOULDERS = intArrayOf(SHOULDER_F, SHOULDER_B)
+
+        private const val RADIANS = (PI / 180.0).toFloat()
+        private const val DEGREES = (180.0 / PI).toFloat()
+
+        // Her boot, from the ankle, in world units: how far the toe is and the angle it is painted at (forward
+        // of straight down), how far the foot turns up to stand flat, and how high the ankle is then and at the last touch of the toes.
+        private const val FOOT = 7.64f
+        const val TOE = 18.9f
+        private const val SOLE_FLAT = 39.5f
+        private const val SOLE = 4.05f
+        private const val TIPTOE = 7.4f
+        private const val LEG = RigShape.THIGH + RigShape.SHIN
+        private const val LEG_STRAIGHT = LEG * 0.95f
+        private const val T2 = RigShape.THIGH * RigShape.THIGH
+        private const val S2 = RigShape.SHIN * RigShape.SHIN
+        // How gradually a foot meets the ground and leaves it (world units), the fastest a leg may fold while its
+        // foot is held, and the fastest it may still be going when that foot leaves (degrees a second).
+        private const val TOUCH_SOFT = 3f
+        private const val PUSH_SOFT = 2f
+        private const val MAX_FOLD = 1500f
+        private const val MAX_KICK = 1100f
+
+        /** How high the ankle is kept when it would be [clear] above the ground: never below [SOLE], and eased into that over a few times [by]. */
+        private fun soft(clear: Float, by: Float): Float = SOLE + by * ln(1f + exp(((clear - SOLE) / by).coerceIn(-30f, 30f)))
+
+        /** How far the foot is turned up when its toes are on the ground and its ankle [clear] above it. */
+        private fun roll(clear: Float): Float = (acos((clear / FOOT).coerceIn(-1f, 1f)) * DEGREES - TOE).coerceIn(0f, SOLE_FLAT)
+
+        /** Where a hip is when she leans [lean] degrees (she leans about a point between the hips). */
+        fun hipX(near: Boolean, lean: Float): Float = RigShape.PIVOT_X + ((if (near) RigShape.HIP_NEAR_X else RigShape.HIP_FAR_X) - RigShape.PIVOT_X) * cos(lean * RADIANS)
+        fun hipY(near: Boolean, lean: Float): Float = RigShape.PIVOT_Y + ((if (near) RigShape.HIP_NEAR_X else RigShape.HIP_FAR_X) - RigShape.PIVOT_X) * sin(lean * RADIANS)
 
         private fun ease(t: Float): Float { val c = t.coerceIn(0f, 1f); return c * c * (3 - 2 * c) }
         private fun smooth(from: Float, to: Float, x: Float): Float = ease((x - from) / (to - from))
 
-        //                                   torso  head   shF   elF    shB   elB   hipF  knF   hipB  knB
-        private val LAUNCH = floatArrayOf(   -4f,  -14f, 172f,   6f, -168f,  -6f,   4f,   4f,  -3f,   6f)
-        private val V_ARMS = floatArrayOf(   -2f,  -12f, 140f,   6f, -138f,  -6f,   3f,   4f,  -3f,   6f)
-        private val ARMS_OUT = floatArrayOf(  0f,   -8f, 100f,   6f, -100f,  -6f,   4f,   6f,  -4f,   8f)
-        private val FLOAT = floatArrayOf(     4f,   -2f,  92f,   8f,  -94f,  -8f,  44f,  72f,  -6f,  14f)
-        // Falling: she stays upright, her arms float up overhead and one knee stays raised.
-        private val FALL_START = floatArrayOf(4f,   6f, 136f,  10f, -138f, -10f,  50f,  78f,  -4f,  14f)
-        private val FALL = floatArrayOf(      5f,   10f, 158f,  12f, -160f, -12f,  56f,  84f,  -2f,  12f)
-        private val AIR_SPEEDS = floatArrayOf(-520f, -360f, -200f, 10f, 110f, 250f)
-        private val AIR_POSES = arrayOf(LAUNCH, V_ARMS, ARMS_OUT, FLOAT, FALL_START, FALL)
+        //                                    torso  head    shF   elF   wrF    shB   elB   wrB   hipF   knF  anF   hipB   knB  anB
+        private val LAUNCH = floatArrayOf(      -3f, -12f,  160f,  12f,   6f, -158f, -12f,  -6f,    3f,   3f,  0f,   -4f,   5f,  0f)
+        private val RISE = floatArrayOf(        -2f, -11f,  146f,  14f,   4f, -144f, -14f,  -4f,    5f,   6f,  2f,   -4f,   7f,  1f)
+        private val OPEN = floatArrayOf(         0f,  -7f,  124f,  15f,   0f, -122f, -15f,   0f,   14f,  20f,  6f,   -5f,  10f,  3f)
+        private val FLOAT = floatArrayOf(        3f,  -2f,  107f,  14f,  -5f, -106f, -14f,   5f,   40f,  62f, 14f,   -7f,  16f,  5f)
+        private val FALL_START = floatArrayOf(   4f,   5f,  112f,  12f,  -3f, -112f, -12f,   3f,   46f,  70f, 16f,   -6f,  18f,  7f)
+        private val FALL = floatArrayOf(         5f,   9f,  142f,  16f,   6f, -140f, -16f,  -6f,   44f,  70f, 14f,   -2f,  16f,  8f)
+        private val AIR_SPEEDS = floatArrayOf(-520f, -360f, -200f, 10f, 170f, 480f)
+        private val AIR_POSES = arrayOf(LAUNCH, RISE, OPEN, FLOAT, FALL_START, FALL)
 
-        // Reaching for the mat: hands still high, the raised knee coming down, the other leg straight.
-        private val REACH = floatArrayOf(      3f,   14f, 134f,   8f, -136f,  -8f,  26f,  34f,  -6f,   8f)
-        private val TOUCHDOWN = floatArrayOf(  9f,    4f,  96f,  10f, -100f, -10f,  44f,  72f,  32f,  66f)
-        private val CROUCH = floatArrayOf(    24f,   -8f,  74f,  10f,  -80f, -10f,  74f, 118f,  58f, 108f)
-        private val PUSH_OFF = floatArrayOf(  14f,  -10f, 100f,  12f,   84f,  12f,  46f,  78f,  36f,  70f)
+        // Landing: arms low and out, legs almost straight and a little apart (what is under them bends them), body
+        // bowed over them. Leaving: legs straight, toes pointed.
+        private val LAND = floatArrayOf(        17f,   0f,   40f,  26f,  10f,  -44f, -26f, -10f,   24f,  32f, 26f,   10f,  30f, 28f)
+        private val SPRING = floatArrayOf(       2f, -10f,  100f,  12f,   0f, -100f, -12f,   0f,    3f,   2f,  0f,   -3f,   3f,  0f)
 
-        // Actions                               torso  head   shF   elF    shB   elB   hipF  knF   hipB  knB
-        private val DASH = floatArrayOf(       64f,  -38f, 178f,   4f,  -28f, -10f,  -6f,   6f, -24f,  26f)
-        private val TUCK = floatArrayOf(       22f,   12f,  44f,  62f,  -36f, -70f, 104f, 128f,  92f, 122f)
-        private val KICK = floatArrayOf(       -8f,  -16f, 168f,   4f, -164f,  -4f,   8f,   2f, -10f,   4f)
-        private val STAR_JUMP = floatArrayOf(  -6f,  -16f, 132f,   4f, -132f,  -4f,  40f,   8f, -38f,  10f)
-        private val CHEER = floatArrayOf(      -6f,  -18f, 158f,  36f, -156f, -36f,  34f,  64f, -12f,  40f)
-        private val SPEAR = floatArrayOf(      -2f,  -20f, 178f,   2f, -176f,  -2f,   2f,   2f,  -4f,   4f)
-        private val GLIDE = floatArrayOf(      10f,  -12f, 102f,   4f, -106f,  -4f,  12f,  20f, -14f,  26f)
-        private val TREAD = floatArrayOf(      10f,   14f, 118f,  16f, -122f, -16f,  40f,  62f,   8f,  44f)
-        private val HANG = floatArrayOf(        0f,  -22f, 176f,   2f, -172f,  -2f,  10f,  16f,  -8f,  22f)
+        // Actions                             torso  head    shF   elF   wrF    shB   elB   wrB   hipF   knF  anF   hipB   knB  anB
+        private val DASH = floatArrayOf(        64f, -38f,  178f,   4f,   0f,  -28f, -10f, -14f,   -6f,   6f,  0f,  -24f,  26f,  0f)
+        private val TUCK = floatArrayOf(        22f,  12f,   44f,  62f,  16f,  -36f, -70f, -16f,  104f, 128f, 16f,   92f, 122f, 12f)
+        private val KICK = floatArrayOf(        -8f, -16f,  168f,   4f,   0f, -164f,  -4f,   0f,    8f,   2f,  0f,  -10f,   4f,  0f)
+        private val STAR_JUMP = floatArrayOf(   -6f, -16f,  132f,   4f,   0f, -132f,  -4f,   0f,   40f,   8f,  2f,  -38f,  10f,  2f)
+        private val CHEER = floatArrayOf(       -6f, -18f,  158f,  36f,   8f, -156f, -36f,  -8f,   34f,  64f, 12f,  -12f,  40f,  4f)
+        private val SPEAR = floatArrayOf(       -2f, -20f,  178f,   2f,   0f, -176f,  -2f,   0f,    2f,   2f,  0f,   -4f,   4f,  0f)
+        private val GLIDE = floatArrayOf(       10f, -12f,  102f,   6f,  -6f, -106f,  -6f,   6f,   12f,  20f,  4f,  -14f,  26f,  2f)
+        private val TREAD = floatArrayOf(       10f,  14f,  118f,  16f,   4f, -122f, -16f,  -4f,   40f,  62f, 16f,    8f,  44f, 14f)
+        private val HANG = floatArrayOf(         0f, -22f,  176f,   2f,   0f, -172f,  -2f,   0f,   10f,  16f,  4f,   -8f,  22f,  4f)
         // In the net: curled up, and the shapes she kicks herself into, one after another.
-        private val NET_CURL = floatArrayOf(   16f,    8f,  70f,  70f,  -60f, -76f,  96f, 124f,  84f, 118f)
+        private val NET_CURL = floatArrayOf(    16f,   8f,   70f,  70f,  20f,  -60f, -76f, -20f,   96f, 124f, 20f,   84f, 118f, 20f)
         private val NETTED = arrayOf(
-            floatArrayOf(                       6f,  -18f, 134f,  56f, -126f, -62f,  92f, 118f,  60f,  96f), // both hands shoving up at the neck of the bag
-            floatArrayOf(                     -14f,   12f,  96f,   8f,  -70f, -60f,  72f,  14f, 104f, 126f), // a leg kicked out in front, an arm with it
-            floatArrayOf(                      22f,   16f,  40f,  84f, -112f,  -8f, 104f, 124f,  18f,  20f), // the other leg driven down, an arm out behind
-            floatArrayOf(                      -4f,  -10f, 104f,  34f, -100f, -36f,  58f,  40f,  44f,  70f), // spread wide, pushing the sides out
+            floatArrayOf(                        6f, -18f,  134f,  56f, -20f, -126f, -62f,  20f,   92f, 118f, 20f,   60f,  96f, 16f), // both hands shoving up at the neck of the bag
+            floatArrayOf(                      -14f,  12f,   96f,   8f, -24f,  -70f, -60f, -10f,   72f,  14f, 34f,  104f, 126f, 16f), // a leg kicked out in front, an arm with it
+            floatArrayOf(                       22f,  16f,   40f,  84f,  10f, -112f,  -8f,  24f,  104f, 124f, 16f,   18f,  20f, 34f), // the other leg driven down, an arm out behind
+            floatArrayOf(                       -4f, -10f,  104f,  34f, -30f, -100f, -36f,  30f,   58f,  40f, 30f,   44f,  70f, 26f), // spread wide, pushing the sides out
         )
 
         private const val DASH_END = 0.55f
@@ -271,12 +436,24 @@ class Rig {
         private const val HOOP_END = 1.0f
         private const val HANG_END = 1.6f
 
-        private const val REACH_FROM = 84f
-        private const val REACH_FULL = 30f
-        private const val CROUCH_END = 0.07f
+        // Seconds before she lands at which her arms begin to come down, her legs to reach, and her body to bow.
+        private const val LOWER_FROM = 0.34f
+        private const val REACH_FROM = 0.26f
+        private const val REACH_FULL = 0.12f
+        private const val BOW_FROM = 0.1f
+        // Seconds after it by which her legs have finished pushing and are free again, her body is up, and her arms have swept up.
+        private const val PUSH_END = 0.12f
+        private const val LEGS_END = 0.24f
+        private const val RISE_END = 0.14f
+        private const val SWEEP_END = 0.2f
         private const val TAKEOFF_END = 0.22f
+        /** How much of the arms' stroke she makes behind the menus. */
+        private const val CALM_STROKE = 0.6f
 
-        // Spring rates (1/s): trunk and legs are firm, arms and head follow through a little.
-        private val STIFFNESS = floatArrayOf(34f, 22f, 26f, 22f, 26f, 22f, 36f, 36f, 36f, 36f)
+        // Spring rates (1/s) and damping (1 = no overshoot), from the body outward: her body and legs are firm, and
+        // the ends of her arms swing on a little.
+        //                                          torso  head   shF    elF   wrF   shB    elB   wrB   hipF knF  anF    hipB knB  anB
+        private val STIFFNESS = floatArrayOf(        30f,  20f,   23f,   22f,  22f,  23f,   22f,  22f,  32f, 32f, 34f,   32f, 32f, 34f)
+        private val DAMPING = floatArrayOf(           1f, 0.8f, 0.85f, 0.62f, 0.5f, 0.85f, 0.62f, 0.5f,  1f,  1f, 0.8f,   1f,  1f, 0.8f)
     }
 }

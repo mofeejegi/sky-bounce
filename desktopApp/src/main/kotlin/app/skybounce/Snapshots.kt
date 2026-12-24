@@ -33,6 +33,7 @@ import app.skybounce.game.MiniGame
 import app.skybounce.game.Overlay
 import app.skybounce.core.Profile
 import app.skybounce.game.Screen
+import app.skybounce.game.Under
 import app.skybounce.platform.MemoryStore
 import app.skybounce.platform.PROFILE_KEY
 import app.skybounce.render.drawBirdSheet
@@ -150,6 +151,25 @@ internal class Shot(
             surface.canvas.drawImageRect(
                 image, Rect.makeXYWH(cx - cropW / 2f, cy - cropH / 2f, cropW.toFloat(), cropH.toFloat()),
                 Rect.makeXYWH(i * cropW.toFloat(), 0f, cropW.toFloat(), cropH.toFloat()),
+            )
+        }
+        val file = File(out, "$name.png")
+        file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        println("wrote ${file.name}")
+    }
+
+    /** Captures [count] crops, [every] frames apart, in rows of [cols]: round her across the sky, and round the world height [at] up it. */
+    fun grid(name: String, count: Int, every: Int, cols: Int = 9, cropW: Int = 400, cropH: Int = 560, auto: Boolean = true, at: () -> Float) {
+        val surface = Surface.makeRasterN32Premul(cropW * cols, cropH * ((count + cols - 1) / cols))
+        repeat(count) { i ->
+            run(every - 1, auto)
+            val image = frame(auto)
+            val k = controller.viewScale
+            val cx = controller.viewOffsetX + controller.scene.displayX * k
+            val cy = (at() - controller.scene.cam + controller.focusY) * k
+            surface.canvas.drawImageRect(
+                image, Rect.makeXYWH(cx - cropW / 2f, cy - cropH / 2f, cropW.toFloat(), cropH.toFloat()),
+                Rect.makeXYWH((i % cols) * cropW.toFloat(), (i / cols) * cropH.toFloat(), cropW.toFloat(), cropH.toFloat()),
             )
         }
         val file = File(out, "$name.png")
@@ -385,7 +405,7 @@ private fun stageShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         controller.play(false)
         teleport(125); run(260); save("set_6_meteors_a")
-        run(1500, until = { controller.scene.rockHits.isNotEmpty() }); strip("anim_meteor_bounce", count = 10, every = 3, cropW = 380, cropH = 460)
+        run(1500, until = { controller.scene.bouncedOn(Under.Rock) }); strip("anim_meteor_bounce", count = 10, every = 3, cropW = 380, cropH = 460)
         run(240); save("set_6_meteors_b")
         run(4000, until = { controller.run.topLevel >= 167 || controller.run.status != RunStatus.Playing }); run(10); save("set_6_meteors_c")
         println("meteor shower: top level ${controller.run.topLevel}, status ${controller.run.status}")
@@ -826,7 +846,7 @@ private fun liftShots(out: File) {
             if (n == 1) strip("anim_lift_launch", count = 10, every = 3, cropW = 390, cropH = 520)
             run(18); save("lift_${n + 1}_up_$n"); seen = n
         }
-        run(900, until = { controller.scene.liftHits.isNotEmpty() }); strip("anim_lift_bounce", count = 10, every = 3, cropW = 390, cropH = 520)
+        run(900, until = { controller.scene.bouncedOn(Under.Lift) }); strip("anim_lift_bounce", count = 10, every = 3, cropW = 390, cropH = 520)
         run(3600, until = { run.topLevel >= 113 + run.liftGapOf(113) || run.status != RunStatus.Playing }); run(20); save("lift_5_top")
         println("launcher puzzle: thrown up $seen, top level ${run.topLevel}, status ${run.status}")
         close()
@@ -1100,57 +1120,103 @@ private fun tierShots(out: File) {
     }
 }
 
-/** The character's actions and faces, as close-up filmstrips. */
-private fun actionShots(out: File) {
-    fun shot(block: Shot.() -> Unit) = Shot(out, 390, 844, touch = false, density = 4f).apply { controller.play(false); block(); close() }
+/**
+ * How she moves, frame by frame, close up (-Ponly=moves runs just this, and -Ponly=move_turn one of them): a
+ * whole bounce, a turn, and a landing on everything there is to land on, from just before her feet touch it to
+ * just after they leave.
+ */
+private fun moveShots(out: File, only: List<String>) {
+    fun shot(name: String, level: Int = 0, profile: Profile.() -> Unit = {}, block: Shot.() -> Unit) = if ("moves" !in only && "move_$name" !in only) Unit else Shot(out, 390, 844, touch = false, best = 212, density = 4f, profile = profile).run {
+        controller.play(false)
+        if (level > 0) teleport(level)
+        block(); close()
+    }
+    fun land(name: String, on: Under, level: Int) = shot(name, level) {
+        val scene = controller.scene
+        if (level == 0) run(200, until = { controller.run.bounces >= 2 && controller.run.player.vy > 100 })
+        run(2400, until = { scene.pressing(on) })
+        val y = scene.displayY
+        if (scene.pressing(on)) grid("move_$name", 18, 1) { y + 10f } else println("$name: she did not land on one")
+    }
+    shot("bounce") {
+        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 60 })
+        grid("move_bounce", 27, 3) { controller.scene.displayY }
+    }
+    shot("turn") {
+        run(60, auto = false)
+        controller.run.player.vx = -260.0
+        grid("move_turn", 18, 1, auto = false) { controller.scene.displayY }
+    }
+    // coloured jackets and scarves, which are laid over the painted ones, through a turn
+    for ((name, jacket, scarf) in listOf(Triple("red", 1, 2), Triple("white", 5, 6))) shot(name, profile = { jackets = 0b111111; scarves = 0b11111111; this.jacket = jacket; this.scarf = scarf }) {
+        run(60, auto = false)
+        controller.run.player.vx = -260.0
+        grid("move_$name", 18, 2, auto = false) { controller.scene.displayY }
+    }
+    shot("menu") {
+        controller.open(Screen.Menu); run(30, auto = false)
+        grid("move_menu", 18, 5, auto = false) { controller.scene.displayY }
+    }
+    land("bed", Under.Bed, 0)
+    land("cloud", Under.Bed, 14)
+    land("balloon", Under.Balloon, 48)
+    land("pad", Under.Pad, 113)
+    land("lift", Under.Lift, 113)
+    land("rock", Under.Rock, 125)
+    land("plank", Under.Plank, 287)
+}
+
+/** The character's actions and faces, as close-up filmstrips (-Ponly=act_dash runs just that one). */
+private fun actionShots(out: File, only: List<String>?) {
+    fun shot(name: String, block: Shot.() -> Unit) = if (only != null && "actions" !in only && name !in only) Unit else Shot(out, 390, 844, touch = false, density = 4f).run { controller.play(false); block(); close() }
     val w = 420; val h = 520
     // a perfect landing: the star jump on the way up
-    shot {
-        run(900, until = { controller.run.combo >= 1 && controller.run.player.vy < -300 })
+    shot("act_perfect_star_jump") {
+        skip(900, until = { controller.run.combo >= 1 && controller.run.player.vy < -300 })
         strip("act_perfect_star_jump", count = 8, every = 4, cropW = w, cropH = h)
     }
     // three perfect landings in a row: a tucked somersault
-    shot {
-        run(3000, until = { controller.run.combo >= 3 && controller.run.player.vy < -300 })
+    shot("act_somersault") {
+        skip(3000, until = { controller.run.combo >= 3 && controller.run.player.vy < -300 })
         strip("act_somersault", count = 10, every = 4, cropW = w, cropH = h)
     }
     // a second wind
-    shot {
-        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 120 })
+    shot("act_boost") {
+        skip(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > 120 })
         controller.primary()
         strip("act_boost", count = 8, every = 3, cropW = w, cropH = h, auto = false)
     }
     // an air dash
-    shot {
-        run(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > -200 })
+    shot("act_dash") {
+        skip(400, until = { controller.run.bounces >= 2 && controller.run.player.vy > -200 })
         controller.run.collect(PickupKind.Dash); controller.dash(1)
         strip("act_dash", count = 8, every = 3, cropW = w, cropH = h, auto = false)
     }
     // falling with nothing underneath
-    shot {
-        run(400, until = { controller.run.topLevel >= 6 && controller.run.player.vy > 60 })
+    shot("act_flail") {
+        skip(400, until = { controller.run.topLevel >= 6 && controller.run.player.vy > 60 })
         controller.run.player.x = 40.0; controller.run.prevPlayer.x = 40.0
         run(40, auto = false)
         strip("act_flail", count = 8, every = 4, cropW = w, cropH = h, auto = false)
     }
     // a thermal: gliding, and reaching for its stars
-    shot {
+    shot("act_thermal_glide") {
         teleport(14); run(80)
         strip("act_thermal_glide", count = 8, every = 6, cropW = w, cropH = h)
     }
     // a gate: the cheer
-    shot {
+    shot("act_cheer") {
         teleport(172)
-        run(600, until = { controller.run.topLevel >= 174 })
+        skip(600, until = { controller.run.topLevel >= 174 })
         strip("act_cheer", count = 8, every = 5, cropW = w, cropH = h)
     }
     // a safety balloon: three carried, then hanging from one after a save
-    shot {
+    shot("act_balloon_hang") {
         run(120)
         repeat(3) { controller.run.collect(PickupKind.Balloon) }
         run(30); save("act_three_balloons")
         teleport(8); controller.run.player.x = 30.0; controller.run.prevPlayer.x = 30.0; controller.run.player.vy = 100.0
-        run(900, auto = false, until = { controller.run.balloon < 3 })
+        skip(900, auto = false, until = { controller.run.balloon < 3 })
         strip("act_balloon_hang", count = 8, every = 6, cropW = w, cropH = h, auto = false)
     }
 }
@@ -1160,9 +1226,10 @@ private fun actionShots(out: File) {
  * with and without her actions, and for every joint the change in angle from one 60 fps frame to the
  * next is recorded. A cut or a twitch shows up as a large change, or as a large change in that change.
  */
-private fun motion(out: File) {
-    val names = listOf("torso", "head", "shoulderF", "elbowF", "shoulderB", "elbowB", "hipF", "kneeF", "hipB", "kneeB")
+private fun motion(out: File, which: String?) {
+    val names = listOf("torso", "head", "shoulderF", "elbowF", "wristF", "shoulderB", "elbowB", "wristB", "hipF", "kneeF", "ankleF", "hipB", "kneeB", "ankleB")
     for (plain in listOf(true, false)) {
+        if (which != null && which != (if (plain) "plain" else "full")) continue
         val shot = Shot(out, 390, 844, touch = false)
         val c = shot.controller
         c.scene.rig.plain = plain
@@ -1202,14 +1269,15 @@ private fun motion(out: File) {
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/snapshots").apply { mkdirs() }
     if (args.contains("bench")) { bench(out); return }
-    if (args.contains("motion")) { motion(out); return }
+    args.firstOrNull { it == "motion" || it.startsWith("motion=") }?.let { motion(out, it.substringAfter('=', "").ifEmpty { null }); return }
     if (args.contains("poster")) { poster(out); return }
     val pace = args.firstOrNull { it.startsWith("pace=") }?.removePrefix("pace=")?.toDouble() ?: 1.0
     if (args.contains("film")) { film(out, pace); return }
     if (args.contains("dashfilm")) { dashFilm(out, pace); return }
     val only = args.firstOrNull { it.startsWith("only=") }?.removePrefix("only=")?.split(',')
     if (only == null || "tutorial" in only) tutorialShots(out)
-    if (only == null || "actions" in only) actionShots(out)
+    if (only == null || only.any { it.startsWith("act") }) actionShots(out, only)
+    if (only != null && only.any { it.startsWith("move") }) moveShots(out, only)
     if (only == null || "tiers" in only) tierShots(out)
     if (only == null || "noboost" in only) noBoostShots(out)
     if (only == null || "stages" in only) stageShots(out)

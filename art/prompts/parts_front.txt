@@ -1,0 +1,9 @@
+Use the attached images as the exact character reference: the same person, same outfit, same colours, same proportions and the same painting style. The first image is a cut-out parts sheet of her, seen in a slight three-quarter side view. The second shows her turning round, including two views from straight in front.
+
+Create two MORE pieces for that same cut-out animation parts sheet, for the moment she turns to face us: her head and her torso seen from STRAIGHT IN FRONT. Exactly 2 separate pieces in a single horizontal row, with generous empty magenta space between them so that neither touches the other. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024. Both pieces are painted at the same scale as each other, with the torso about 1.45 times as tall as the head, as in the parts sheet.
+
+Pieces, left to right:
+1. HEAD: her head only, facing us squarely, with the grey knit beanie (its small folds and band as in the parts sheet) and curly brown hair falling evenly on both sides of her face, both eyes open, a calm faint smile. No neck, no scarf, nothing below the chin except the ends of her curls.
+2. TORSO: her torso only, facing us squarely and left-right symmetrical, from the base of the neck down to the hips: the teal-green jacket with the cream trim running straight down the middle, the brown belt, the flared hem of the jacket with its cream edge, and the orange scarf wrapped snugly round the neck as a short cowl. No head, no arms: each shoulder ends as a smooth rounded sleeve stump of the same green, closed and solid, with no dark opening. No legs: the bottom of the hem is closed by its own dark lining.
+
+No loose scarf ends anywhere. No text, labels, numbers, arrows or guide lines. Do not use magenta or pink on either piece.

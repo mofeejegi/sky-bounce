@@ -26,29 +26,44 @@ class Particle(
 
 class Popup(val x: Float, var y: Float, val text: String, val color: Color, var life: Float)
 class Ghost(val x: Float, val y: Float, val pose: Pose, val face: Int, var life: Float)
-class TrailPoint(val x: Float, val y: Float)
-class BedWobble(val amp: Float, var t: Float, val along: Float)
+/** A place she was drawn at, and how long ago (seconds). */
+class TrailPoint(val x: Float, val y: Float, var age: Float = 0f)
+
+/** What she can come down on. */
+enum class Under { Bed, Lift, Pad, Rock, Balloon, Plank }
 
 /**
- * The drawn frames of the character, each with the position of the back of her neck (world units
- * from the body centre, facing right) where the simulated scarf attaches.
+ * How far something springy has given under her. On the way down it is [press]ed by her feet, as far as
+ * [full] when her body is at its lowest; from then on ([t] seconds) it throws her up, and swings to rest.
+ * [x] is where along it she is, in world units.
+ */
+class Give {
+    var full = 0f
+    var press = 0f
+    var t = -1f
+    var x = 0f
+    /** (It passes its resting place as her feet leave it, a fifteenth of a second after her lowest point, and swings more slowly after that.) */
+    val depth: Float get() = if (t < 0f) press else full * exp(-5.5f * t) * cos(15f * t + 0.6f * (1f - exp(-25f * t)))
+}
+
+/**
+ * The paintings of her whole body, used for the afterimages of a dash and for the Dash's ghost (she herself
+ * is drawn from her jointed parts: see [Rig]).
  *
  * The first 27 are the jump cycle in the order they play from one landing to the next. [Rise] is
  * only used for the idle hop, and the last four are the turn-around (three-quarter and front views).
  */
-enum class Pose(val neckX: Float, val neckY: Float) {
+enum class Pose {
     // squash and take-off (timed after a landing)
-    Sink(7.5f, -11.3f), Land(3.8f, -8.3f), Coil(7f, -14.7f), PushOff(2.3f, -14.3f), Drive(2.6f, -16.6f), Extend(0f, -15.6f),
+    Sink, Land, Coil, PushOff, Drive, Extend,
     // rising (by vertical speed): arms sweep from overhead down to the sides
-    Launch(0.8f, -17.3f), WideV(-2.3f, -17f), Sweep(-0.4f, -16.5f), Lower(-2.6f, -17f), Settle(-0.4f, -15.6f), Ease(0.4f, -15.6f),
+    Launch, WideV, Sweep, Lower, Settle, Ease,
     // over the top and into the fall: she tips forward into a dive
-    Float(1f, -17.3f), Weightless(-0.7f, -14.9f), Lean(4.5f, -15.8f), Tip(7.5f, -11.3f), Tilt(10.5f, -11.3f), Drop(7.5f, -8.3f),
-    Dive(10.5f, -11.3f), Fall(9f, -8.3f),
+    Float, Weightless, Lean, Tip, Tilt, Drop, Dive, Fall,
     // landing approach (by distance to the mat): she swings upright and reaches down
-    Recover(5.6f, -12.8f), Straighten(6f, -14.3f), Pullout(6.8f, -12f), Upright(2.3f, -16.8f), Reach(0.8f, -10.5f),
-    Brace(0.8f, -14.3f), Touchdown(3.8f, -14.3f),
-    Rise(0f, -16.5f),
-    TurnQuarterRise(-0.4f, -16.5f), TurnFrontRise(0f, -16.5f), TurnQuarterFall(5.3f, -12f), TurnFrontFall(0f, -13.5f),
+    Recover, Straighten, Pullout, Upright, Reach, Brace, Touchdown,
+    Rise,
+    TurnQuarterRise, TurnFrontRise, TurnQuarterFall, TurnFrontFall,
 }
 
 /** The painting for a body in the air moving at [vy] (up is negative): arms overhead on the way up, tipping into a dive on the way down. */
@@ -110,20 +125,60 @@ class Scene {
     val popups = ArrayList<Popup>()
     val ghosts = ArrayList<Ghost>()
     val trail = ArrayDeque<TrailPoint>()
-    val beds = HashMap<Int, BedWobble>()
 
     /** Seconds since each balloon was last bounced on, keyed by [balloonKey]. */
     val balloonHits = HashMap<Int, Float>()
     /** Which side of it she hit (-1 left .. 1 right), same key. */
     val balloonSide = HashMap<Int, Float>()
     fun balloonKey(x: Double, level: Int): Int = level * 1000 + x.toInt()
-    /** Seconds since each meteor's trampoline was last bounced on, keyed by [rockKey]. */
-    val rockHits = HashMap<Int, Float>()
     fun rockKey(m: app.skybounce.core.Meteor): Int = m.x0.toInt() * 100000 + m.offset.toInt()
-    /** Seconds since she last bounced on each rising trampoline of a launcher puzzle, and on each launcher, by [liftKey]. */
-    val liftHits = HashMap<Int, Float>()
-    val padHits = HashMap<Int, Float>()
     fun liftKey(level: Int, k: Int): Int = level * 4 + k
+
+    /** Everything that is giving under her or still swinging, by kind and then by its number ([balloonKey], [rockKey], [liftKey]; a trampoline's level). */
+    private val gives = Array(Under.entries.size) { HashMap<Int, Give>() }
+    /** How far down it is now, in world units (negative = above where it rests). */
+    fun give(kind: Under, key: Int): Float = gives[kind.ordinal][key]?.depth ?: 0f
+    /** How far it is tipped toward where she is on it, in radians: [x] is its middle and [half] half its width. */
+    fun tip(kind: Under, key: Int, x: Float, half: Float): Float {
+        val g = gives[kind.ordinal][key] ?: return 0f
+        return ((g.x - x) / half).coerceIn(-1f, 1f) * g.depth * TIP
+    }
+    /** Where on it she is or last was, in world units. */
+    fun gaveAt(kind: Under, key: Int): Float = gives[kind.ordinal][key]?.x ?: 0f
+    /** Something of this [kind] has just been bounced on. */
+    fun bouncedOn(kind: Under): Boolean = gives[kind.ordinal].values.any { it.t >= 0f }
+    /** She is coming down on something of this [kind], and her feet are about to meet it. */
+    fun pressing(kind: Under): Boolean = footKind == kind && landT > LEAVING && footY - displayY < CLEAR
+
+    // What is under her feet: the thing she is coming down on, or has just left. [footY] is the height of its
+    // top where she is, at rest, and [footSlope] how that top slopes; [footX] and [footHalf] its middle and half its
+    // width. [footHold] eases from 0 to 1 once it has been under her for a moment.
+    private var footKind: Under? = null
+    private var footKey = 0
+    private var footY = 0f
+    private var footSlope = 0f
+    private var footX = 0f
+    private var footHalf = 1f
+    private var footHold = 0f
+    /**
+     * How much higher she is drawn than the rules have her. In the rules a bounce takes no time at all. She is
+     * drawn slowing down over the last of her fall, at her lowest at the moment the rules turn her round,
+     * and then pushing off until she catches up with them; so there is time for her knees to bend.
+     */
+    private var lift = 0f
+    private var liftFrom = 0f
+    /** The bounce she is pushing off from: her height in the rules when it came, and the speed it gave her. */
+    private var springY = 0f
+    private var springV = 0f
+    private var sprung = false
+    /** Her width and height as drawn, as a share of what they are standing still. */
+    var scaleX = 1f
+        private set
+    var scaleY = 1f
+        private set
+    private var stretch = 0f
+    /** Her sideways speed a moment ago, which her limbs are still following. */
+    private var trailingVx = 0f
     /**
      * Extra body rotation while she swings round a slingshot body (her head toward it), in radians.
      * It follows the swing smoothly and, once she lets go, carries on round to upright.
@@ -215,8 +270,6 @@ class Scene {
     /** The run ended under the seesaw's rock. */
     var crushed = false
         private set
-    /** How long she has been riding an end of the seesaw down, for her crouch (0 when she is not). */
-    private var rideT = 0f
     /** Set by the controller before [update]: the height of the view in world units. */
     var viewH = 0f
     private var lastFocusY = 0f
@@ -257,8 +310,10 @@ class Scene {
     private var gritT = 99f
     private var scareT = 99f
 
-    /** True while the painted turn-around frames are showing instead of the rig. */
-    val turning: Boolean get() = pose.ordinal >= Pose.TurnQuarterRise.ordinal
+    /** True while she is turning round. */
+    val turning: Boolean get() = turnT < 1f
+    /** How much of her side is seen: 1 facing right or left, 0 facing straight out of the screen half-way through a turn. */
+    val sideOn: Float get() = if (turnT < 1f) abs(cos(PI.toFloat() * turnT)) else 1f
 
     /** The scarf's loose tails, simulated every frame (see [Scarf]). */
     val scarf = Scarf()
@@ -271,35 +326,34 @@ class Scene {
     /** Body tilt in radians, eased so it changes continuously instead of following speed sample by sample. */
     var lean = 0f
 
-    // Back of the neck relative to the body centre, eased between the values for each drawn frame.
+    // Back of the neck relative to the body centre, eased a little.
     private var neckX = 0f
     private var neckY = -16f
 
     /** The side she is turning toward (or facing): -1 left, 1 right. */
     var face = 1
 
-    /** The side to draw the sprite facing right now; switches halfway through a turn, on the front view. */
+    /** The side she is drawn facing right now; switches halfway through a turn, when she faces the screen. */
     var drawFace = 1
     private var turnFrom = 1
     private var turnT = 1f      // 0..1 through a turn; 1 = not turning
     private var faceHold = 0f   // how long she has been moving the other way
-    var pose = Pose.Float
-    var prevPose = Pose.Float
-    var poseBlend = 1f
+    /** The painting nearest to what she is doing, for the afterimages of a dash. */
+    private var pose = Pose.Float
     private var landT = 99f
     private var dashT = 99f
     private var ghostTimer = 0f
     var reducedMotion = false
 
     fun reset() {
-        particles.clear(); popups.clear(); ghosts.clear(); trail.clear(); beds.clear(); balloonHits.clear(); balloonSide.clear()
-        rockHits.clear(); liftHits.clear(); padHits.clear(); swingRot = 0f; swingBlend = 0f; slungT = 99f
+        particles.clear(); popups.clear(); ghosts.clear(); trail.clear(); gives.forEach { it.clear() }; balloonHits.clear(); balloonSide.clear()
+        footKind = null; footHold = 0f; lift = 0f; liftFrom = 0f; sprung = false; stretch = 0f; trailingVx = 0f; swingRot = 0f; swingBlend = 0f; slungT = 99f
         flash = 0f; shake = 0f; squash = 0f; squashAmp = 0f; squashT = 99f
         flip = 0f; flipDir = 0f; flipT = 0f; landT = 99f; dashT = 99f; bestT = 99f
         scarfNeedsReset = true; lean = 0f; rig.reset()
         sights.clear(); sightWait = 2.5f; sightSpotted = -1
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
-        chaseFrame = 0f; puzzleFrame = 0f; crushed = false; rideT = 0f
+        chaseFrame = 0f; puzzleFrame = 0f; crushed = false
         fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendSquash = 0f; fiendFlame = 0f; fiendLandT = 99f; keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
     }
 
@@ -308,6 +362,16 @@ class Scene {
     private fun puff(x: Float, y: Float, color: Color, n: Int, spread: Float = 1f) {
         repeat(n) {
             particles += Particle(ParticleKind.Dust, x, y, (rand() - 0.5f) * 140 * spread, -rand() * 40 - 10, 1f, 1.4f + rand(), 4 + rand() * 5, color)
+        }
+    }
+
+    /** The dust her feet knock up: it starts to either side of them and rolls outward along the mat, which slopes by [slope]. */
+    private fun dust(x: Float, y: Float, n: Int, slope: Float = 0f) {
+        repeat(n) { i ->
+            val side = if (i % 2 == 0) 1f else -1f
+            val off = side * (9f + rand() * 9f)
+            val vx = side * (50f + rand() * 90f)
+            particles += Particle(ParticleKind.Dust, x + off, y + off * slope, vx, vx * slope - rand() * 26f, 0.9f, 1.8f + rand(), 3f + rand() * 4f, Color.White)
         }
     }
 
@@ -329,6 +393,7 @@ class Scene {
         for (e in events) when (e) {
             GameEvent.Started -> {
                 reset()
+                bounced(run, Under.Bed, run.topLevel, run.player.x, -run.topLevel * run.cfg.gap)
                 bannerText = run.zoneName(); bannerKicker = "NOW ENTERING"; bannerT = 0f
                 cam = -run.topLevel * run.cfg.gap.toFloat() // a head start begins high: no long camera sweep
             }
@@ -340,9 +405,9 @@ class Scene {
             is GameEvent.Bumped -> {
                 balloonHits[balloonKey(e.x, e.level)] = 0f
                 balloonSide[balloonKey(e.x, e.level)] = ((run.player.x - e.x) / (run.cfg.balloonRadius + run.cfg.playerRadius)).toFloat().coerceIn(-1f, 1f)
-                squashAmp = 0.2f; squashT = 0f; landT = 0f
+                bounced(run, Under.Balloon, balloonKey(e.x, e.level), run.player.x, run.player.y + run.cfg.playerRadius)
                 val x = run.player.x.toFloat(); val y = run.player.y.toFloat() + 12
-                puff(x, y, Color.White, 5)
+                dust(x, y, 6)
                 ring(x, y, Color.White, 0f, 0.4f, 70f)
                 // it pops: a burst of bright scraps from the envelope
                 val bx = e.x.toFloat(); val by = e.y.toFloat() - 10
@@ -385,16 +450,15 @@ class Scene {
             }
             is GameEvent.RockBounce -> {
                 val rock = run.meteors.minByOrNull { abs(it.x(run.time) - e.x) + abs(it.y(run.time) - e.y) }
-                if (rock != null) rockHits[rockKey(rock)] = 0f
-                squashAmp = 0.2f; squashT = 0f; landT = 0f
+                bounced(run, Under.Rock, if (rock != null) rockKey(rock) else 0, e.x, e.y)
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
-                puff(x, footY, Color.White, 5)
+                dust(x, footY, 6)
                 ring(x, footY, Color(0xFFFFA86B), 0f, 0.3f, 80f)
             }
             is GameEvent.SeesawBounce -> {
-                squashAmp = if (e.rode) 0.26f else 0.16f; squashT = 0f; landT = 0f
+                bounced(run, Under.Plank, e.level, e.x, e.y)
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
-                puff(x, footY, Color.White, if (e.rode) 7 else 4)
+                dust(x, footY, if (e.rode) 8 else 4)
                 if (e.rode) { ring(x, footY, Color.White, 0f, 0.3f, 90f); shake = max(shake, 1.5f) }
                 if (e.tossed) run.seesaws.firstOrNull { it.level == e.level }?.let { s ->
                     // the rock leaves its end
@@ -411,7 +475,7 @@ class Scene {
                 shake = max(shake, if (e.swung) 3.5f else 2f)
             }
             is GameEvent.SeesawThrown -> {
-                squashAmp = 0.3f; squashT = 0f; landT = 0f
+                bounced(run, Under.Plank, e.level, e.x, e.y)
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
                 val clean = e.quality >= 1.0
                 puff(x, footY, Color.White, 10, 1.3f)
@@ -428,10 +492,9 @@ class Scene {
                 shake = max(shake, 7f)
             }
             is GameEvent.LiftPad -> {
-                padHits[liftKey(e.level, e.k)] = 0f
-                squashAmp = 0.2f; squashT = 0f; landT = 0f
+                bounced(run, Under.Pad, liftKey(e.level, e.k), run.player.x, e.y)
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
-                puff(x, footY, Color.White, 5)
+                dust(x, footY, 6)
                 ring(x, footY, if (e.launched) Palette.gold else Color.White, 0f, 0.3f, 80f)
                 if (e.launched) {
                     // its trampoline is thrown up out of the cloud: a burst of cloud under it, and sparks
@@ -446,11 +509,10 @@ class Scene {
                 }
             }
             is GameEvent.LiftBounce -> {
-                liftHits[liftKey(run.lifts.firstOrNull { it.k == e.k && abs(it.x - (e.x - e.along)) < 1.0 }?.level ?: 0, e.k)] = 0f
-                squashAmp = 0.22f; squashT = 0f; landT = 0f
+                bounced(run, Under.Lift, liftKey(run.lifts.firstOrNull { it.k == e.k && abs(it.x - (e.x - e.along)) < 1.0 }?.level ?: 0, e.k), e.x, e.y)
                 val x = e.x.toFloat()
                 val footY = e.y.toFloat()
-                puff(x, footY, Color.White, if (e.perfect) 7 else 5)
+                dust(x, footY, if (e.perfect) 8 else 6)
                 ring(x, footY, if (e.perfect) Palette.gold else Color.White, 0f, 0.3f, if (e.perfect) 120f else 80f)
                 if (e.perfect) {
                     if (e.combo <= 2) rig.cues.perfectT = 0f
@@ -488,11 +550,10 @@ class Scene {
             }
             is GameEvent.Landed -> {
                 val angle = run.platforms.firstOrNull { it.i == e.bed }?.a?.toFloat() ?: 0f
-                beds[e.bed] = BedWobble(if (e.charged) 1.45f else if (e.perfect) 1.1f else 0.85f, 0f, e.along.toFloat())
-                squashAmp = min(0.3f, 0.14f + e.impact.toFloat() / 3200f); squashT = 0f; landT = 0f
+                bounced(run, Under.Bed, e.bed, e.x, e.y + run.cfg.playerRadius, e.impact.toFloat())
                 val x = e.x.toFloat()
-                val footY = e.y.toFloat() + 12
-                puff(x, footY, Color.White, if (e.bedType == BedType.Cushion) 14 else if (e.perfect) 7 else 5)
+                val footY = e.y.toFloat() + 17 // (the mat is still down under her feet)
+                dust(x, footY, if (e.bedType == BedType.Cushion) 14 else if (e.perfect) 8 else 6, kotlin.math.tan(angle))
                 ring(x, footY, if (e.perfect) Palette.gold else Color.White, angle, 0.3f, if (e.perfect) 120f else 80f)
                 if (e.perfect) {
                     // the first two of a chain get a small star jump; from the third on she somersaults instead
@@ -581,7 +642,7 @@ class Scene {
                 if (e.kind != 2) fiendLandT = 0f
                 if (e.kind == 0) {
                     val mat = run.platforms.firstOrNull { it.i == e.from }
-                    if (mat != null && mat.type != BedType.Cushion) beds[e.from] = BedWobble(0.7f, 0f, (e.x - mat.x).toFloat())
+                    if (mat != null && mat.type != BedType.Cushion) gives[Under.Bed.ordinal].getOrPut(e.from) { Give() }.apply { full = 9f; t = 0f; this.x = x }
                     puff(x, y, Color.White, if (mat?.type == BedType.Cushion) 8 else 4)
                     ring(x, y, Color.White, mat?.a?.toFloat() ?: 0f, 0.3f, 64f)
                 } else if (e.kind == 1) puff(x, y, Color.White, 3, 0.6f)
@@ -627,6 +688,96 @@ class Scene {
             }
             else -> {}
         }
+    }
+
+    /**
+     * The rules have just turned her round on something, at [x] and with her feet at [y]: from here she pushes
+     * off, and it springs back.
+     */
+    private fun bounced(run: Run, kind: Under, key: Int, x: Double, y: Double, impact: Float = LAND_SPEED) {
+        val g = gives[kind.ordinal].getOrPut(key) { Give() }
+        // (nearly always her feet have been on it for a moment, and have pressed it down already)
+        if (g.t >= 0f || g.press <= 0f) g.full = sink(kind, impact)
+        g.t = 0f; g.x = x.toFloat()
+        if (footKind != kind || footKey != key) { footKind = kind; footKey = key; footSlope = 0f; footX = g.x; footHalf = 1f }
+        footY = y.toFloat()
+        footHold = 1f
+        landT = 0f; sprung = true
+        liftFrom = lift
+        springY = footY - run.cfg.playerRadius.toFloat()
+        springV = max(1f, -run.player.vy.toFloat())
+        rig.landed()
+    }
+
+    /** How far something gives under her when she comes down on it at [speed]. (A plank gives by turning.) */
+    private fun sink(kind: Under, speed: Float): Float = when (kind) {
+        Under.Plank -> 0f
+        Under.Balloon, Under.Rock -> 9f
+        else -> (speed / 30f).coerceIn(7f, 17f)
+    }
+
+    /**
+     * Finds what is under her while she falls, or ([held]) looks again at what she has just left, which may
+     * have moved. Returns how far her feet are above it, or a large number when there is nothing.
+     */
+    private fun lookDown(run: Run, px: Float, py: Float, held: Boolean): Float {
+        val cfg = run.cfg
+        val r = cfg.playerRadius.toFloat()
+        val edge = cfg.edgeTolerance.toFloat()
+        var best = Float.MAX_VALUE
+        val was = footKind
+        val wasKey = footKey
+        fun see(kind: Under, key: Int, x: Float, half: Float, y: Float, slope: Float = 0f) {
+            if (held) {
+                if (kind == was && key == wasKey) { footY = y; footSlope = slope; footX = x; footHalf = half; best = y - r - py }
+                return
+            }
+            val gap = y - r - py
+            // (only trampolines and clouds are looked for far below: the rest come and go)
+            if (gap <= -5f || gap >= best || (kind != Under.Bed && gap > 160f)) return
+            best = gap
+            footKind = kind; footKey = key; footY = y; footSlope = slope; footX = x; footHalf = half
+        }
+        for (b in run.platforms) {
+            if (b.ghost || (!held && (b.broken || !run.solidAt(b, run.time)))) continue
+            val x = (b.prevX + (b.x - b.prevX) * stepAlpha).toFloat()
+            val half = b.w.toFloat() / 2
+            if (abs(px - x) >= half + edge) continue
+            val slope = kotlin.math.tan((b.prevA + (b.a - b.prevA) * stepAlpha).toFloat())
+            see(Under.Bed, b.i, x, half, b.y.toFloat() + (px - x) * slope, slope)
+        }
+        for (l in run.lifts) {
+            val plane = (-l.level * cfg.gap).toFloat()
+            val key = liftKey(l.level, l.k)
+            val x = l.x.toFloat()
+            val half = l.w.toFloat() / 2
+            if (abs(px - x) < half + edge) see(Under.Lift, key, x, half, plane - (l.prevH + (l.h - l.prevH) * stepAlpha).toFloat())
+            val pad = cfg.liftPadWidth.toFloat() / 2
+            if (abs(px - l.padX.toFloat()) < pad + edge) see(Under.Pad, key, l.padX.toFloat(), pad, plane - cfg.liftPadHeight.toFloat())
+        }
+        for (q in run.seesaws) {
+            if (abs(px - q.x.toFloat()) > cfg.seesawHalf.toFloat() + edge) continue
+            val a = q.prevA + (q.a - q.prevA) * stepAlpha
+            val plane = -q.level * cfg.gap
+            val turn = (cfg.seesawSwing / cfg.seesawHalf * a * q.rockSide).toFloat()
+            see(Under.Plank, q.level, q.x.toFloat(), cfg.seesawHalf.toFloat(), (plane - run.seesawHeight(q, px.toDouble(), a)).toFloat(), turn)
+        }
+        for (m in run.meteors) {
+            val y = m.y(run.time)
+            if (y > m.floor - cfg.meteorFade) continue
+            val x = m.x(run.time).toFloat()
+            val half = m.w.toFloat() / 2
+            if (abs(px - x) < half + edge) see(Under.Rock, rockKey(m), x, half, y.toFloat())
+        }
+        val reach = (cfg.balloonRadius + cfg.playerRadius).toFloat()
+        for (b in run.balloons) {
+            val dx = px - b.x.toFloat()
+            if ((!held && b.popped) || abs(dx) > reach * 0.8f) continue
+            // (its round top, taken as flat where she is on it, and only half as steep as it is)
+            val rise = kotlin.math.sqrt(reach * reach - dx * dx)
+            see(Under.Balloon, balloonKey(b.x, b.level), b.x.toFloat(), reach, b.y.toFloat() - rise + r, dx / rise * 0.5f)
+        }
+        return best
     }
 
     /** A burst of confetti around her: a mission was finished. */
@@ -865,6 +1016,8 @@ class Scene {
     fun update(run: Run, dt: Float, focusY: Float, safeH: Float, viewW: Float, px: Float, py: Float, still: Boolean = false, intent: Int = 0) {
         val playing = run.status == RunStatus.Playing
         val sdt = dt * (if (playing) run.timeScale.toFloat() else 1f)
+        // how much time passes for her: none in a pause, so that she stays as she is
+        val mine = if (run.status == RunStatus.Paused) 0f else sdt
         time += sdt
         lastFocusY = focusY; lastViewW = viewW
 
@@ -897,25 +1050,19 @@ class Scene {
         val atPuzzle = run.status != RunStatus.Ready && (run.lifts.any { run.topLevel >= it.level && run.topLevel < it.level + it.gap } || run.seesaws.any { run.topLevel >= it.level && run.topLevel < it.level + it.gap })
         puzzleFrame += ((if (atPuzzle) 1f else 0f) - puzzleFrame) * min(1f, dt * 1.6f)
 
-        val it = beds.entries.iterator()
-        while (it.hasNext()) { val v = it.next().value; v.t += sdt; if (v.t > 2.5f) it.remove() }
+        for (kind in gives) if (kind.isNotEmpty()) {
+            val all = kind.values.iterator()
+            while (all.hasNext()) {
+                val g = all.next()
+                if (g.t >= 0f) { g.t += mine; if (g.t > 2.5f) all.remove() }
+                else { g.press *= exp(-18f * mine); if (g.press < 0.1f) all.remove() } // (pressed again below, if she is still over it)
+            }
+        }
         if (balloonHits.isNotEmpty()) {
             val hit = balloonHits.entries.iterator()
             while (hit.hasNext()) { val en = hit.next(); en.setValue(en.value + sdt); if (en.value > 2.5f) { balloonSide.remove(en.key); hit.remove() } }
         }
 
-        if (rockHits.isNotEmpty()) {
-            val hit = rockHits.entries.iterator()
-            while (hit.hasNext()) { val en = hit.next(); en.setValue(en.value + sdt); if (en.value > 1.5f) hit.remove() }
-        }
-        if (liftHits.isNotEmpty()) {
-            val hit = liftHits.entries.iterator()
-            while (hit.hasNext()) { val en = hit.next(); en.setValue(en.value + sdt); if (en.value > 2.5f) hit.remove() }
-        }
-        if (padHits.isNotEmpty()) {
-            val hit = padHits.entries.iterator()
-            while (hit.hasNext()) { val en = hit.next(); en.setValue(en.value + sdt); if (en.value > 1.5f) hit.remove() }
-        }
         // Swinging round a slingshot body she turns with it, head toward the body. The turn follows the
         // swing a little behind, like something being whirled, and when she lets go it carries on round
         // to upright the short way, so her body never snaps from one angle to another.
@@ -935,9 +1082,6 @@ class Scene {
         // Character: closed-form squash wobble (stable at any frame time), flips, pose selection.
         squashT += dt
         squash = squashAmp * exp(-9 * squashT) * cos(16 * squashT)
-        // riding an end of the seesaw down: her knees give as it gives way under her
-        rideT = if (run.seesaws.any { it.ride != 0 }) rideT + dt else 0f
-        if (rideT > 0f) squash = max(squash, min(0.2f, rideT * 1.6f))
         if (flipDir != 0f) {
             flipT += dt / FLIP_SECONDS
             if (flipT >= 1f) { flipDir = 0f; flipT = 0f; flip = 0f }
@@ -946,37 +1090,60 @@ class Scene {
         // Facing follows the player's hand, at once: the moment they steer the other way she starts to
         // turn, even while she is still carried the old way, so she never seems to travel backwards.
         // With no steering she faces the way she is carried (a gust, a fling), once that has lasted a
-        // moment. She turns by rotating through drawn three-quarter and front views, not by mirroring.
+        // moment. She turns through a front view of her, not by mirroring (see drawRig in the renderer).
         // (not while she swings: there her sideways speed changes sign twice a turn)
         val carried = if (run.player.vx > 140) 1 else if (run.player.vx < -140) -1 else 0
         val heading = if (swinging) 0 else if (intent != 0) intent else carried
         faceHold = if (heading != 0 && heading != face) faceHold + dt else 0f
         if (heading != 0 && heading != face && (intent != 0 || faceHold > 0.12f)) turnTo(heading)
         if (turnT < 1f) turnT = min(1f, turnT + dt / TURN_SECONDS)
-        drawFace = if (turnT < 0.5f) turnFrom else face
-        landT += sdt
+        val side = if (turnT < 0.5f) turnFrom else face
+        if (side != drawFace) { drawFace = side; rig.swapSides() }
+        // (the bounce came somewhere between two frames: how long ago is told by how far she has risen since)
+        landT = if (sprung) ((springY - py) / springV).coerceIn(0f, 0.06f) else landT + mine
+        sprung = false
         dashT += dt
         // Her pose follows her vertical speed. Swinging, that speed swings from up to down and back every
         // turn, so she holds one stretched pose instead, and eases into it and out of it.
         animVy += (-420f - animVy) * min(1f, dt * 8f) // the pose of a strong rise: arms up, reaching for the body
         val vy = run.player.vy.toFloat() * (1f - swingBlend) + animVy * swingBlend
-        // Tuck into the landing pose just before touching a bed, so feet meet the mat.
-        // How far the feet are above the nearest bed directly below (while falling).
+        // What is under her feet, how far below them, and how long until she is on it.
+        val ready = run.status == RunStatus.Ready
+        val riding = run.seesaws.any { it.ride != 0 }
+        val gravity = (run.cfg.gravity * run.cfg.worlds[run.worldAt(run.levelAt(py.toDouble()))].gravity).toFloat()
+        val leaving = landT < LEAVING && vy < 0f && footKind != null && footY - displayY < CLEAR
         var gapToMat = Float.MAX_VALUE
-        if (vy > 0 && !swinging) for (b in run.platforms) {
-            if (b.ghost || b.broken || !run.solidAt(b, run.time)) continue
-            if (abs(px - b.x.toFloat()) < b.w.toFloat() / 2 + 6f) {
-                val g = (b.y - run.cfg.playerRadius).toFloat() - py
-                if (g > -4f && g < gapToMat) gapToMat = g
+        var toMat = 99f
+        var hop = 0f
+        if (ready) {
+            // the start screen: she bounces gently on the first trampoline
+            val beat = PI.toFloat() / HOP_RATE
+            landT = time % beat
+            toMat = beat - landT
+            hop = HOP * sin(landT * HOP_RATE)
+            gapToMat = hop
+            footKind = Under.Bed; footKey = 0; footY = 0f; footSlope = 0f; footX = run.cfg.spawnX.toFloat(); footHalf = 40f
+        } else if (leaving) lookDown(run, px, py, held = true)
+        else if ((vy > 0f || riding) && !swinging && capture == 0f) {
+            val kind = footKind
+            val key = footKey
+            gapToMat = lookDown(run, px, py, held = false)
+            if (gapToMat == Float.MAX_VALUE) footKind = null
+            else {
+                if (footKind != kind || footKey != key) footHold = 0f
+                val g = max(0f, gapToMat)
+                toMat = 2f * g / (vy + kotlin.math.sqrt(vy * vy + 2f * gravity * g)).coerceAtLeast(1f)
             }
-        }
+        } else footKind = null
+        val under = footKind
+        footHold = if (under == null) 0f else min(1f, footHold + mine / 0.07f)
         // Twenty-seven jump frames in strict order, so limbs only ever move one way through each phase:
         // timed for the squash and push-off just after a landing, then chosen by vertical speed
         // through the air, with the landing approach driven by distance to the mat.
         val idle = sin(time * 3.2f)
         val diving = vy > 300
-        var wanted = when {
-            run.status == RunStatus.Ready -> when { idle > 0.5f -> Pose.Rise; idle > -0.5f -> Pose.Ease; else -> Pose.Float }
+        pose = when {
+            ready -> when { idle > 0.5f -> Pose.Rise; idle > -0.5f -> Pose.Ease; else -> Pose.Float }
             landT < 0.025f -> Pose.Sink
             landT < 0.05f -> Pose.Land
             landT < 0.075f -> Pose.Coil
@@ -992,53 +1159,92 @@ class Scene {
             gapToMat < 190f && diving -> Pose.Recover
             else -> airPose(vy)
         }
-        // Mid-turn she shows a three-quarter view, then the front view, then three-quarter the other way.
-        // Feet-on-the-mat frames are left alone so landings always read clearly.
-        val grounded = wanted.ordinal <= Pose.Drive.ordinal || wanted == Pose.Touchdown || wanted == Pose.Brace
-        if (turnT < 1f && !grounded) {
-            val rising = vy < 60
-            if (turnT in 0.18f..0.82f) {
-                wanted = if (turnT in 0.38f..0.62f) (if (rising) Pose.TurnFrontRise else Pose.TurnFrontFall)
-                else (if (rising) Pose.TurnQuarterRise else Pose.TurnQuarterFall)
-            }
+        // Mid-turn it is a three-quarter view, then the front view, then three-quarter the other way.
+        val grounded = pose.ordinal <= Pose.Drive.ordinal || pose == Pose.Touchdown || pose == Pose.Brace
+        if (turnT in 0.18f..0.82f && !grounded) {
+            val front = turnT in 0.38f..0.62f
+            pose = if (vy < 60) (if (front) Pose.TurnFrontRise else Pose.TurnQuarterRise) else (if (front) Pose.TurnFrontFall else Pose.TurnQuarterFall)
         }
-        if (wanted != pose) { prevPose = pose; pose = wanted; poseBlend = 0f }
-        poseBlend = min(1f, poseBlend + dt * 22)
+
+        // How much higher she is drawn than the rules have her. Over the last [TOUCH] units of her fall, with her
+        // feet on the mat, she slows to a stop at [low] above it; then she pushes off, and is back where
+        // the rules have her, at their speed, [PUSH] seconds later.
+        val r = run.cfg.playerRadius.toFloat()
+        val impact = if (ready) 200f else kotlin.math.sqrt(vy * vy + 2f * gravity * (if (gapToMat < 999f) max(0f, gapToMat) else 0f))
+        // (she goes deeper the harder she lands, and not so deep on something that does not give)
+        val low = if (under == Under.Plank) 24f else 22f - 5f * ease01((impact - 350f) / 450f)
+        if (!ready && landT < PUSH && vy < 0f) {
+            val u = landT / PUSH
+            lift = liftFrom * (u * u * (2f * u - 3f) + 1f) - springV * PUSH * u * (1f - u) * (1f - u)
+        } else {
+            var to = 0f
+            if (under != null && gapToMat < TOUCH) {
+                val q = max(0f, gapToMat) / TOUCH
+                to = low + (r + TOUCH - low) * q * q * (3f - 2f * q) + TOUCH * q * q * (q - 1f) - (gapToMat + r)
+                val g = gives[under.ordinal].getOrPut(footKey) { Give() }
+                g.full = sink(under, impact) * footHold * (if (ready) 0.7f else 1f)
+                g.press = g.full * (1f - q * q * (1.75f - 0.75f * q))
+                g.t = -1f
+                g.x = if (ready) footX else px
+            }
+            // (never in a jump, whatever comes or goes under her)
+            val step = 700f * mine
+            lift += (to - lift).coerceIn(-step, step)
+        }
 
         // Display position, continuous lean, and the scarf anchored at the back of her neck.
-        val ready = run.status == RunStatus.Ready
         displayX = if (ready) run.cfg.spawnX.toFloat() else px + (netX - px) * capture
-        displayY = if (ready) -13f - abs(sin(time * 3.2f)) * 26f else py + (netY - py) * capture
+        displayY = if (ready) -r - hop - lift else py - lift + (netY - (py - lift)) * capture
         // she leans with her sideways speed, and a touch into the way she is being steered, straight away
         lean += ((if (ready || swinging) 0f else run.player.vx.toFloat() * 0.0003f + intent * 0.045f) - lean) * min(1f, dt * 12f)
         cues(run, dt, vy, gapToMat, px, py, still)
-        rig.update(dt, vy, landT, gapToMat, time, if (ready) (sin(time * 3.2f) + 1f) / 2f else -1f, calm = still)
-        // The scarf hangs from the back of the neck: the rig's while it is showing, else the painted frame's.
-        val torsoRad = rig.angle[Rig.TORSO] * (PI.toFloat() / 180f)
+        // her limbs are left behind for a moment when her sideways speed changes
+        val vx = if (ready || swinging) 0f else run.player.vx.toFloat()
+        trailingVx += (vx - trailingVx) * min(1f, dt * 7f)
+        val facing = drawFace * sideOn
+        rig.cues.pace = vx * facing
+        rig.cues.drag = ((trailingVx - vx) * 0.07f).coerceIn(-16f, 16f) * facing
+        rig.update(dt, if (ready) -260f * cos(landT * HOP_RATE) else vy, landT, toMat, time, calm = still || ready)
+
+        // She is a little shorter and wider at the bottom of a landing, and a little longer and thinner at speed.
+        val mat = if (under == null) 0f else footY + give(under, footKey) + (displayX - footX) * tip(under, footKey, footX, footHalf)
+        val bent = if (under == null) 0f else ((r + TOUCH - (footY - displayY)) / (r + TOUCH - low)).coerceIn(0f, 1f) * footHold
+        val speed = if (ready) 0f else min(0.1f, abs(run.player.vy.toFloat()) / 5000f) * (1f - bent)
+        stretch += (speed - stretch) * min(1f, dt * 20f)
+        val flat = squash + 0.06f * bent
+        scaleX = 1f + flat - stretch * 0.5f
+        scaleY = 1f - flat + stretch
+        val rot = bodyTurn
+        if (under != null && cos(rot) > 0.7f) {
+            // the top of the mat as a line in the frame of her body, which is turned and scaled
+            val slope = footSlope + tip(under, footKey, footX, footHalf)
+            val k = (cos(rot) + sin(rot) * slope) * scaleY
+            rig.plant(dt, (mat - displayY) / k, -(sin(rot) - cos(rot) * slope) * scaleX * drawFace / k, footHold, leaving, vx * drawFace * sdt * 0.6f)
+        }
+
+        // The scarf hangs from the back of the neck.
+        val torsoRad = rig.angle[Rig.TORSO] * (PI.toFloat() / 180f) * sideOn
         val nx0 = RigShape.NECK_X - 1.6f - RigShape.PIVOT_X
         val ny0 = RigShape.NECK_Y - RigShape.PIVOT_Y
-        val rigNeckX = RigShape.PIVOT_X + nx0 * cos(torsoRad) - ny0 * sin(torsoRad) + 1.8f
-        val rigNeckY = RigShape.PIVOT_Y + nx0 * sin(torsoRad) + ny0 * cos(torsoRad)
         val k = min(1f, dt * 24f)
-        neckX += ((if (turning) pose.neckX else rigNeckX) - neckX) * k
-        neckY += ((if (turning) pose.neckY else rigNeckY) - neckY) * k
-        val lx = (neckX - 1.8f) * drawFace
-        val rot = bodyTurn
-        val ax = displayX + lx * cos(rot) - neckY * sin(rot)
-        val ay = displayY + lx * sin(rot) + neckY * cos(rot)
+        neckX += ((RigShape.PIVOT_X + nx0 * cos(torsoRad) - ny0 * sin(torsoRad)) * facing - neckX) * k
+        neckY += (RigShape.PIVOT_Y + nx0 * sin(torsoRad) + ny0 * cos(torsoRad) - neckY) * k
+        val ax = displayX + neckX * cos(rot) - neckY * sin(rot)
+        val ay = displayY + neckX * sin(rot) + neckY * cos(rot)
         if (scarfNeedsReset) { scarf.reset(ax, ay); scarfNeedsReset = false }
         scarf.update(dt, ax, ay, run.wind.toFloat(), time, motion)
 
         if (dashT < 0.35f) {
             ghostTimer -= dt
-            if (ghostTimer <= 0) { ghostTimer = 0.035f; ghosts += Ghost(px, py, pose, drawFace, 1f) }
+            if (ghostTimer <= 0) { ghostTimer = 0.035f; ghosts += Ghost(displayX, displayY, pose, drawFace, 1f) }
         }
         ghosts.forEach { it.life -= dt * 3.2f }
         ghosts.removeAll { it.life <= 0 }
 
         if (playing) {
-            trail.addLast(TrailPoint(px, py))
-            if (trail.size > 26) trail.removeFirst()
+            for (t in trail) t.age += sdt
+            while (trail.isNotEmpty() && trail.first().age > TRAIL_SECONDS) trail.removeFirst()
+            trail.addLast(TrailPoint(displayX, displayY))
         }
 
         for (q in particles) {
@@ -1092,15 +1298,6 @@ class Scene {
         if (wanted != expression && faceBlend >= 1f) { lastExpression = expression; expression = wanted; faceBlend = 0f }
         faceBlend = min(1f, faceBlend + dt / FACE_FADE)
     }
-
-    /** Where along the bed (from its centre) the last landing was. */
-    fun wobbleAlong(index: Int): Float = beds[index]?.along ?: 0f
-
-    /** Visual mat depression for a bed: damped spring after each landing. */
-    fun wobble(index: Int): Float {
-        val v = beds[index] ?: return 0f
-        return v.amp * exp(-4.5f * v.t) * cos(15 * v.t)
-    }
 }
 
 /**
@@ -1129,9 +1326,36 @@ object RigShape {
     const val FACE_HEIGHT = 17.4f
     const val FACE_PIVOT_X = 0.6f
     const val FACE_PIVOT_Y = 0.845f
+    // Her bones: from joint to joint.
     const val UPPER_ARM = 12.5f
+    const val FOREARM = 10.92f
     const val THIGH = 17.5f
+    const val SHIN = 18.87f
+    /** Seen from the front, half-way through a turn: how far her shoulders and hips are from the middle, and how high her shoulders. */
+    const val FRONT_SHOULDER_X = 6f
+    const val FRONT_SHOULDER_Y = -13f
+    const val FRONT_HIP_X = 2.8f
+    /** Her head painted from the front (part_head_front): its height, and where its neck is down it. */
+    const val FRONT_HEAD_HEIGHT = 15f
+    const val FRONT_HEAD_PIVOT_Y = 0.92f
 }
+
+// A landing, as drawn (see Scene.lift). Her feet meet the mat when the rules have hers this far above it ...
+private const val TOUCH = 25f
+/** ... and she has caught up with the rules this long after they turned her round. */
+private const val PUSH = 0.13f
+/** Her feet are on what she has left for at most this long, and no longer than she is within a leg's length of it. */
+private const val LEAVING = 0.3f
+private const val CLEAR = 52f
+/** A plain landing's speed. */
+private const val LAND_SPEED = 340f
+/** How far a mat tips toward her for each unit it gives when she is at its edge, in radians. */
+private const val TIP = 0.006f
+/** The gentle hop on the start screen: how high, and how quick. */
+private const val HOP = 40f
+private const val HOP_RATE = 3.2f
+/** How long the trail behind her is, in seconds. */
+const val TRAIL_SECONDS = 0.42f
 
 /** Scraps of a popped balloon. */
 private val POP_COLORS = listOf(Color(0xFFE9A23B), Color(0xFFD9604C), Color(0xFF3FA79A), Color(0xFFF2D9A0))
@@ -1144,7 +1368,7 @@ const val FLIP_SECONDS = 0.62f
 const val FLIP_WAIT = 0.1f
 
 /** How long a full turn-around takes. */
-const val TURN_SECONDS = 0.18f
+const val TURN_SECONDS = 0.24f
 
 /** While falling she is kept above this fraction of the safe area (the view minus the controls band). */
 const val FOLLOW_LINE = 0.8f

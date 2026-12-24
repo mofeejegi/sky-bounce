@@ -131,6 +131,58 @@ const PARTS = [
   { name: 'part_head', h: 220 }, { name: 'part_torso', h: 320 }, { name: 'part_upperarm', h: 200 },
   { name: 'part_forearm', h: 240 }, { name: 'part_thigh', h: 220 }, { name: 'part_shin', h: 280 },
 ];
+// The forearm and the lower leg are painted in one piece with the hand and the boot. Each is cut in two at
+// the wrist or the ankle, so that hands and feet can move: (x, y) is the joint and r half the limb's
+// thickness there, in pixels of the finished piece. Both halves keep a full disc round the joint, so
+// however far they are bent there is no gap: the paint there is one plain colour. The back of the heel
+// begins a little above the ankle: what sticks out beside the disc in the last (heel) rows goes with the boot.
+const JOINTS = {
+  part_forearm: { lower: 'part_hand', x: 23.5, y: 160, r: 12.5 },
+  part_shin: { lower: 'part_foot', x: 36, y: 208, r: 16, heel: 7 },
+};
+function splitAtJoint(img, { x: cx, y: cy, r, heel = 0 }) {
+  const upper = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  const lower = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const disc = Math.min(1, Math.max(0, r + 0.5 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy)));
+    const o = (y * img.width + x) * 4 + 3;
+    const beside = y + 0.5 > cy - heel && cx - (x + 0.5) > r;
+    if (y + 0.5 > cy || beside) upper.data[o] *= disc; else lower.data[o] *= disc;
+  }
+  const top = Math.round(cy - r - 1);
+  return [upper, crop(lower, 0, top, img.width, img.height - top)];
+}
+// Her jacket is painted as an empty bell, seen from a little below: the cloth with its cream hem, and past the
+// hem the dark inside of its back. Her legs go up into it, so the two are cut apart: the cloth is drawn over her
+// legs and the inside behind them. Of the inside only what shows where the jacket falls open in front is kept;
+// the rest would be a view up into the jacket, and everything else in the game is seen from above.
+// `open` is how far up the jacket falls open, `level` where the inside is cut off, and `lowest` how far down the
+// hem goes (at the sides it was painted curling round to the back), in pixels of the finished piece.
+const LINING = { open: 200, level: 280, soft: 5, lowest: 287 };
+function splitLining(img) {
+  const { width: w, height: h } = img;
+  const cloth = { width: w, height: h, data: new Uint8ClampedArray(img.data) };
+  const inside = { width: w, height: h, data: new Uint8ClampedArray(img.data) };
+  const cream = (x, y) => { const o = (y * w + x) * 4; return img.data[o + 3] > 200 && img.data[o] > 184 && img.data[o + 1] > 130; };
+  for (let x = 0; x < w; x++) {
+    // up from the bottom to the hem: the first cream that is more than a glint
+    let hem = h - 1;
+    while (hem > LINING.open && !(cream(x, hem) && cream(x, hem - 2) && cream(x, hem - 4))) hem--;
+    hem = Math.min(hem, LINING.lowest);
+    for (let y = LINING.open; y < h; y++) {
+      const o = (y * w + x) * 4 + 3;
+      if (y > hem) cloth.data[o] *= Math.max(0, 1 - (y - hem) / 3); // (with a trace of the dark line under the hem)
+      inside.data[o] *= y < hem - 6 ? 0 : Math.min(1, Math.max(0, (LINING.level - y) / LINING.soft));
+    }
+  }
+  inside.data.fill(0, 0, LINING.open * w * 4);
+  return [cloth, inside];
+}
+function saveTorso(name, img) {
+  const [cloth, inside] = splitLining(img);
+  save(name, cloth);
+  save(`${name}_inside`, inside);
+}
 if (want('parts') && have('parts_a')) {
   console.log('parts');
   const sheet = keyMagenta(readPng(path.join(RAW, 'parts_a.png')));
@@ -141,8 +193,28 @@ if (want('parts') && have('parts_a')) {
     for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) one.data[px * 4 + 3] = 0;
     const cut = crop(one, sh.x - 2, sh.y - 2, sh.w + 4, sh.h + 4);
     const scale = part.h / cut.height;
-    save(part.name, resize(cut, Math.round(cut.width * scale), part.h));
+    const piece = resize(cut, Math.round(cut.width * scale), part.h);
     console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y})`);
+    const joint = JOINTS[part.name];
+    if (part.name === 'part_torso') { saveTorso(part.name, piece); return; }
+    if (!joint) { save(part.name, piece); return; }
+    const [upper, lower] = splitAtJoint(piece, joint);
+    save(part.name, upper);
+    save(joint.lower, lower);
+    console.log(`    joint at (${(joint.x / piece.width).toFixed(3)}, ${(joint.y / piece.height).toFixed(3)}) of ${part.name}, (${(joint.x / lower.width).toFixed(3)}, ${((joint.r + 1) / lower.height).toFixed(3)}) of ${joint.lower}`);
+  });
+}
+
+// Her head and torso seen from straight in front, for the middle of a turn: two pieces in a row.
+const FRONT_PARTS = [{ name: 'part_head_front', h: 236 }, { name: 'part_torso_front', h: 320 }];
+if (want('parts') && have('parts_front')) {
+  const sheet = keyMagenta(readPng(path.join(RAW, 'parts_front.png')));
+  largestShapes(sheet, FRONT_PARTS.length).forEach((sh, i) => {
+    const one = { width: sheet.width, height: sheet.height, data: new Uint8ClampedArray(sheet.data) };
+    for (let px = 0; px < sh.mask.length; px++) if (!sh.mask[px]) one.data[px * 4 + 3] = 0;
+    const cut = crop(one, sh.x - 2, sh.y - 2, sh.w + 4, sh.h + 4);
+    const piece = resize(cut, Math.round(cut.width * FRONT_PARTS[i].h / cut.height), FRONT_PARTS[i].h);
+    if (FRONT_PARTS[i].name === 'part_torso_front') saveTorso(FRONT_PARTS[i].name, piece); else save(FRONT_PARTS[i].name, piece);
   });
 }
 
@@ -774,8 +846,7 @@ function hsv(r, g, b) {
 }
 function ramp(a, b, x) { return Math.max(0, Math.min(1, (x - a) / (b - a))); }
 // 0..1 membership. The scarf is a strong orange; skin is a paler, redder orange and the belt a darker one.
-const isScarf = (h, s, v) => ramp(23, 28, h) * ramp(58, 50, h) * ramp(0.72, 0.8, s) * ramp(0.4, 0.52, v);
-// The torso piece has no skin on it, so its cowl can be matched more loosely (its pale inner rim too).
+// (There is no skin on the torso pieces, so the cowl can be matched loosely, its pale inner rim too.)
 const isCowl = (h, s, v) => ramp(23, 28, h) * ramp(62, 54, h) * ramp(0.46, 0.56, s) * ramp(0.4, 0.52, v);
 // The jacket is a muted sage green; nothing else on her is green.
 const isJacket = (h, s, v) => ramp(47, 53, h) * ramp(150, 140, h) * ramp(0.14, 0.2, s);
@@ -850,21 +921,13 @@ function recoloured(img, mask, [r, g, b]) {
 
 if (want('masks') || !only.length) {
   console.log('masks');
-  const PX = POSES.out / 114; // pose canvases are 114 world units wide (PLAYER_SPRITE_SIZE)
-  const neck = (x, y) => [POSES.out / 2 + x * PX, POSES.out / 2 + y * PX]; // the Pose enum's neck positions
   const JOBS = [
     ['part_torso', 'scarf', isCowl, { seed: [80, 30], maxY: 0.4 }],
     ['part_torso', 'jacket', isJacket, {}],
     ['part_upperarm', 'jacket', isJacket, {}],
     ['part_forearm', 'jacket', isJacket, {}],
-    ['pose_turn_q_rise', 'scarf', isScarf, { seed: neck(-0.4, -14.5) }],
-    ['pose_turn_f_rise', 'scarf', isScarf, { seed: neck(0, -14.5) }],
-    ['pose_turn_q_fall', 'scarf', isScarf, { seed: neck(5.3, -10) }],
-    ['pose_turn_f_fall', 'scarf', isScarf, { seed: neck(0, -11.5) }],
-    ['pose_turn_q_rise', 'jacket', isJacket, {}],
-    ['pose_turn_f_rise', 'jacket', isJacket, {}],
-    ['pose_turn_q_fall', 'jacket', isJacket, {}],
-    ['pose_turn_f_fall', 'jacket', isJacket, {}],
+    ['part_torso_front', 'scarf', isCowl, { seed: [90, 40], maxY: 0.4 }],
+    ['part_torso_front', 'jacket', isJacket, {}],
   ];
   const tests = { scarf: [196, 48, 62], jacket: [126, 74, 146] };
   const reviewed = {};
