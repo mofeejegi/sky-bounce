@@ -19,10 +19,10 @@ It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026)
 The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and a half and walk away from.
 
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, against a ninety-second clock after a count of three. The score is how high she got.
-- **Quicker than the rest of the game.** The Dash runs a fifth faster, on a course of its own: a balloon field, falling meteors, a run of hoops and the launcher puzzle, one close after another.
-- **Then the Keeper comes.** Over the launchers a hunter with a net and a jetpack comes up after her, never more than three trampolines behind, until she reaches the cloud on top of the next balloons, where the seesaw is waiting for whoever is quick enough. If he catches her the turn is over: she keeps her height and loses the time that was left.
+- **A faster game on its own course.** The Dash runs 20% faster than the main game. The course has a balloon field, falling meteors, a run of hoops and the launcher puzzle.
+- **The Keeper.** After the launchers a hunter with a net and a jetpack chases her, at most three trampolines behind. He gives up when she reaches the cloud above the next balloons, which has the seesaw on it. If he catches her the turn ends there, and the height she reached is her score.
 - **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
-- **A fall is not the end.** It costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
+- **A fall costs two seconds.** Three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
 - **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, a turn nobody signs is left off, and a board can be cleared at the start of a day by holding a button down.
 - **A ghost to beat.** The run at the top of that world's board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
@@ -52,7 +52,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 
 - **Steering is the whole game.** She bounces automatically; you move her sideways in the air. Each trampoline's tilt shapes the next bounce.
 - **Perfects, a boost and a dash.** Landing in the middle is a PERFECT, and perfects in a row launch her higher. One mid-air boost per bounce catches a bad jump, and banked dashes dart her sideways.
-- **A fall is not the end.** A run only ends five trampolines below her highest landing.
+- **Room to recover.** A run ends when she drops five trampolines below her highest landing.
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
