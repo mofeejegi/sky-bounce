@@ -4,6 +4,7 @@ import app.skybounce.core.Dash
 import app.skybounce.core.RunStatus
 import app.skybounce.game.GameController
 import app.skybounce.game.Overlay
+import app.skybounce.game.Screen
 import app.skybounce.platform.MemoryStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +51,30 @@ class DashKeeperTest {
         assertEquals(c.raceOut, c.raceSeconds, "the clock stays where it stopped")
         c.playRace(1)
         assertEquals(-1, c.raceOut, "the next turn starts clean")
+    }
+
+    @Test fun atAStandTheCardWaitsForInitialsAndOnlyThenGoesBack() {
+        val c = GameController(MemoryStore(), now = { 0L }, event = true)
+        c.playRace(1)
+        while (c.raceCount > 0) c.frame(frame)
+        c.run.configure(Dash.config(0).copy(startLevel = HIS)); c.run.start()
+        c.wait(30.0) { c.overlay is Overlay.DashOver }
+        assertEquals(0, c.entryPlayer, "the turn makes the empty board, so it asks for initials")
+        fun leave(seconds: Int) = repeat(seconds * 60) { c.frame(frame) }
+        // nobody touches it, then a letter is typed and it is left again
+        leave(120)
+        assertTrue(c.overlay is Overlay.DashOver && c.entryPlayer == 0, "still asking after two minutes")
+        c.typeInitial('S')
+        leave(120)
+        assertTrue(c.overlay is Overlay.DashOver && c.entryPlayer == 0 && c.entryName == "S", "and with a letter typed")
+        assertEquals(0, c.board.entries.size, "nothing goes on the board by itself")
+        c.confirmInitials()
+        assertEquals("SAA", c.board.entries.single().name)
+        // with nothing left to ask, the stand is made ready for the next visitor
+        leave(20)
+        assertTrue(c.overlay is Overlay.DashOver, "time to see the board")
+        leave(10)
+        assertEquals(Screen.Dash, c.screen)
     }
 
     @Test fun theOtherPlayerClimbsOnAfterACatch() {

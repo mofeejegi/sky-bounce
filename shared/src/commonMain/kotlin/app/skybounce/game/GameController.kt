@@ -691,7 +691,7 @@ class GameController(
     /** True while the game is paused. (With one of two players caught, only the other's run can be.) */
     private val halted: Boolean get() = run.status == RunStatus.Paused || rival?.run?.status == RunStatus.Paused
     private val trace = DashTrace()
-    /** Seconds since anybody touched anything on the Dash's result card. At a stand, a card left alone goes back to the start. */
+    /** Seconds since anybody touched anything on the Dash's result card. At a stand, a card left alone goes back to the start, unless it is asking for initials. */
     private var raceIdle = 0f
 
     /** Where the ghost of the board's best turn is now, in world units, or null when there is none to show. */
@@ -779,7 +779,8 @@ class GameController(
         val r = race ?: return
         if (overlay is Overlay.DashOver) {
             raceIdle += dt.toFloat()
-            if (event && raceIdle > EVENT_IDLE) open(Screen.Dash)
+            // (never while it is asking for initials: that waits for whoever made the turn, however long they take)
+            if (event && entryPlayer < 0 && raceIdle > EVENT_IDLE) open(Screen.Dash)
             return
         }
         if (raceDone) return
@@ -1178,7 +1179,7 @@ fun miniClock(centis: Int): String = "${centis / 100}.${(centis % 100).toString(
 /** How long a run that ended in the Keeper's net waits before its results appear: time to see her caught and struggling in it. */
 private const val CAUGHT_HOLD = 2.4f
 
-/** At a stand, a result card nobody has touched for this many seconds gives way to the Dash's start screen. */
+/** At a stand, a result card with nothing left to ask, untouched for this many seconds, gives way to the Dash's start screen. */
 private const val EVENT_IDLE = 25f
 
 /** How many earlier places of the Dash's ghost are drawn behind it, as a fading streak. */

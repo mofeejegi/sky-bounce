@@ -164,6 +164,11 @@ data class Config(
      */
     val gapFrom: Int = 4,
     val gapShare: Double = 0.16,
+    /**
+     * Trampolines a course has set out itself: what stands at a level (counted from the foot of its zone),
+     * whatever its tier. For the Dash, which is over long before the tiers bring any of the new kinds.
+     */
+    val bedsAt: Map<Int, BedType> = emptyMap(),
 
     // Zones: a new one every [zoneLengthMeters] of best-landing altitude. Zone names come from [worlds]:
     // a run climbs through its starting world's zones, then arrives at the next world, and so on round.

@@ -575,18 +575,20 @@ private fun keyCheck(out: File) {
 
 /** What goes on the Dash's board, and what takes it off (-Ponly=board runs just this). */
 private fun boardCheck(out: File) {
-    // at a stand, a turn nobody put a letter to is walked away from: no row, and no ghost
+    // at a stand too, a turn that is asked for initials waits for them; gone BACK from without a letter, it leaves no row and no ghost
     Shot(out, 1280, 800, touch = false, event = true).apply {
         fun turn() { controller.playRace(1); skip(60 * 95, until = { controller.overlay is Overlay.DashOver }); check(controller.entryPlayer == 0) { "a turn of ${controller.run.score} m is not asked for initials" } }
         turn(); run(5, auto = false); save("board_0_asked")
         controller.confirmInitials()
         check(controller.entryPlayer == 0 && controller.board.entries.isEmpty()) { "no letters went on the board as ${controller.board.encode()}" }
-        skip(60 * 26, auto = false, until = { controller.screen == Screen.Dash })
-        check(controller.screen == Screen.Dash && controller.board.entries.isEmpty()) { "after a walk-away: ${controller.screen}, board ${controller.board.encode()}" }
+        skip(60 * 40, auto = false)
+        check(controller.overlay is Overlay.DashOver && controller.entryPlayer == 0) { "left alone, the card did not wait for its initials: ${controller.screen}" }
+        controller.back()
+        check(controller.screen == Screen.Dash && controller.board.entries.isEmpty()) { "after going back: ${controller.screen}, board ${controller.board.encode()}" }
         // letters begun are somebody's: that turn is kept
         turn(); controller.typeInitial('M'); controller.typeInitial('O')
-        skip(60 * 26, auto = false, until = { controller.screen == Screen.Dash })
-        check(controller.board.entries.map { it.name } == listOf("MOA")) { "after two letters and a walk-away: ${controller.board.encode()}" }
+        controller.back()
+        check(controller.board.entries.map { it.name } == listOf("MOA")) { "after two letters and going back: ${controller.board.encode()}" }
         // and a turn can be left off on purpose
         turn(); controller.skipInitials(); run(10, auto = false); save("board_1_skipped")
         check(controller.board.entries.size == 1 && controller.entryPlayer < 0) { "a skipped turn is on the board: ${controller.board.encode()}" }

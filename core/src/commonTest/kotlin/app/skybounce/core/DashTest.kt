@@ -100,6 +100,41 @@ class DashTest {
         }
     }
 
+    @Test fun theTrickyTrampolinesAreOnTheCourse() {
+        for (world in 0 until Profile.WORLDS) {
+            val run = Run().also { it.configure(Dash.config(world)); it.start() }
+            val plain = Run().also { it.configure(Dash.config(world).copy(bedsAt = emptyMap())); it.start() }
+            val tricky = (0..170).filter { run.pieceAt(it) < 0 && !run.liftGapAt(it) && run.bedTypeFor(it).let { t -> t == BedType.Blink || t == BedType.Bumper } }
+            assertEquals(Dash.TRICKY.keys.sorted(), tricky, "world $world: all of them are trampolines she meets, and there are no others")
+            assertTrue(tricky.first() > run.pieceFirstLevel(1), "world $world: none in the first two stretches")
+            for (i in tricky) {
+                // (where every second trampoline drifts one of them may take a drifting one's place)
+                assertTrue(plain.bedTypeFor(i).let { it == BedType.Normal || it == BedType.Drift }, "world $world: $i was ${plain.bedTypeFor(i)}")
+                if (run.bedTypeFor(i) == BedType.Blink) assertTrue(run.pieceAt(i - 1) < 0 && run.bedTypeFor(i - 1) != BedType.Blink, "world $world: a steady one under $i")
+            }
+            for (k in Dash.KEEPER_FIELDS) {
+                val first = run.pieceFirstLevel(k)
+                val chase = first - Dash.KEEPER_RUN_UP until first
+                assertEquals(3, chase.count { run.bedTypeFor(it) == BedType.Blink }, "world $world, field $k")
+                assertEquals(2, chase.count { run.bedTypeFor(it) == BedType.Bumper }, "world $world, field $k")
+                assertTrue(chase.first !in tricky, "world $world: a steady one where he appears")
+            }
+        }
+        // and nothing of it reaches the rest of the game
+        assertTrue(Config().bedsAt.isEmpty())
+    }
+
+    @Test fun aSmallTrampolineIsSmallAndThrowsHerHigher() {
+        val level = Dash.TRICKY.entries.first { it.value == BedType.Bumper }.key
+        val run = Run().also { it.configure(Dash.config().copy(startLevel = level - 1)); it.start() }
+        val small = run.platforms.first { it.i == level }
+        assertTrue(small.w < run.platforms.first { it.i == level - 1 }.w * 0.6, "${small.w} wide")
+        // dropped on its middle
+        run.player.x = small.x; run.player.y = small.y - 60; run.player.vx = 0.0; run.player.vy = 100.0
+        while (run.bounces == 0) run.step()
+        assertTrue(-run.player.vy > run.cfg.launchNormal * 1.15, "off its middle at ${-run.player.vy}")
+    }
+
     @Test fun theKeeperHasHisPlacesOnTheCourse() {
         val run = Run().also { it.configure(Dash.config()); it.start() }
         val cloud = run.pieceFirstLevel(2) + run.pieceLevels(2) - 1

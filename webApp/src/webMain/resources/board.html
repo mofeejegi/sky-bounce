@@ -114,7 +114,7 @@
 
             /** The board of world [w] from the browser's storage, under the names the game gives them (dashBoardKey). */
             function read(w) {
-                try { return parse(localStorage.getItem("skybounce-dash2-board" + (w ? "-" + w : ""))); } catch (e) { return []; }
+                try { return parse(localStorage.getItem("skybounce-dash3-board" + (w ? "-" + w : ""))); } catch (e) { return []; }
             }
             /** "MOF:1109,KAY:982" (DashBoard.encode). Anything unreadable is left out. */
             function parse(text) {

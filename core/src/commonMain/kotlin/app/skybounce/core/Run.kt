@@ -864,6 +864,7 @@ class Run(cfg: Config = Config()) {
 
     fun bedTypeFor(i: Int): BedType {
         if (liftTop(i)) return BedType.Normal
+        if (cfg.bedsAt.isNotEmpty()) cfg.bedsAt[i - slotStartLevel(zoneSlot(i))]?.let { return it }
         val t = tier(i)
         val driftEvery = cfg.worlds[worldAt(i)].driftEvery.takeIf { it > 0 } ?: if (t >= cfg.tierDriftFrom) cfg.tierDriftEvery else cfg.driftEvery
         return when {

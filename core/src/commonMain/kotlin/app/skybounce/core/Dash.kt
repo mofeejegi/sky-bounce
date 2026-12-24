@@ -52,6 +52,21 @@ object Dash {
     val KEEPER_FIELDS = listOf(3, 5)
 
     /**
+     * The trampolines of the course that come and go ([BedType.Blink]) and the small ones ([BedType.Bumper]), by
+     * level, the same in every world. A run has them from its third and fourth zones on, much higher than a turn
+     * gets. One of each is met before the hoops, where missing it costs a bounce. The rest are nearly all on the
+     * Keeper's two stretches, where it costs the lead on him. None is where he appears, and there is always a
+     * steady one under one that comes and goes. The first two stretches have none.
+     */
+    val TRICKY: Map<Int, BedType> = mapOf(
+        43 to BedType.Blink, 47 to BedType.Bumper,
+        67 to BedType.Bumper, 71 to BedType.Blink, 73 to BedType.Bumper, 74 to BedType.Blink, 79 to BedType.Blink,
+        101 to BedType.Blink, 103 to BedType.Bumper,
+        125 to BedType.Bumper, 127 to BedType.Blink, 130 to BedType.Bumper, 131 to BedType.Blink, 134 to BedType.Blink,
+        151 to BedType.Bumper, 155 to BedType.Blink,
+    )
+
+    /**
      * The Dash's sky in [world]: that world from its first trampoline, with its own gravity, air and
      * ground, a fixed seed and nothing bought. Every world is open here, whatever a profile has unlocked.
      */
@@ -60,6 +75,7 @@ object Dash {
         startWorld = world.coerceIn(0, base.worlds.size - 1), startLevel = 0,
         boost = true,
         pieces = COURSE,
+        bedsAt = TRICKY,
         lift = base.lift.copy(liftPieces = listOf(LAUNCHERS, SEESAW)),
         seesaw = base.seesaw.copy(seesawPieces = listOf(SEESAW)),
         tempo = TEMPO,
