@@ -5,8 +5,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The 90-Second Dash: one fixed sky for each world, the same for everybody, climbed against the clock. A turn always
- * lasts [SECONDS]; the score is the highest she got. A fall never ends it: [DashCatch] carries her back
+ * The 90-Second Dash: one fixed sky for each world, the same for everybody, climbed against the clock. A turn
+ * lasts [SECONDS] by the watch ([Run.clock]), or until the Keeper catches her: he comes after her in the
+ * [KEEPER_FIELDS] of the [COURSE]. The score is the highest she got, caught or not. A fall never ends it: [DashCatch] carries her back
  * to the highest thing she reached and holds her over it for [HOLD] seconds, which costs time. Nothing of a profile goes into it:
  * no upgrades, no head start, no record ribbon, so two people on one machine, or a queue of people at
  * a stand, all play exactly the same turn.
@@ -20,6 +21,35 @@ object Dash {
     /** How long she is then held over her trampoline before she is let go, in seconds. The clock keeps running. */
     const val HOLD = 2.0
     const val SEED = 90_210L
+    /** Everything in a turn runs this many times as fast as in the rest of the game: the bounces are as high, and quicker. */
+    const val TEMPO = 1.2
+    /** The Keeper is never more levels than this behind her. */
+    const val KEEPER_GAP = 3
+    /** How many levels below a balloon field he comes after her: the third trampoline of the long stretch under it. */
+    const val KEEPER_RUN_UP = 14
+
+    /**
+     * The sections of a turn, one after another with a few trampolines between them: no rising air, and
+     * the balloon fields and meteor showers are much shorter than a run's, so that all of it is within
+     * reach of ninety seconds. The launcher puzzle is on the hoop run's cloud, as it is in a run. After it
+     * comes the longest stretch of trampolines, up into balloons: that is where the Keeper is, and the
+     * cloud at the top is where he gives up. On that cloud is the seesaw, near the end of a quick turn.
+     * Whoever is quicker still gets meteors and the Keeper once more.
+     */
+    val COURSE: List<PieceSpec> = listOf(
+        PieceSpec(7, 12, SetPiece.Balloons),
+        PieceSpec(26, 16, SetPiece.Meteors),
+        PieceSpec(49, 9, SetPiece.Hoops),
+        PieceSpec(80, 12, SetPiece.Balloons),
+        PieceSpec(105, 16, SetPiece.Meteors),
+        PieceSpec(137, 12, SetPiece.Balloons),
+        PieceSpec(156, 16, SetPiece.Meteors),
+    )
+    /** The section of the [COURSE] with the launcher puzzle on its cloud, and the one with the seesaw. */
+    const val LAUNCHERS = 2
+    const val SEESAW = 3
+    /** The balloon fields of the [COURSE] that the Keeper chases her into. */
+    val KEEPER_FIELDS = listOf(3, 5)
 
     /**
      * The Dash's sky in [world]: that world from its first trampoline, with its own gravity, air and
@@ -29,9 +59,18 @@ object Dash {
         seed = SEED,
         startWorld = world.coerceIn(0, base.worlds.size - 1), startLevel = 0,
         boost = true,
-        // the Keeper and a fall both end an ordinary run; nothing ends a turn but the clock
-        chase = base.chase.copy(chases = false),
+        pieces = COURSE,
+        lift = base.lift.copy(liftPieces = listOf(LAUNCHERS, SEESAW)),
+        seesaw = base.seesaw.copy(seesawPieces = listOf(SEESAW)),
+        tempo = TEMPO,
+        // he is as quick as he ever gets in a run, and closer behind her than he is there
+        chase = base.chase.copy(
+            chaseFields = KEEPER_FIELDS, chaseRunUp = KEEPER_RUN_UP, chaseFlies = true,
+            chasePace = base.chase.chasePaceMax, chasePaceStep = 0.0, chaseFar = KEEPER_GAP,
+        ),
         fallLevels = 400,
+        // a fall costs time and nothing else, so there is nothing for a safety balloon to save her from
+        balloonFirst = -1,
         bestToBeat = 0,
         keepsakesOwned = -1,
     )
@@ -81,7 +120,7 @@ class DashCatch {
         from = max(from, run.support)
         // (a slingshot body has hold of her while she swings round it, whichever way she is going)
         if (run.orbitSling != null || run.player.vy <= 0 || run.player.y / run.cfg.gap + from < Dash.FALL) return false
-        until = run.time + Dash.HOLD
+        until = run.time + Dash.HOLD * run.cfg.tempo
         run.held = true
         perch = run.perch(until).also { hang(run, it) }
         return true
@@ -92,7 +131,7 @@ class DashCatch {
         val p = run.player
         p.x = over.x(run.time); p.y = over.y(run.time) - over.above; p.vx = 0.0; p.vy = 0.0
         run.prevPlayer.x = p.x; run.prevPlayer.y = p.y
-        left = until - run.time
+        left = (until - run.time) / run.cfg.tempo
     }
 }
 

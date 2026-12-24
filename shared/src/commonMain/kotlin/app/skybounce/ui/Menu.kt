@@ -573,7 +573,7 @@ fun DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
     SubScreen("90-Second Dash", controller, art, scene = true) {
         Heading("How high can you get?", 23.sp)
         Spacer(Modifier.height(2.dp))
-        Body("Ninety seconds, one sky for everyone. A fall costs time, not the turn.")
+        Body("Ninety seconds, one sky for everyone. A fall costs time. If the Keeper catches you, it's over.")
         Spacer(Modifier.height(12.dp))
         // Every world is open here, whatever has been unlocked in the rest of the game: each has its own
         // gravity and air, so each is a different turn, with a board and a ghost of its own.

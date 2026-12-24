@@ -32,7 +32,7 @@ class DashFallTest {
     }
 
     @Test fun aFallAmongTheBalloonsIsOneWaitAndNoMore() {
-        for (world in 0 until 5) for (rows in 0..24) {
+        for (world in 0 until 5) for (rows in 0..Dash.COURSE.first { it.kind == SetPiece.Balloons }.levels - 2) {
             val c = fallInTheBalloons(world, rows)
             var waits = 0
             var before = 0f

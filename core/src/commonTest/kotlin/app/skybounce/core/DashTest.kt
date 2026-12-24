@@ -21,21 +21,142 @@ class DashTest {
         assertTrue(a.cfg.boost)
     }
 
-    @Test fun nothingButTheClockEndsATurn() {
-        // the pilot plays a whole turn in every world: the run is still going when the clock runs out
-        for (world in 0 until Profile.WORLDS) {
-            val cfg = Dash.config(world)
-            assertTrue(!cfg.chases, "no Keeper in a turn")
-            assertEquals(world, cfg.startWorld)
-            val run = Run().also { it.configure(cfg); it.start() }
-            val events = ArrayList<GameEvent>()
-            var step = 0
-            while (run.time < Dash.SECONDS) {
-                run.step(autopilot(run, step++), cfg.fixedStep, events)
-                assertEquals(RunStatus.Playing, run.status, "world $world at ${run.time} s")
-            }
-            assertTrue(run.score > 50, "the pilot climbs in a turn in world $world: ${run.score} m")
+    /** The Dash's sky, with or without the Keeper in it. */
+    private fun dash(world: Int, keeper: Boolean): Config = Dash.config(world).let { if (keeper) it else it.copy(chase = it.chase.copy(chases = false)) }
+
+    /** The pilot plays a turn in [world], beginning on level [from]; [each] sees every step. Returns the run as the turn left it, and all that happened. */
+    private fun turn(world: Int, keeper: Boolean = true, from: Int = 0, each: (Run) -> Unit = {}): Pair<Run, List<GameEvent>> {
+        val run = Run().also { it.configure(dash(world, keeper).copy(startLevel = from)); it.start() }
+        val falls = DashCatch()
+        val events = ArrayList<GameEvent>()
+        var step = 0
+        while (run.clock < Dash.SECONDS && run.status == RunStatus.Playing) {
+            run.step(if (run.held) StepInput() else autopilot(run, step), run.cfg.fixedStep, events)
+            step++
+            if (run.status == RunStatus.Playing) falls.follow(run)
+            each(run)
         }
+        return run to events
+    }
+
+    @Test fun nothingButTheClockAndTheKeeperEndsATurn() {
+        for (world in 0 until Profile.WORLDS) {
+            val (left, _) = turn(world, keeper = false)
+            assertEquals(RunStatus.Playing, left.status, "world $world, left alone: still going when the clock runs out")
+            assertEquals(world, left.cfg.startWorld)
+            assertTrue(left.score > 500, "the pilot climbs in a turn in world $world: ${left.score} m")
+            val (run, events) = turn(world)
+            if (run.status == RunStatus.Over) {
+                assertTrue(events.any { it is GameEvent.ChaseCaught }, "world $world: ended by the Keeper")
+                assertTrue(run.score > 600, "world $world: she keeps her height (${run.score} m) at ${run.clock} s")
+            }
+        }
+    }
+
+    @Test fun theSkyRunsFasterAndNoHigher() {
+        // from the start to the first landing, straight up and down, and how high that carries her
+        fun hop(cfg: Config): Pair<Double, Int> {
+            val run = Run().also { it.configure(cfg); it.start() }
+            var top = 0.0; var steps = 0
+            while (run.bounces < 1) { run.step(); steps++; top = minOf(top, run.player.y) }
+            return top to steps
+        }
+        val (high, slow) = hop(Config())
+        val (same, quick) = hop(Dash.config())
+        assertEquals(high, same, 1.5, "as high")
+        assertEquals(Dash.TEMPO, slow.toDouble() / quick, 0.02, "in less time")
+        // sixty steps are half a second on the watch, whatever the sky's own time says
+        val run = Run().also { it.configure(Dash.config()); it.start() }
+        repeat(60) { run.step() }
+        assertEquals(0.5, run.clock, 1e-9)
+        assertEquals(0.5 * Dash.TEMPO, run.time, 1e-9)
+    }
+
+    @Test fun theCourseIsAllThereAndInReach() {
+        val run = Run().also { it.configure(Dash.config()); it.start() }
+        val kinds = Dash.COURSE.indices.map { run.pieceKind(it) }
+        assertTrue(SetPiece.Thermal !in kinds, "no rising air")
+        assertEquals(listOf(SetPiece.Balloons, SetPiece.Meteors, SetPiece.Hoops), kinds.take(3))
+        assertEquals(1, kinds.count { it == SetPiece.Hoops }, "one hoop run, and one launcher puzzle on its cloud")
+        for (p in 1 until Dash.COURSE.size) assertTrue(run.pieceFirstLevel(p) > run.pieceFirstLevel(p - 1) + run.pieceLevels(p - 1) + 2, "trampolines before section $p")
+        // seven trampolines before the balloons, the meteors and the hoops, both times round
+        fun stretch(p: Int) = generateSequence(run.pieceFirstLevel(p) - 1) { it - 1 }.takeWhile { it >= 0 && run.pieceAt(it) < 0 && !run.liftGapAt(it) }.count()
+        assertEquals(listOf(7, 7, 7, 16, 7, 16, 7), Dash.COURSE.indices.map { stretch(it) })
+        // the launcher puzzle on the hoop run's cloud, at its easiest: seven levels
+        val cloud = run.pieceFirstLevel(2) + run.pieceLevels(2) - 1
+        assertTrue(run.liftCloud(cloud) && !run.seesawCloud(cloud))
+        assertEquals(7, run.liftGapOf(cloud))
+        // and the seesaw late on, on the cloud where the Keeper gives up, with the same seven levels above it
+        val late = run.pieceFirstLevel(Dash.SEESAW) + run.pieceLevels(Dash.SEESAW) - 1
+        assertTrue(Dash.SEESAW == Dash.KEEPER_FIELDS[0] && run.seesawCloud(late) && run.liftGapOf(late) == 7)
+        assertEquals(listOf(cloud, late), (0..170).filter { run.liftCloud(it) }, "each puzzle once")
+        val there = Run().also { it.configure(Dash.config().copy(startLevel = late)); it.start() }
+        assertTrue(there.seesaws.single().level == late && there.lifts.none { it.level == late })
+        // there is nothing for a safety balloon to do here, so none hangs anywhere
+        assertTrue((0..170).none { run.pickupFor(it) == PickupKind.Balloon })
+        for (world in 0 until Profile.WORLDS) {
+            val (played, _) = turn(world, keeper = false)
+            assertTrue(played.topLevel > cloud + 7, "world $world: past the first three sections and the puzzle (level ${played.topLevel})")
+        }
+    }
+
+    @Test fun theKeeperHasHisPlacesOnTheCourse() {
+        val run = Run().also { it.configure(Dash.config()); it.start() }
+        val cloud = run.pieceFirstLevel(2) + run.pieceLevels(2) - 1
+        assertEquals(cloud + run.liftGapOf(cloud) + 2, (0..170).first { run.chaseAt(it) >= 0 }, "he comes on the third trampoline over the launchers")
+        for (k in Dash.KEEPER_FIELDS) {
+            val first = run.pieceFirstLevel(k)
+            val last = first + run.pieceLevels(k) - 1
+            assertEquals(SetPiece.Balloons, run.pieceKind(k))
+            assertTrue(run.isCushion(last))
+            // trampolines all the way up to the balloons, more of them than anywhere else on the course
+            val stretch = generateSequence(first - 1) { it - 1 }.takeWhile { run.pieceAt(it) < 0 && !run.liftGapAt(it) }.count()
+            assertTrue(stretch >= 16, "field $k: $stretch trampolines under it")
+            assertEquals((first - Dash.KEEPER_RUN_UP until last).toList(), (first - 20..last + 5).filter { run.chaseAt(it) == k }, "field $k: from its run-up to under its cloud")
+        }
+    }
+
+    @Test fun theKeeperKeepsCloseAndGivesUpAtTheCloud() {
+        var escapes = 0
+        for (world in 0 until Profile.WORLDS) for (from in Dash.KEEPER_FIELDS.flatMap { k -> listOf(16, 15).map { Dash.COURSE[k].offset - it } }) {
+            var wasOn = false
+            var y = 0.0
+            val (run, events) = turn(world, from = from) { r ->
+                if (r.chasing) {
+                    assertTrue(r.chaseAt(r.topLevel) >= 0, "world $world: only in his own places (level ${r.topLevel})")
+                    // he is always making for a level no more than three below the last thing she bounced on
+                    // (held after a fall, or fallen below it, she is lower than that)
+                    if (!r.held && r.levelAt(r.player.y) >= r.support) assertTrue(r.support - r.chaseTo <= Dash.KEEPER_GAP + 1, "world $world: ${r.support - r.chaseTo} levels behind at ${r.clock} s")
+                    // and he gets there by flying: never from one place to another in a step
+                    if (wasOn) assertTrue(kotlin.math.abs(r.chaseY - y) < 25, "world $world: he jumped ${r.chaseY - y} at ${r.clock} s")
+                    y = r.chaseY
+                }
+                wasOn = r.chasing
+            }
+            val began = events.filterIsInstance<GameEvent.ChaseStarted>()
+            assertTrue(began.isNotEmpty(), "world $world from $from: he never came")
+            for (e in events.filterIsInstance<GameEvent.ChaseEnded>()) { escapes++; assertTrue(run.isCushion(e.level)) }
+            assertTrue(events.filterIsInstance<GameEvent.ChaseCaught>().none { it.saved })
+        }
+        assertTrue(escapes > 0, "the pilot got away from him at least once")
+    }
+
+    @Test fun aFallWhileHuntedCostsTheWaitAndNoMore() {
+        // she drops past him, is held over her trampoline, and he waits under it until she is let go
+        val from = Dash.COURSE[Dash.KEEPER_FIELDS[0]].offset - Dash.KEEPER_RUN_UP + 2
+        val run = Run().also { it.configure(Dash.config().copy(startLevel = from)); it.start() }
+        val falls = DashCatch()
+        while (!run.chasing) { run.step(); run.player.x = run.platforms.first { it.i == from }.x }
+        run.player.x = 40.0; run.player.y = -(run.support - Dash.FALL) * run.cfg.gap + 5.0; run.player.vy = 300.0
+        assertTrue(falls.follow(run), "caught by the clouds")
+        val began = run.clock
+        while (run.held) {
+            run.step()
+            assertEquals(RunStatus.Playing, run.status, "he cannot catch her while she is held")
+            falls.follow(run)
+        }
+        assertEquals(Dash.HOLD, run.clock - began, 0.03)
+        assertTrue(run.chasing && run.chaseTo <= run.support - 1, "he is under her (${run.chaseTo}, she is over ${run.support})")
     }
 
     /** Falls from [level] with nobody touching anything. Returns the waits it took to bounce on something again, or -1 if she never did. */
@@ -72,32 +193,52 @@ class DashTest {
         assertTrue(bad.isEmpty(), "${bad.size} falls were not one wait: ${bad.take(40)}")
     }
 
+    @Test fun aDriftingTrampolineIsUnderHerWhenSheIsLetGo() {
+        // it can drift further than half its mat while she comes down, and furthest where bounces are long
+        val bad = ArrayList<String>()
+        var tried = 0
+        for (world in 0 until Profile.WORLDS) for (level in Dash.FALL + 1..700) {
+            val run = Run().also { it.configure(Dash.config(world).copy(startLevel = level)); it.start() }
+            if (run.platforms.firstOrNull { it.i == level }?.type != BedType.Drift) continue
+            for (k in 0 until 4) {
+                tried++
+                val at = 3.0 + k * 1.7
+                val waits = fallFrom(world, level, at, if (level % 2 == 0) 60.0 else 700.0)
+                if (waits != 1) bad += "$world:$level@$at=$waits"
+            }
+        }
+        assertTrue(tried > 500, "$tried falls")
+        assertTrue(bad.isEmpty(), "${bad.size} of $tried falls were not one wait: ${bad.take(40)}")
+    }
+
     @Test fun aTurnFullOfFallsNeverStrandsHer() {
-        // A pilot who lets go of everything for three seconds in every twelve, for ten turns' worth of time.
-        // Let go after a fall, it waits for its first bounce (it would aim for the next trampoline up at once,
-        // and miss the one under it).
+        // A pilot who lets go of everything for three seconds in every twelve, for ten turns in each world,
+        // each begun higher up than the last. Let go after a fall, it waits for its first bounce (it would
+        // aim for the next trampoline up at once, and miss the one under it).
         for (world in 0 until Profile.WORLDS) {
-            val run = Run().also { it.configure(Dash.config(world)); it.start() }
-            val falls = DashCatch()
-            var step = 0
             var waits = 0
-            var landing = false
-            var bounces = 0
-            var lastBounce = 0.0
-            while (run.time < 900.0) {
-                val asleep = run.time % 12.0 > 9.0
-                run.step(if (asleep || landing) StepInput() else autopilot(run, step))
-                step++
-                assertEquals(RunStatus.Playing, run.status, "world $world, level ${run.topLevel}")
-                if (falls.follow(run)) { waits++; landing = true; bounces = run.bounces }
-                val rising = run.pieceAt(run.levelAt(run.player.y)).let { it >= 0 && run.pieceKind(it) == SetPiece.Thermal }
-                if (run.bounces != bounces) landing = false
-                if (run.bounces != bounces || rising || run.orbitSling != null) { bounces = run.bounces; lastBounce = run.time }
-                // (one fall and one wait, with time to come down in the lightest world)
-                assertTrue(run.time - lastBounce < Dash.HOLD + 8.0, "world $world, level ${run.topLevel}: nothing under her for ${run.time - lastBounce} s after $waits waits")
+            for (turn in 0 until 10) {
+                val run = Run().also { it.configure(dash(world, keeper = false).copy(startLevel = turn * 38)); it.start() }
+                val falls = DashCatch()
+                var step = 0
+                var landing = false
+                var bounces = 0
+                var lastBounce = 0.0
+                while (run.clock < Dash.SECONDS) {
+                    val asleep = (run.time + turn) % 12.0 > 9.0
+                    run.step(if (asleep || landing) StepInput() else autopilot(run, step))
+                    step++
+                    if (run.status == RunStatus.Over && run.seesaws.isNotEmpty()) break // (the seesaw's rock came down on her: that does end a turn)
+                    assertEquals(RunStatus.Playing, run.status, "world $world, level ${run.topLevel}")
+                    if (falls.follow(run)) { waits++; landing = true; bounces = run.bounces }
+                    val rising = run.pieceAt(run.levelAt(run.player.y)).let { it >= 0 && run.pieceKind(it) == SetPiece.Thermal }
+                    if (run.bounces != bounces) landing = false
+                    if (run.bounces != bounces || rising || run.orbitSling != null) { bounces = run.bounces; lastBounce = run.time }
+                    // (one fall and one wait, with time to come down in the lightest world)
+                    assertTrue(run.time - lastBounce < Dash.HOLD * Dash.TEMPO + 8.0, "world $world, level ${run.topLevel}: nothing under her for ${run.time - lastBounce} s after $waits waits")
+                }
             }
             assertTrue(waits > 5, "world $world: she fell $waits times")
-            println("world $world: level ${run.topLevel} in ${run.time.toInt()} s with $waits waits")
         }
     }
 

@@ -407,10 +407,14 @@ private fun DashCard(o: Overlay.DashOver, controller: GameController) {
                 ) {
                     Text(if (lead == i) "Player ${i + 1} wins" else if (lead < 0) "Player ${i + 1}, a draw" else "Player ${i + 1}", color = if (lead == i) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Heading("${grouped(o.scores[i])} m", 32.sp, maxLines = 1)
+                    val half = if (i == 0) controller else controller.rival
+                    val left = half?.raceOut ?: -1
+                    Text(if (left >= 0) "${if (half?.scene?.crushed == true) "Squashed" else "Caught"} with $left s left" else "Climbed to the end", color = if (left >= 0) Coral else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 }
             }
         } else {
             BigNumber("${grouped(o.scores[0])} m")
+            if (controller.raceOut >= 0) Text("${if (controller.scene.crushed) "The rock landed on you" else "The Keeper caught you"} with ${controller.raceOut} s left.", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             val place = controller.places[0]
             Text(
                 when {

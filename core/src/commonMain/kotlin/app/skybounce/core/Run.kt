@@ -150,6 +150,8 @@ class Run(cfg: Config = Config()) {
     /** What he will come down on: 0 a trampoline or a cloud, 1 the top of a balloon, 2 thin air. */
     var chaseKind = 0
         private set
+    /** The cloud where he gives up. */
+    private var chaseLast = 0
     private var chaseX0 = 0.0
     /** Where his feet were when he left for this bound, and where they will be when he comes down (world y). */
     var chaseFeet0 = 0.0
@@ -258,7 +260,9 @@ class Run(cfg: Config = Config()) {
     val dangerLineY: Double get() = (cfg.fallLevels - topLevel) * cfg.gap
     val deathCenterY: Double get() = dangerLineY + cfg.playerRadius
     val fallDepth: Int get() = clamp(floor(player.y / cfg.gap + topLevel), 0.0, cfg.fallLevels.toDouble()).toInt()
-    val timeScale: Double get() = if (slow > 0) cfg.slowFactor else 1.0
+    val timeScale: Double get() = cfg.tempo * (if (slow > 0) cfg.slowFactor else 1.0)
+    /** Seconds since the start by the watch: [time] is the sky's own, which runs [Config.tempo] times as fast. */
+    val clock: Double get() = time / cfg.tempo
     val wind: Double get() = levelAt(player.y).let { windFor(cfg.worlds[worldAt(it)], time, tier(it)) }
 
     /**
@@ -392,7 +396,8 @@ class Run(cfg: Config = Config()) {
     // ---- The seesaw puzzle ---------------------------------------------------------
 
     /** True for a puzzle cloud that carries the seesaw (see [SeesawRules]); the others carry the launcher puzzle. */
-    fun seesawCloud(i: Int): Boolean = cfg.seesaws && liftCloud(i) && zoneSlot(i) % cfg.seesawEvery == cfg.seesawTurn
+    fun seesawCloud(i: Int): Boolean = cfg.seesaws && liftCloud(i) &&
+        (if (cfg.seesawPieces.isEmpty()) zoneSlot(i) % cfg.seesawEvery == cfg.seesawTurn else pieceAt(i) % cfg.pieces.size in cfg.seesawPieces)
 
     /** Which end of [s] the point [x] is over: 1 the rock's, -1 hers. */
     fun seesawSide(s: Seesaw, x: Double): Int = if ((x - s.x) * s.rockSide >= 0) 1 else -1
@@ -628,6 +633,18 @@ class Run(cfg: Config = Config()) {
      */
     fun chasePaceIn(slot: Int): Double = if (!cfg.boost) cfg.chasePace else min(cfg.chasePaceMax, cfg.chasePace + cfg.chasePaceStep * ((slot - cfg.chaseFirst) / cfg.chaseEvery))
     val chasing: Boolean get() = chaseSlot >= 0
+    /** The set piece (its running number) whose chase she is in on landing level [level], or -1: from its run-up to under the cloud at its top. */
+    fun chaseAt(level: Int): Int {
+        if (!cfg.chases || !cfg.setPieces) return -1
+        val slot = zoneSlot(level)
+        val fields = cfg.chaseFields.ifEmpty { if (chaseIn(slot)) listOf(cfg.chasePiece) else return -1 }
+        for (k in fields) {
+            val piece = slot * cfg.pieces.size + k
+            val first = pieceFirstLevel(piece)
+            if (level >= first - cfg.chaseRunUp && level < first + pieceLevels(piece) - 1) return piece
+        }
+        return -1
+    }
     /** How far his body is from hers, in world units (only meaningful while [chasing]). */
     val chaseGap: Double get() = hypot(player.x - chaseX, player.y - chaseY)
 
@@ -678,6 +695,8 @@ class Run(cfg: Config = Config()) {
         var v = (if (dazed) c.chaseThrowVy else c.launchNormal) * spec.launch * pace
         if (!dazed && v * v / (2 * g) < rise + c.chaseClear) v = c.launchCharged * spec.launch * pace
         if (!dazed && v * v / (2 * g) < rise + c.chaseClear) v = c.chaseLeap * spec.launch * pace
+        // (further than any leap, which only the Dash asks of him: as hard a burn as it takes)
+        if (!dazed && v * v / (2 * g) < rise + c.chaseClear) v = sqrt(2 * g * (rise + c.chaseClear))
         chaseDur = v / g + sqrt(2 * max(0.0, v * v / (2 * g) - rise) / g)
         chaseX0 = x0; chaseFeet0 = feet0; chaseX1 = perchX; chaseFeet1 = perchY; chaseV = v; chaseG = g
         chaseFrom = from; chaseTo = to; chaseT = 0.0
@@ -712,17 +731,24 @@ class Run(cfg: Config = Config()) {
      * that has gone, a balloon she burst first) he has missed, and his jetpack carries him. Touching her
      * ends the run, safety balloon or not: a balloon is for falls only (with [Config.chaseBalloonSaves] on
      * he bursts one instead and is thrown back). It ends at the cloud.
+     *
+     * In the Dash he has places of his own on the course ([ChaseRules.chaseFields]). He keeps closer there, so
+     * close that he is in view all the time, and is never put nearer to her in one step: he flies
+     * ([ChaseRules.chaseFlies]). While she is held up after a fall he keeps [Config.chaseLead] levels
+     * under her and cannot catch her.
      */
     private fun chase(dt: Double, events: MutableList<GameEvent>) {
         val c = cfg
         val p = player
         if (chaseSlot < 0) {
             val slot = zoneSlot(topLevel)
-            if (slot == chaseSeen || !chaseIn(slot)) return
-            val last = chaseLastLevel(slot)
-            if (topLevel < chaseFirstLevel(slot) || topLevel >= last) return
+            if (held || (slot == chaseSeen && c.chaseFields.isEmpty())) return
+            val piece = chaseAt(topLevel)
+            if (piece < 0) return
+            val last = pieceFirstLevel(piece) + pieceLevels(piece) - 1
             chaseSlot = slot
             chaseSeen = slot
+            chaseLast = last
             events += GameEvent.ChaseStarted(topLevel, last)
             val to = topLevel - c.chaseLead
             bound(clamp(p.x, c.xMin, c.xMax), -(to - c.chaseRise) * c.gap, to - c.chaseRise, to, false, false, 2, events)
@@ -730,7 +756,7 @@ class Run(cfg: Config = Config()) {
             chasePrevX = chaseX; chasePrevY = chaseY
             return
         }
-        val last = chaseLastLevel(chaseSlot)
+        val last = chaseLast
         if (topLevel >= last) {
             chaseSlot = -1
             starCount += c.chaseStars
@@ -738,6 +764,12 @@ class Run(cfg: Config = Config()) {
             return
         }
         chaseT += dt
+        if (c.chaseFlies && !held && !chaseDazed && chaseT < chaseDur) {
+            // she has got further ahead than he lets her while he is in the air: his jetpack fires at once
+            val her = min(support, levelAt(p.y))
+            val feet = chaseY + c.chaseStand
+            if (her - chaseTo > c.chaseFar) bound(chaseX, feet, levelAt(feet), her - c.chaseFar, false, false, 2, events)
+        }
         if (chaseT >= chaseDur) {
             // he has come down: on what?
             var level = chaseTo
@@ -759,15 +791,21 @@ class Run(cfg: Config = Config()) {
             }
             // and where to next?
             val her = min(support, levelAt(p.y))
-            if (her - level > c.chaseFar) { level = her - c.chaseFar; feet = -level * c.gap; kind = 2 } // too far behind, at the foot of the view or below it: he is brought up
+            val far = her - level > c.chaseFar
+            if (far && !c.chaseFlies) { level = her - c.chaseFar; feet = -level * c.gap; kind = 2 } // too far behind, at the foot of the view or below it: he is brought up
             val gap = her - level
-            if (gap == 0) bound(x, feet, level, level, true, false, kind, events)
+            if (held) {
+                // she hangs over the highest thing she reached: he waits for her under it, bouncing where he is
+                val wait = levelAt(p.y) - 1 - c.chaseLead
+                bound(x, feet, level, if (wait > level + c.chaseFar) wait else level + (wait - level).coerceIn(-c.chaseDrop, 1), false, false, kind, events)
+            } else if (far) bound(x, feet, level, her - c.chaseFar + 1, false, false, kind, events)
+            else if (gap == 0) bound(x, feet, level, level, true, false, kind, events)
             else if (gap < 0) bound(x, feet, level, level + max(gap, -c.chaseDrop), false, false, kind, events)
             else bound(x, feet, level, level + 1, false, false, kind, events)
         }
         chasePrevX = chaseX; chasePrevY = chaseY
         placeChaser()
-        if (chaseDazed || hypot(p.x - chaseX, p.y - chaseY) >= c.chaseTouch) return
+        if (held || chaseDazed || hypot(p.x - chaseX, p.y - chaseY) >= c.chaseTouch) return
         if (min(support, levelAt(p.y)) - chaseFrom > c.chaseArm) return // too far below her to be more than a near miss
         if (balloon > 0 && c.chaseBalloonSaves) {
             // a safety balloon bursts in his face: she is carried up as by any balloon save, and he is thrown back down, dazed
@@ -812,9 +850,13 @@ class Run(cfg: Config = Config()) {
         return seed.toDouble() / 4294967296.0
     }
 
+    /** Where a drifting trampoline is at world time [t]. */
+    private fun driftAt(bed: Bed, t: Double): Double =
+        bed.base + sin(t * cfg.driftRate + bed.phase) * cfg.driftAmp * cfg.worlds[bed.world].driftAmp * bed.move
+
     internal fun applyPose(bed: Bed, t: Double) {
         when (bed.type) {
-            BedType.Drift -> bed.x = bed.base + sin(t * cfg.driftRate + bed.phase) * cfg.driftAmp * cfg.worlds[bed.world].driftAmp * bed.move
+            BedType.Drift -> bed.x = driftAt(bed, t)
             BedType.Rotate -> bed.a = sin(t * cfg.rotateRate + bed.phase) * cfg.rotateAmp * bed.move
             else -> {}
         }
@@ -1124,7 +1166,11 @@ class Run(cfg: Config = Config()) {
             best == balloon?.level -> { balloon.popped = false; Perch(PERCH_BALLOON, { balloon.x }, { balloon.y }, { balloon.level }) }
             best == hoop?.level -> { hoop.cool = 0.0; Perch(PERCH_HOOP, { hoop.x }, { hoop.y }, { hoop.level }) }
             best == sling?.level -> { sling.cool = 0.0; Perch(PERCH_BED, { sling.x }, { sling.y }, { sling.level }) }
-            else -> rock!!.let { m -> Perch(PERCH_BED, { m.x(it) }, { m.y(it) }, { levelAt(m.y(it)) }) }
+            else -> rock!!.let { m ->
+                // it travels sideways as it falls
+                val drop = perchDrop(levelAt(m.y(until)), m.speed)
+                Perch(PERCH_BED, { m.x(it + drop) }, { m.y(it) }, { levelAt(m.y(it)) })
+            }
         }
     }
 
@@ -1132,7 +1178,19 @@ class Run(cfg: Config = Config()) {
         bed.brokenAt = -1.0
         // (it comes back just before she is let go)
         if (bed.type == BedType.Blink) bed.phase = cfg.blinkPeriod - (until - BLINK_EARLY) % cfg.blinkPeriod
-        return Perch(PERCH_BED, { bed.x }, { bed.y }, { bed.i })
+        if (bed.type != BedType.Drift) return Perch(PERCH_BED, { bed.x }, { bed.y }, { bed.i })
+        val drop = perchDrop(bed.i, 0.0)
+        return Perch(PERCH_BED, { driftAt(bed, it + drop) }, { bed.y }, { bed.i })
+    }
+
+    /**
+     * How long she takes to come down from her perch on something at [level] that falls at [speed] itself.
+     * What moves sideways can go further than half its mat in that time, so she hangs over the place it will
+     * have got to by then, and not over where it is.
+     */
+    private fun perchDrop(level: Int, speed: Double): Double {
+        val g = cfg.gravity * cfg.worlds[worldAt(level)].gravity
+        return (speed + sqrt(speed * speed + 2 * g * (PERCH_BED - cfg.playerRadius))) / g
     }
 
     // ---- Actions --------------------------------------------------------------

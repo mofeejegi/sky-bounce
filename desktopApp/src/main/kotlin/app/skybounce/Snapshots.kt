@@ -662,12 +662,12 @@ private fun holdCheck(out: File) {
         controller.buttonSteer = 1
         skip(60 * 20, auto = false, until = { controller.raceHold > 0f })
         check(controller.raceHold > Dash.HOLD - 0.1) { "she never fell, or was not held: ${controller.raceHold}" }
-        val began = run.time; val top = run.topLevel; val y = run.player.y; val otherBounces = other.run.bounces
+        val began = run.clock; val top = run.topLevel; val y = run.player.y; val otherBounces = other.run.bounces
         controller.boost(); controller.dash(1)
         run(45, auto = false); save("dash_hold")
         check(run.player.y == y && controller.raceHold > 1f && controller.raceHold < 1.5f) { "moved while held: ${run.player.y} from $y, ${controller.raceHold} s left" }
         skip(60 * 5, auto = false, until = { controller.raceHold <= 0f })
-        val held = run.time - began
+        val held = run.clock - began
         check(held > Dash.HOLD - 0.03 && held < Dash.HOLD + 0.2) { "held for $held s" }
         run(20, auto = false)
         check(run.player.y > y && other.raceHold == 0f && other.run.bounces > otherBounces) { "not let go, or the other player waited too (${other.run.bounces - otherBounces} bounces)" }
@@ -679,8 +679,9 @@ private fun holdCheck(out: File) {
         skip(60 * 4)
         val run = controller.run
         val piece = (0 until 20).first { run.pieceKind(it) == kind }
-        run.configure(Dash.config(0).copy(startLevel = run.pieceFirstLevel(piece) + 10)); run.start()
+        run.configure(Dash.config(0).copy(startLevel = run.pieceFirstLevel(piece) + 6)); run.start()
         run(20, auto = false)
+        controller.clearInput() // (the pilot's last key: nobody steers from here on)
         run.player.x = 25.0; run.player.y = -(run.topLevel - 1.5) * run.cfg.gap; run.player.vx = 0.0; run.player.vy = 300.0
         skip(60 * 3, auto = false, until = { controller.raceHold > 0f })
         run(60, auto = false); save("dash_hold_${kind.name.lowercase()}")
@@ -688,6 +689,49 @@ private fun holdCheck(out: File) {
         skip(60 * 3, auto = false, until = { run.bounces > bounces })
         check(run.bounces > bounces && controller.raceHold == 0f) { "let go over $kind, she came down on nothing" }
         run(8, auto = false); save("dash_hold_${kind.name.lowercase()}_off")
+        close()
+    }
+}
+
+/** The Keeper in the Dash: arriving over the launchers, close behind her, his net, and the card, for one player and for two; then the cloud where he gives up, and its seesaw. */
+private fun huntShots(out: File) {
+    for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply {
+        controller.open(Screen.Dash); controller.playRace(1)
+        val run = controller.run
+        skip(60 * 80, until = { run.chasing || run.status != RunStatus.Playing })
+        println("hunt $name: he came at ${run.clock} s, she is on level ${run.topLevel}, ${run.score} m")
+        run(50); save("hunt_${name}_1_arrives")
+        run(70); save("hunt_${name}_2_behind")
+        // (she stops climbing and bounces on where she is: left alone, the wind up here blows her off)
+        fun stay() { if (!run.held) run.platforms.firstOrNull { it.i == run.support }?.let { run.player.x = it.x } }
+        run(1500, auto = false, until = { stay(); controller.scene.fiendNear > 0.45f || run.status != RunStatus.Playing }); save("hunt_${name}_3_close")
+        run(1500, auto = false, until = { stay(); run.status != RunStatus.Playing }); run(60, auto = false); save("hunt_${name}_4_caught")
+        println("hunt $name: caught ${controller.raceOut}, overlay ${controller.overlay}")
+        run(200, auto = false, until = { controller.overlay is Overlay.DashOver }); run(20, auto = false); save("hunt_${name}_5_card")
+        close()
+    }
+    Shot(out, 1280, 720, touch = false).apply {
+        controller.open(Screen.Dash); controller.playRace(2)
+        val other = controller.rival!!
+        skip(60 * 80, until = { controller.run.chasing })
+        run(60); save("hunt_two_1")
+        run(60 * 12, until = { other.run.status != RunStatus.Playing }); run(70); save("hunt_two_2_one_caught")
+        println("hunt two: caught ${controller.raceOut} and ${other.raceOut}, ${controller.raceSeconds} s left")
+        skip(60 * 30, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("hunt_two_3_card")
+        close()
+    }
+    val late = Dash.COURSE[Dash.SEESAW].let { it.offset + it.levels - 1 }
+    Shot(out, 390, 844, touch = true).apply {
+        controller.open(Screen.Dash); controller.playRace(1)
+        skip(60 * 10, until = { controller.raceCount == 0 })
+        val run = controller.run
+        run.configure(Dash.config(0).copy(startLevel = late - 1)); run.start()
+        skip(60 * 10, until = { run.chasing }); skip(60 * 10, until = { !run.chasing }); run(40); save("hunt_seesaw_1_he_gives_up")
+        println("hunt seesaw: he chases ${run.chasing}, she is on level ${run.topLevel} of a cloud at $late, ${run.status}")
+        run(150); save("hunt_seesaw_2")
+        val s = run.seesaws.first()
+        run(600, until = { run.topLevel > late }); save("hunt_seesaw_3_over")
+        println("hunt seesaw: thrown up to level ${run.topLevel} at ${run.clock} s, ${run.status}, the rock ${s.rockSide}")
         close()
     }
 }
@@ -1178,6 +1222,7 @@ fun main(args: Array<String>) {
     if (only != null && "board" in only) boardCheck(out)
     if (only == null || "dash" in only) dashShots(out)
     if (only == null || "dash" in only || "hold" in only) holdCheck(out)
+    if (only == null || "dash" in only || "hunt" in only) huntShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)

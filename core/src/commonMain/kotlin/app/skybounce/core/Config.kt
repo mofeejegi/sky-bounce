@@ -250,6 +250,11 @@ data class Config(
     val seesaw: SeesawRules = SeesawRules(),
 
     // Timing
+    /**
+     * How many times as fast the whole sky runs: every bounce is as high and carries as far as ever, and
+     * only takes that much less time. 1 but in the Dash. [Run.time] is the sky's time, [Run.clock] the time on a watch.
+     */
+    val tempo: Double = 1.0,
     val fixedStep: Double = 1.0 / 120.0,
     val maxFrameTime: Double = 0.25,
 ) {
@@ -290,6 +295,8 @@ data class Config(
     val chaseFirst: Int get() = chase.chaseFirst
     val chasePiece: Int get() = chase.chasePiece
     val chaseRunUp: Int get() = chase.chaseRunUp
+    val chaseFields: List<Int> get() = chase.chaseFields
+    val chaseFlies: Boolean get() = chase.chaseFlies
     val chaseLead: Int get() = chase.chaseLead
     val chasePace: Double get() = chase.chasePace
     val chasePaceStep: Double get() = chase.chasePaceStep
@@ -332,6 +339,7 @@ data class Config(
     val seesaws: Boolean get() = seesaw.seesaws
     val seesawEvery: Int get() = seesaw.seesawEvery
     val seesawTurn: Int get() = seesaw.seesawTurn
+    val seesawPieces: List<Int> get() = seesaw.seesawPieces
     val seesawHalf: Double get() = seesaw.seesawHalf
     val seesawPivot: Double get() = seesaw.seesawPivot
     val seesawSwing: Double get() = seesaw.seesawSwing
@@ -375,6 +383,8 @@ data class SeesawRules(
     /** Of every [seesawEvery] zones of a run, the one (counting from 0) whose puzzle is the seesaw; the launcher puzzle has the others. */
     val seesawEvery: Int = 2,
     val seesawTurn: Int = 1,
+    /** The Dash's: which of the [LiftRules.liftPieces] have the seesaw on their cloud. While there are any, they take the place of [seesawEvery]. */
+    val seesawPieces: List<Int> = emptyList(),
     val seesawHalf: Double = 150.0,
     val seesawPivot: Double = 62.0,
     val seesawSwing: Double = 52.0,
@@ -537,6 +547,12 @@ data class ChaseRules(
     val chaseFirst: Int = 2,
     val chasePiece: Int = 1,
     val chaseRunUp: Int = 16,
+    /**
+     * The Dash's chases: the balloon fields (places in [Config.pieces]) he comes after her in, each from
+     * [chaseRunUp] levels below the field to the cloud at its top. While there are any, they take the place of
+     * the one zone in [chaseEvery].
+     */
+    val chaseFields: List<Int> = emptyList(),
     val chaseLead: Int = 2,
     val chasePace: Double = 1.15,
     val chasePaceStep: Double = 0.05,
@@ -544,6 +560,11 @@ data class ChaseRules(
     val chaseRise: Int = 2,
     val chaseDrop: Int = 2,
     val chaseFar: Int = 4,
+    /**
+     * Left more than [chaseFar] behind, he flies up to there on his jetpack from wherever he is, instead of
+     * being put there out of sight below the view. For the Dash, where [chaseFar] is well inside the view.
+     */
+    val chaseFlies: Boolean = false,
     val chaseThrow: Int = 3,
     /** Switched off: a safety balloon is for falls only, and he catches her whether she carries one or not. On, he bursts one instead and is thrown back. */
     val chaseBalloonSaves: Boolean = false,

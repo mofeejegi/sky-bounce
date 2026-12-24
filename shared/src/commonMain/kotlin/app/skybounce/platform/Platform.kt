@@ -25,10 +25,11 @@ const val BEST_KEY = "skybounce-best"
 
 /**
  * The 90-Second Dash's leaderboard for [world], and the run of whoever is at the top of it (its ghost).
- * Earth's are under the names used before each world had a board of its own.
+ * Earth's are the names without a number. (They are "dash2" since the Dash was given a course of its own
+ * and a quicker tempo: heights and ghosts from the sky before that cannot be compared with these.)
  */
-fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash-board" else "skybounce-dash-board-$world"
-fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash-ghost" else "skybounce-dash-ghost-$world"
+fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash2-board" else "skybounce-dash2-board-$world"
+fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash2-ghost" else "skybounce-dash2-ghost-$world"
 
 /**
  * True where the game was started for a stand at an event: it opens on the 90-Second Dash's start

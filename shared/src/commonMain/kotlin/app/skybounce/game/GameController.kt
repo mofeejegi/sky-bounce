@@ -280,6 +280,13 @@ class GameController(
     var dashWorld by mutableIntStateOf(0)
         private set
 
+    /**
+     * The second player's game in a two-player Dash: the same sky, in its own half of the window.
+     * (Above the init block, like the others here: preview() reads it.)
+     */
+    var rival by mutableStateOf<GameController?>(null)
+        private set
+
     init {
         preview()
     }
@@ -469,6 +476,8 @@ class GameController(
             overlay is Overlay.MiniOver -> restart()
             // (not at once: whoever was still pressing boost as the clock ran out should see the result)
             overlay is Overlay.DashOver -> { if (entryPlayer < 0 && raceIdle > 1.2f) restart() }
+            // (her turn has just ended early: whoever was still pressing boost should see how, and see the result)
+            raceOut >= 0 -> { if (halted) togglePause() }
             run.status == RunStatus.Over || run.status == RunStatus.Ready -> restart()
             run.status == RunStatus.Paused -> togglePause()
             else -> boost()
@@ -484,7 +493,7 @@ class GameController(
         screen == Screen.Dash -> { open(Screen.Menu); true }
         screen == Screen.Game && overlay is Overlay.DashOver -> { open(Screen.Dash); true }
         screen == Screen.Game && overlay is Overlay.MiniOver -> { open(Screen.Minis); true }
-        screen == Screen.Game && run.status == RunStatus.Over -> { open(Screen.Menu); true }
+        screen == Screen.Game && run.status == RunStatus.Over && race == null -> { open(Screen.Menu); true }
         screen == Screen.Game -> { togglePause(); true }
         else -> false
     }
@@ -661,9 +670,6 @@ class GameController(
     /** The turn of the Dash being played (or just ended), or null in every other run. */
     var race by mutableStateOf<Race?>(null)
         private set
-    /** The second player's game in a two-player Dash: the same sky, in its own half of the window. */
-    var rival by mutableStateOf<GameController?>(null)
-        private set
     /** The count before a turn starts (3, 2, 1), or 0 once it is under way. */
     var raceCount by mutableIntStateOf(0)
         private set
@@ -677,6 +683,13 @@ class GameController(
     /** True once this turn's clock has run out. */
     var raceDone = false
         private set
+    /** Whole seconds that were left when this player's turn ended early, in the Keeper's net or under the seesaw's rock, or -1. */
+    var raceOut = -1
+        private set
+    /** Seconds since then: what happened is seen before the result card appears. */
+    private var outFor = 0f
+    /** True while the game is paused. (With one of two players caught, only the other's run can be.) */
+    private val halted: Boolean get() = run.status == RunStatus.Paused || rival?.run?.status == RunStatus.Paused
     private val trace = DashTrace()
     /** Seconds since anybody touched anything on the Dash's result card. At a stand, a card left alone goes back to the start. */
     private var raceIdle = 0f
@@ -720,7 +733,7 @@ class GameController(
         daily = false
         demo = false
         race = Race(players)
-        raceDone = false; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
+        raceDone = false; raceOut = -1; outFor = 0f; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
         falls.reset()
         trace.clear()
@@ -750,7 +763,7 @@ class GameController(
     private fun endRace() {
         if (race == null) return
         while (entryPlayer >= 0) if (entryName.isEmpty()) nextEntry() else confirmInitials()
-        race = null; rival = null; raceDone = false; raceWait = 0f; raceCount = 0; ghost = null; falls.reset()
+        race = null; rival = null; raceDone = false; raceOut = -1; raceWait = 0f; raceCount = 0; ghost = null; falls.reset()
     }
 
     /** The count before the clock starts: she hangs over the first trampoline and nothing moves. */
@@ -769,18 +782,34 @@ class GameController(
             if (event && raceIdle > EVENT_IDLE) open(Screen.Dash)
             return
         }
-        if (raceDone || run.status != RunStatus.Playing) return
-        trace.record(run.time, run.player.x, run.player.y)
-        ghost = if (r.players == 1 && !guest) champion.at(run.time) else null
-        if (ghost != null) poseGhost(run.time, dt.toFloat())
+        if (raceDone) return
+        if (raceOut >= 0 && !halted) outFor += dt.toFloat()
+        val other = rival
+        if (!guest && other != null) {
+            // two players: a turn lasts as long as either is still climbing, on the clock of whoever that is
+            val clock = max(run.clock, other.run.clock)
+            tellTime(clock)
+            if (clock >= Dash.SECONDS || (outFor > CAUGHT_HOLD && other.outFor > CAUGHT_HOLD)) { finishRace(); return }
+        } else if (outFor > CAUGHT_HOLD && !guest) { finishRace(); return }
+        if (run.status != RunStatus.Playing) return
+        trace.record(run.clock, run.player.x, run.player.y)
+        ghost = if (r.players == 1 && !guest) champion.at(run.clock) else null
+        if (ghost != null) poseGhost(run.clock, dt.toFloat())
         val fromX = run.player.x.toFloat(); val fromY = run.player.y.toFloat()
         if (falls.follow(run)) {
             scene.whisk(fromX, fromY, run.player.x.toFloat(), run.player.y.toFloat())
             if (!guest) sound.play("save", 0.7f)
         }
-        val left = Dash.secondsLeft(run.time)
+        if (other == null) {
+            tellTime(run.clock)
+            if (run.clock >= Dash.SECONDS) finishRace()
+        }
+    }
+
+    /** Shows how long is left at [clock] seconds into a turn, with a tick for each of the last five. */
+    private fun tellTime(clock: Double) {
+        val left = Dash.secondsLeft(clock)
         if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
-        if (run.time >= Dash.SECONDS) finishRace()
     }
 
     /** Poses the ghost from its own motion at [time]: it goes through her jump cycle as she does, a bounce at a time. */
@@ -799,12 +828,13 @@ class GameController(
         }
     }
 
-    /** Time is up: stop the sky where it is and show how high each player got. */
+    /** Time is up, or nobody is still climbing: stop the sky where it is and show how high each player got. */
     private fun finishRace() {
         val r = race ?: return
         if (raceDone) return
         raceDone = true
-        raceSeconds = 0
+        // (with nobody left climbing the clock stays where it stopped)
+        if (max(run.clock, rival?.run?.clock ?: 0.0) >= Dash.SECONDS) raceSeconds = 0
         if (run.status == RunStatus.Playing) { run.togglePause(); stepper.reset() }
         clearInput()
         if (guest) return
@@ -819,7 +849,7 @@ class GameController(
         nextEntry()
         raceIdle = 0f
         overlay = Overlay.DashOver(scores)
-        scene.celebrate(run)
+        if (raceOut < 0) scene.celebrate(run)
         sound.play("mission", 0.9f)
         refreshHud()
     }
@@ -909,7 +939,7 @@ class GameController(
         val heights = if (race == null) emptyList() else over?.scores ?: listOfNotNull(run.score, rival?.run?.score)
         val scarves = listOfNotNull(profile.scarf, rival?.profile?.scarf).take(heights.size).map { "\"#" + (Catalog.scarves[it].front.toArgb() and 0xFFFFFF).toString(16).padStart(6, '0') + "\"" }
         return "{\"phase\":\"$phase\",\"world\":$dashWorld,\"board\":\"${board.encode()}\",\"heights\":$heights,\"scarves\":$scarves," +
-            "\"places\":${heights.indices.map { if (over != null) places[it] else -1 }},\"left\":$raceSeconds,\"count\":$raceCount,\"paused\":${over == null && race != null && run.status == RunStatus.Paused}}"
+            "\"places\":${heights.indices.map { if (over != null) places[it] else -1 }},\"left\":$raceSeconds,\"count\":$raceCount,\"paused\":${over == null && race != null && halted}}"
     }
 
     // ---- Tutorial ----------------------------------------------------------------
@@ -991,7 +1021,7 @@ class GameController(
     /** Called when the app goes to the background or loses focus. */
     fun pauseForLifecycle() {
         Tilt.listen(false)
-        if (run.status == RunStatus.Playing && !demo) togglePause()
+        if ((run.status == RunStatus.Playing || rival?.run?.status == RunStatus.Playing) && !demo) togglePause()
         sound.suspend()
     }
 
@@ -1049,8 +1079,8 @@ class GameController(
         // the music sits back behind the menus and a pause, and comes forward in a run
         sound.scene(when {
             screen != Screen.Game -> 0.75f
-            run.status == RunStatus.Paused -> 0.35f
-            run.status == RunStatus.Over -> 0.55f
+            halted -> 0.35f
+            run.status == RunStatus.Over && rival?.run?.status != RunStatus.Playing -> 0.55f
             else -> 1f
         })
         overPending?.let {
@@ -1059,13 +1089,16 @@ class GameController(
             else if (overDelay <= 0f) { overlay = it; overPending = null }
         }
         // while the fiend is after her the chase loop plays, through a pause too; it stops with the run
-        sound.chase = !demo && screen == Screen.Game && run.chasing && run.status != RunStatus.Over
+        sound.chase = !demo && screen == Screen.Game && (hunted || rival?.hunted == true)
         refreshHud()
         tellCrowd(dt.toFloat())
         frame++
         if (!showPath || demo || run.status != RunStatus.Playing || run.orbitSling != null) prediction = null
         else if (frame % 2L == 0L || prediction == null) prediction = run.predictPath(steer)
     }
+
+    /** True while the Keeper is after this player. */
+    private val hunted: Boolean get() = run.chasing && run.status != RunStatus.Over && !raceDone
 
     private fun refreshHud() {
         val ready = run.status == RunStatus.Ready
@@ -1076,7 +1109,7 @@ class GameController(
             runStars = run.starCount
         }
         val next = HudState(
-            status = run.status,
+            status = if (halted) RunStatus.Paused else run.status,
             combo = if (ready) 0 else run.combo,
             rescue = run.rescue,
             charged = run.charged,
@@ -1105,7 +1138,11 @@ class GameController(
                 is GameEvent.RunEnded -> {
                     val summary = progression.end(run)
                     // (a mini-game is not banked, so it has no summary: it has a card of its own)
-                    if (race != null) { finishRace(); continue } // (nothing but the clock should end a turn; if something does, it is over)
+                    if (race != null) {
+                        // the Keeper has her, or the rock came down on her: she keeps her height and loses the time that was left (see followRace)
+                        raceOut = Dash.secondsLeft(run.clock); outFor = 0f
+                        continue
+                    }
                     val over: Overlay? = if (summary != null) Overlay.GameOver(summary) else mini?.let { Overlay.MiniOver(it, false, 0, miniBest(it), false) }
                     // caught by the fiend: the results wait a moment, so that his net is seen coming down over her
                     if (over != null && scene.fiendMode == FiendMode.Caught) { overPending = over; overDelay = CAUGHT_HOLD }

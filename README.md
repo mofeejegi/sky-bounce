@@ -18,9 +18,11 @@ It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026)
 
 The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and a half and walk away from.
 
-- **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, for exactly ninety seconds after a count of three. The score is how high she got.
+- **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, against a ninety-second clock after a count of three. The score is how high she got.
+- **Quicker than the rest of the game.** The Dash runs a fifth faster, on a course of its own: a balloon field, falling meteors, a run of hoops and the launcher puzzle, one close after another.
+- **Then the Keeper comes.** Over the launchers a hunter with a net and a jetpack comes up after her, never more than three trampolines behind, until she reaches the cloud on top of the next balloons, where the seesaw is waiting for whoever is quick enough. If he catches her the turn is over: she keeps her height and loses the time that was left.
 - **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
-- **Nobody is knocked out early.** A fall costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
+- **A fall is not the end.** It costs time, never the turn: three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
 - **A board for each world.** A turn that makes its world's top ten asks for three initials. The ten best in each world are kept on that machine, a turn nobody signs is left off, and a board can be cleared at the start of a day by holding a button down.
 - **A ghost to beat.** The run at the top of that world's board is replayed beside the next player, as a pale shape with its initials that jumps, turns and dives as its player did, and its height is the ribbon across the sky.
 - **Two players, side by side.** On a desktop or in a browser with a keyboard, two people climb the same sky at once, each in their own half of the window: A D W S on the left, the arrow keys on the right.
