@@ -1,11 +1,14 @@
 package app.skybounce.game
 
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * What the Keeper is doing right now, as far as his body is concerned: set by [Scene] every frame and
@@ -22,8 +25,22 @@ class KeeperCues {
     /** He left something he could spring off (not thin air), and is coming down on something. */
     var sprung = false
     var landing = false
-    /** How far his feet are above the thing he has just left or is about to come down on (large when there is none). */
-    var clear = 999f
+    /**
+     * The top of the thing he has just left or is about to come down on, in the frame of his body as drawn (its
+     * middle at the origin, facing right): the line y = [ground] + [slope] * x. [ground] is large when there is none.
+     */
+    var ground = NOTHING
+    var slope = 0f
+    /** How far he is into a landing: 0 as his boots meet it, 1 at the bottom of his squat, and back to 0 as they leave it. */
+    var press = 0f
+    /** Which knee comes up first in this bound: they take turns. */
+    var otherLeg = false
+    /** How far he tips his head back to look at her, in degrees (positive = up). */
+    var look = 0f
+    /** His limbs are left behind when his sideways speed changes: how far, in degrees (positive = the way he faces). */
+    var drag = 0f
+    /** 1 = seen from the side he is painted from; 0 = straight from the front, half-way through turning round. */
+    var sideOn = 1f
     /** She is within reach: the net goes back over his shoulder ([reach]) and then comes over ([swipe]). */
     var reach = 0f
     var swipe = 0f
@@ -44,17 +61,21 @@ class KeeperCues {
     var tug = 0f
 
     fun reset() {
-        vy = 0f; vx = 0f; t = 99f; left = 99f; sprung = false; landing = false; clear = 999f
+        vy = 0f; vx = 0f; t = 99f; left = 99f; sprung = false; landing = false
+        ground = NOTHING; slope = 0f; press = 0f; otherLeg = false; look = 0f; drag = 0f; sideOn = 1f
         reach = 0f; swipe = 0f; lunge = 0f; jet = 0f; dazed = false; dazedT = 99f; missT = 99f; fist = 0f; caught = 0f; hold = 0f; tug = 0f
     }
+
+    companion object { const val NOTHING = 999f }
 }
 
 /**
  * The Keeper as a jointed character, the same way she is one ([Rig]): his body is drawn from separate
  * painted parts, and this class decides every joint angle on every frame. The angles are continuous
  * functions of the bound he is making and are spring-smoothed, so he moves at the display's frame rate
- * instead of stepping between whole-body paintings. The springs under his boots are a spring of their
- * own: flattened by a landing, they bounce back out and jiggle.
+ * instead of stepping between whole-body paintings. The spring under each boot is a spring of its own:
+ * it reaches down for a landing, is flattened by it, and bounces back out and jiggles. While a boot is on
+ * something it stays on it, flat to its slope, and the spring and then the knee make up the difference.
  *
  * Angles are in degrees, in the frame of his body as painted (facing right; the renderer mirrors him):
  * 0 = hanging straight down, 90 = pointing the way he faces, 180 = straight up, negative = behind him.
@@ -65,18 +86,21 @@ class KeeperCues {
 class KeeperRig {
     val cues = KeeperCues()
 
-    /** Current smoothed joint angles, indexed by the constants below. */
+    /** The joint angles as drawn, indexed by the constants below. */
     val angle = FloatArray(JOINTS)
+    /** The same before his boots are put on what is under them and before a turn: what the springs move. */
+    private val sprung = FloatArray(JOINTS)
     private val velocity = FloatArray(JOINTS)
     private val target = FloatArray(JOINTS)
     private val air = FloatArray(JOINTS)
     private val pose = FloatArray(JOINTS)
     private var started = false
 
-    /** How long the springs under his boots are, as a share of their full length. */
-    var boot = 1f
-        private set
-    private var bootV = 0f
+    /** How long the spring under each boot is, as a share of its full length (his left as painted, then his right). */
+    val boot = floatArrayOf(1f, 1f)
+    private val bootV = FloatArray(2)
+    /** How each boot is turned, in degrees, in the frame of his body: flat to the mat while it is on one. */
+    val sole = FloatArray(2)
 
     /** His face (0 scowling, 1 shouting, 2 gleeful, 3 dazed), the one before it, and how far the fade between them has gone. */
     var face = 0
@@ -86,30 +110,31 @@ class KeeperRig {
     var faceBlend = 1f
         private set
 
-    fun reset() { started = false; cues.reset(); boot = 1f; bootV = 0f; face = 0; lastFace = 0; faceBlend = 1f }
+    fun reset() {
+        started = false; cues.reset(); face = 0; lastFace = 0; faceBlend = 1f
+        for (i in 0..1) { boot[i] = 1f; bootV[i] = 0f; sole[i] = 0f }
+    }
 
     fun update(dt: Float, time: Float) {
         val c = cues
-        // 1. The bound itself, from his vertical speed: stretched tall on the way up, knees tucked and arms
-        //    spread at the top, arms up and the net trailing on the way down.
+        // 1. The bound itself, from his vertical speed: one knee driven up and the other leg trailing on the way
+        //    up, both tucked and his body curled over them at the top, legs reaching and arms flung up on the way
+        //    down. His knees take turns.
         sample(AIR_SPEEDS, AIR_POSES, c.vy, air)
+        if (c.otherLeg) {
+            val u = air[LEG_L_U]; val l = air[LEG_L_L]
+            air[LEG_L_U] = -air[LEG_R_U]; air[LEG_L_L] = -air[LEG_R_L]; air[LEG_R_U] = -u; air[LEG_R_L] = -l
+        }
         copy(air, target)
         // 2. Coming down on something: legs reach for it, arms out wide, and as his boots meet it he folds
-        //    into a squat (the scene lets his body sink at that moment, so the squat is on the mat).
-        if (c.landing && c.left < BRACE_FROM) {
-            blend(target, BRACE, smooth(BRACE_FROM, BRACE_FULL, c.left))
-            if (c.left < BRACE_FULL) blend(target, LAND, smooth(BRACE_FULL, 0.01f, c.left))
-        }
-        // 3. Just after a bounce: still deep in the squat, the push, then back to the flight pose.
+        //    into a squat, his arms and his chin carried on down by his weight.
+        if (c.landing && c.left < BRACE_FROM && c.left <= c.t) blend(target, BRACE, smooth(BRACE_FROM, BRACE_FULL, c.left))
+        // 3. Just after a bounce: the push, arms swung up with it, then back to the flight pose.
         if (c.sprung && c.t < TAKEOFF_END) {
-            if (c.t < CROUCH_END) {
-                copy(LAND, target)
-                blend(target, PUSH, ease(c.t / CROUCH_END))
-            } else {
-                val k = ease((c.t - CROUCH_END) / (TAKEOFF_END - CROUCH_END))
-                for (i in 0 until JOINTS) target[i] = PUSH[i] + (shortest(PUSH[i], air[i], i) - PUSH[i]) * k
-            }
+            val k = ease(c.t / TAKEOFF_END)
+            for (i in 0 until JOINTS) target[i] = PUSH[i] + (shortest(PUSH[i], air[i], i) - PUSH[i]) * k
         }
+        if (c.press > 0f) blend(target, LAND, c.press)
         // 4. What he is up to on top of that. Later ones win.
         if (c.jet > 0f) {
             // on his jetpack: leaning into it, legs trailing and fluttering in the blast
@@ -154,9 +179,13 @@ class KeeperRig {
         }
 
         // A little life: nothing about him is ever quite still, and the net's bag drags behind his movement.
+        if (!c.dazed && c.hold == 0f) target[HEAD] -= c.look
         target[HEAD] += sin(time * 2.3f) * 2f
-        target[ARM_R_L] += sin(time * 4.9f + 0.8f) * 3f
+        target[ARM_R_L] += sin(time * 4.9f + 0.8f) * 4f
         target[ARM_L_L] += sin(time * 4.3f) * 2f
+        // (and his arms and legs are left behind for a moment when he is pulled sideways)
+        target[LEG_L_U] += c.drag * 0.6f; target[LEG_L_L] += c.drag; target[LEG_R_U] += c.drag * 0.6f; target[LEG_R_L] += c.drag
+        target[ARM_R_U] -= c.drag * 0.5f; target[ARM_R_L] -= c.drag
         target[NET] += sin(time * 3.1f + 0.4f) * 3f + (c.vy * 0.022f).coerceIn(-12f, 12f) - (c.vx * 0.03f).coerceIn(-10f, 10f)
 
         // His face follows what he is doing; a change is a cross-fade.
@@ -169,29 +198,88 @@ class KeeperRig {
         if (want != face) { lastFace = face; face = want; faceBlend = 0f }
         faceBlend = min(1f, faceBlend + dt * 9f)
 
-        if (!started) { for (i in 0 until JOINTS) { angle[i] = target[i]; velocity[i] = 0f }; started = true; boot = 1f; bootV = 0f; placeNet(); return }
-
         // 5. Spring every joint toward its target (implicit, so stable at any frame time). The trunk and legs
-        //    are firm; the arms follow through a little; the net swings on behind.
+        //    are firm; the arms and the head follow through; the net swings on behind.
         val h = min(dt, 0.05f)
-        for (i in 0 until JOINTS) {
+        if (!started) { for (i in 0 until JOINTS) { sprung[i] = target[i]; velocity[i] = 0f }; started = true }
+        else for (i in 0 until JOINTS) {
             val w = STIFFNESS[i]
             val z = DAMPING[i]
-            val goal = if (i in ARM_L_U..ARM_R_L) nearest(target[i], angle[i]) else target[i]
-            velocity[i] = (velocity[i] + h * w * w * (goal - angle[i])) / (1f + 2f * z * h * w + h * h * w * w)
-            angle[i] += h * velocity[i]
+            val goal = if (i in ARM_L_U..ARM_R_L) nearest(target[i], sprung[i]) else target[i]
+            velocity[i] = (velocity[i] + h * w * w * (goal - sprung[i])) / (1f + 2f * z * h * w + h * h * w * w)
+            sprung[i] += h * velocity[i]
         }
-        for (i in ARM_L_U..ARM_R_L) if (angle[i] > 720f || angle[i] < -720f) angle[i] -= 360f * floor(angle[i] / 360f)
+        for (i in ARM_L_U..ARM_R_L) if (sprung[i] > 720f || sprung[i] < -720f) sprung[i] -= 360f * floor(sprung[i] / 360f)
+        copy(sprung, angle)
 
-        // 6. His boot springs: always trying to be full length, lightly damped, so that after a landing has
-        //    flattened them they bounce out and jiggle. While his feet are on something they cannot be longer
-        //    than there is room for.
-        bootV = (bootV + h * BOOT_RATE * BOOT_RATE * (1f - boot)) / (1f + 2f * BOOT_DAMPING * h * BOOT_RATE + h * h * BOOT_RATE * BOOT_RATE)
-        boot += h * bootV
-        val room = (STAND + c.clear - max(ankleDepth(LEG_L_U), ankleDepth(LEG_R_U)) - SOLE) / SPRING
-        if (boot > room) { boot = max(BOOT_FLAT, room); if (bootV > 0f) bootV = 0f }
-        boot = boot.coerceIn(BOOT_FLAT, 1.25f)
+        // 6. Turning round, he swings the net up in both hands in front of him and brings it down on his other
+        //    side. Half-way he is the same seen from either side, which is where the renderer changes over.
+        if (c.sideOn < 1f) {
+            val k = ease(1f - c.sideOn)
+            for (i in 0 until JOINTS) angle[i] += (shortest(angle[i], FRONT[i], i) - angle[i]) * k
+        }
+
+        // 7. His boots, on their springs, and what is under them.
+        plant(LEG_L_U, mix(HIP_L_X, -HIP_FRONT), 0, h)
+        plant(LEG_R_U, mix(HIP_R_X, HIP_FRONT), 1, h)
         placeNet()
+    }
+
+    /** Something measured from the side ([side]) and from the front ([front]), at this point of a turn. */
+    fun mix(side: Float, front: Float): Float = front + (side - front) * cues.sideOn
+
+    /**
+     * One leg, from its hip at [x]: the spring under its boot is always trying to be full length, lightly damped,
+     * so that after a landing has flattened it it bounces out and jiggles. Coming down it reaches. It cannot be
+     * longer than there is room for, and when it is as flat as it goes the knee folds.
+     */
+    private fun plant(upper: Int, x: Float, i: Int, h: Float) {
+        val c = cues
+        val solid = c.ground < KeeperCues.NOTHING
+        val reaching = if (c.landing && c.left < c.t) smooth(REACH_FROM, 0.05f, c.left) * (1f - c.press) else 0f
+        val rest = 1f + REACH * reaching
+        bootV[i] = (bootV[i] + h * BOOT_RATE * BOOT_RATE * (rest - boot[i])) / (1f + 2f * BOOT_DAMPING * h * BOOT_RATE + h * h * BOOT_RATE * BOOT_RATE)
+        val was = boot[i]
+        boot[i] = (boot[i] + h * bootV[i]).coerceIn(BOOT_FLAT, BOOT_LONG)
+        var room = 99f
+        if (solid) {
+            val u = angle[upper]; val l = angle[upper + 1]
+            val out = if (upper == LEG_L_U) -1f else 1f
+            fun room(): Float {
+                val ankleX = x + THIGH * sin(angle[upper] * RADIANS) + SHIN * sin(angle[upper + 1] * RADIANS)
+                val ankleY = HIP_Y + THIGH * cos(angle[upper] * RADIANS) + SHIN * cos(angle[upper + 1] * RADIANS)
+                return (c.ground + c.slope * ankleX - ankleY - SOLE) / SPRING
+            }
+            fun fold(f: Float) { angle[upper] = u + (out * FOLD_THIGH - u) * f; angle[upper + 1] = l - (out * FOLD_SHIN + l) * f }
+            room = room()
+            if (room < 1f) {
+                // The spring gives first and the knee after it: a straight leg hardly gets shorter as it begins to
+                // bend, so a knee that waited until the spring was flat would have to fold all at once.
+                val deep = min(1f, (1f - room) / DEEPEST)
+                val f = deep * sqrt(deep)
+                fold(f)
+                if (room() < BOOT_FLAT) {
+                    var lo = f; var hi = 1f
+                    repeat(7) {
+                        val half = (lo + hi) / 2f
+                        fold(half)
+                        if (room() < BOOT_FLAT) lo = half else hi = half
+                    }
+                    fold(hi)
+                }
+                room = max(BOOT_FLAT, room())
+            }
+            // on it, he stays on it for as long as the spring can stretch
+            if (boot[i] > room || (c.press > 0f && room <= BOOT_LONG)) {
+                boot[i] = room
+                if (h > 0f) bootV[i] = ((room - was) / h).coerceIn(-20f, 20f)
+            }
+        }
+        // the boot itself: flat on a mat, toes down as he leaves it, toes up as he comes to the next
+        val on = if (solid) smooth(0.5f, 0.05f, room - boot[i]) else 0f
+        val hang = -angle[upper + 1] + 16f * smooth(80f, -260f, c.vy) - 12f * reaching
+        val want = hang + (atan(c.slope) / RADIANS - hang) * on
+        sole[i] += (want - sole[i]) * min(1f, h * 26f)
     }
 
     /** Where the middle of his net's hoop is, in the frame of his body as painted (facing right), from the middle of his body. */
@@ -205,20 +293,18 @@ class KeeperRig {
         val u = angle[ARM_L_U] * RADIANS
         val l = angle[ARM_L_L] * RADIANS
         val n = angle[NET] * RADIANS
-        val elbowX = SHOULDER_L_X + UPPER_ARM * sin(u)
-        val elbowY = SHOULDER_L_Y + UPPER_ARM * cos(u)
-        val fistX = elbowX + FIST_X * cos(l) + FOREARM * sin(l)
-        val fistY = elbowY - FIST_X * sin(l) + FOREARM * cos(l)
+        val grip = FIST_X * cues.sideOn
+        val elbowX = mix(SHOULDER_L_X, -SHOULDER_FRONT_X) + UPPER_ARM * sin(u)
+        val elbowY = mix(SHOULDER_L_Y, SHOULDER_FRONT_Y) + UPPER_ARM * cos(u)
+        val fistX = elbowX + grip * cos(l) + FOREARM * sin(l)
+        val fistY = elbowY - grip * sin(l) + FOREARM * cos(l)
         val x = fistX + NET_REACH * sin(n)
         val y = fistY - NET_REACH * cos(n) - HIP_Y
         // ... and his whole upper body leans about his hips
-        val t = angle[TORSO] * RADIANS
+        val t = angle[TORSO] * cues.sideOn * RADIANS
         hoopX = x * cos(t) - y * sin(t)
         hoopY = HIP_Y + x * sin(t) + y * cos(t)
     }
-
-    /** How far below the middle of his body the ankle of the leg whose thigh is joint [upper] is. */
-    private fun ankleDepth(upper: Int): Float = HIP_Y + THIGH * cos(angle[upper] * RADIANS) + SHIN * cos(angle[upper + 1] * RADIANS)
 
     /** 0 → 1 over [rise] seconds after [from], held, then back to 0 over the last [fall] seconds before [to]. */
     private fun bell(t: Float, from: Float, to: Float, rise: Float, fall: Float): Float =
@@ -263,6 +349,12 @@ class KeeperRig {
         const val SHIN = 7f
         const val SPRING = 11f
         const val SOLE = 3.4f
+        const val HIP_L_X = -6.1f; const val HIP_R_X = 6.4f
+        /** ... and his hips and shoulders seen from the front, each side of the middle. */
+        const val HIP_FRONT = 6.2f
+        const val SHOULDER_FRONT_X = 11.8f; const val SHOULDER_FRONT_Y = -3.8f
+        /** The nozzle of his jetpack. */
+        const val NOZZLE_X = -17.4f; const val NOZZLE_Y = 6f
         // The arm that holds the net: its shoulder, the lengths of its two bones, and where in the fist the handle is.
         const val SHOULDER_L_X = -11f
         const val SHOULDER_L_Y = -3.4f
@@ -276,29 +368,38 @@ class KeeperRig {
         const val HOOP = NET_H * 0.405f
         /** From his fist to the middle of the hoop. */
         const val NET_REACH = NET_H * NET_GRIP_Y - HOOP / 2f
-        /** The springs at their flattest, as a share of [SPRING]. */
-        const val BOOT_FLAT = 0.3f
+        /** The springs at their flattest and at full stretch, as a share of [SPRING]. */
+        const val BOOT_FLAT = 0.28f
+        const val BOOT_LONG = 1.5f
         private const val BOOT_RATE = 26f
-        private const val BOOT_DAMPING = 0.22f
+        private const val BOOT_DAMPING = 0.2f
+        /** How much longer the springs reach for a landing, and how long before it they begin to. */
+        private const val REACH = 0.3f
+        private const val REACH_FROM = 0.2f
+        /** His thigh and lower leg with the knee folded as far as it goes, from straight down. */
+        private const val FOLD_THIGH = 84f
+        private const val FOLD_SHIN = 30f
+        /** How much shorter a leg is with both its spring flat and its knee folded, as a share of [SPRING]. */
+        private const val DEEPEST = 1.33f
         private const val RADIANS = (PI / 180.0).toFloat()
 
         private fun ease(t: Float): Float { val c = t.coerceIn(0f, 1f); return c * c * (3 - 2 * c) }
         private fun smooth(from: Float, to: Float, x: Float): Float = ease((x - from) / (to - from))
 
         //                                      torso  head  armLU  armLL   net  armRU  armRL  legLU legLL legRU legRL
-        private val RISE = floatArrayOf(        -2f,   -8f, -152f, -166f,   8f, 160f, 172f,   -5f,   0f,   5f,   0f)
-        private val RISE_LATE = floatArrayOf(    0f,   -6f, -125f, -140f, -10f, 125f, 140f,  -12f,   4f,  12f,  -4f)
-        private val TOP = floatArrayOf(          0f,   -4f,  -96f, -112f, -32f,  96f, 112f,  -42f,  14f,  42f, -14f)
-        private val FALL_START = floatArrayOf(   2f,    4f, -120f, -136f, -18f, 122f, 138f,  -26f,   2f,  26f,  -2f)
-        private val FALL = floatArrayOf(         3f,    8f, -142f, -156f,  -6f, 142f, 156f,  -14f,  -5f,  14f,   5f)
+        private val RISE = floatArrayOf(        -4f,   -4f, -152f, -170f,  -6f, 160f, 176f,   -6f, -24f,  30f, -12f)
+        private val RISE_LATE = floatArrayOf(    1f,    0f, -124f, -138f, -20f, 122f, 140f,  -20f, -38f,  64f,   2f)
+        private val TOP = floatArrayOf(         10f,    4f,  -90f, -108f, -42f,  84f, 106f,  -60f,   8f,  72f, -12f)
+        private val FALL_START = floatArrayOf(   3f,    4f, -116f, -134f, -26f, 118f, 138f,  -48f,  12f,  50f, -14f)
+        private val FALL = floatArrayOf(        -6f,    8f, -146f, -162f,  -8f, 148f, 164f,  -20f,   0f,  26f,   4f)
         private val AIR_SPEEDS = floatArrayOf(-520f, -260f, 0f, 160f, 360f)
         private val AIR_POSES = arrayOf(RISE, RISE_LATE, TOP, FALL_START, FALL)
 
-        private val BRACE = floatArrayOf(        2f,    6f,  -84f,  -98f, -58f,  84f,  98f,  -20f,   6f,  20f,  -6f)
-        private val LAND = floatArrayOf(6f, -10f, -48f, -72f, -38f, 50f, 76f, -72f, 20f, 72f, -20f)
-        private val PUSH = floatArrayOf(        -2f,   -8f,  -72f,  -96f, -20f,  68f,  92f,  -34f,   8f,  34f,  -8f)
+        private val BRACE = floatArrayOf(       -2f,    6f, -100f, -120f, -44f, 102f, 122f,  -20f,   6f,  20f,  -6f)
+        private val LAND = floatArrayOf(        11f,   10f,  -50f,  -80f, -62f,  50f,  84f,  -72f,  20f,  72f, -20f)
+        private val PUSH = floatArrayOf(        -7f,  -10f,  -84f, -112f, -26f,  80f, 110f,  -12f,   2f,  12f,  -2f)
 
-        private val JET = floatArrayOf(          8f,  -10f, -112f, -124f,   2f,  58f,  88f,  -12f, -22f,   6f, -10f)
+        private val JET = floatArrayOf(         10f,   -6f, -112f, -126f,   0f,  62f,  96f,  -20f, -46f,  16f, -24f)
         private val WIND_UP = floatArrayOf(-8f, -10f, -150f, -125f, -75f, 72f, 100f, -30f, 8f, 24f, -6f)
         private val SWIPE = floatArrayOf(       12f,  -12f,  172f,  164f,  44f,  60f,  30f,  -24f, -30f,  16f,  -8f)
         private val LUNGE = floatArrayOf(26f, -18f, 96f, 92f, 84f, 104f, 96f, -34f, -46f, -14f, -30f)
@@ -309,24 +410,36 @@ class KeeperRig {
         private val CATCH = floatArrayOf(10f, -6f, 105f, 100f, 60f, 70f, 40f, -22f, -28f, 12f, -6f)
         private val HOLD = floatArrayOf(        -6f,  -12f,   98f,  112f,  58f, 152f, 174f,  -16f,  -6f,  14f,   4f)
 
-        private const val BRACE_FROM = 0.22f
-        private const val BRACE_FULL = 0.12f
-        private const val CROUCH_END = 0.05f
-        private const val TAKEOFF_END = 0.22f
+        /** Half-way through a turn: both fists together over his face, the net straight up. The same from either side. */
+        private val FRONT = floatArrayOf(        0f,    0f,  150f, 146.8f,  0f, -150f, -146.8f, -14f,  4f,  14f,  -4f)
+
+        private const val BRACE_FROM = 0.24f
+        private const val BRACE_FULL = 0.09f
+        private const val TAKEOFF_END = 0.2f
 
         /**
-         * How far the middle of his body sinks below where the rules have it, [since] seconds before or
-         * after his boots meet something: in the rules a bounce takes no time at all, so this is what
-         * makes room for a squat and a push while his boots are on the mat.
+         * How far below where the rules have it the middle of his body is drawn, [since] seconds before or after
+         * his boots meet something at [speed], under gravity [g]. In the rules a bounce takes no time at all. He
+         * is drawn slowing to a stop [depth] below where he stands and being thrown up again at the same speed,
+         * which takes [contact] seconds each way, and he makes up the time in the air either side of it.
          */
-        fun dip(since: Float): Float = DIP * kotlin.math.exp(-(since / DIP_TIME) * (since / DIP_TIME))
-        private const val DIP = 11f
-        private const val DIP_TIME = 0.06f
+        fun dip(since: Float, speed: Float, g: Float, depth: Float): Float {
+            val c = contact(speed, depth)
+            val s = abs(since)
+            if (s < c) return speed * s - g * s * s / 2f + depth * press(s, c)
+            return (speed * c - g * c * c / 2f) * (1f - ease((s - c) / CATCH_UP))
+        }
+        /** How long he takes to stop, from [speed], in [depth]; and how far into that he is [since] seconds from the bottom of it (1 = there). */
+        fun contact(speed: Float, depth: Float): Float = (2f * depth / max(1f, speed)).coerceIn(0.03f, 0.08f)
+        fun press(since: Float, contact: Float): Float { val q = abs(since) / contact; return if (q >= 1f) 0f else 1f - q * q }
+        /** How deep he squats, his springs flat, on something that does not give. */
+        const val SQUAT = 11f
+        private const val CATCH_UP = 0.2f
         private const val KNOCK_END = 0.28f
         const val MISS_END = 0.6f
 
         // Spring rates (1/s) and damping (1 = no overshoot): the net and the arms follow through.
-        private val STIFFNESS = floatArrayOf(30f, 20f, 24f, 20f, 15f, 24f, 20f, 34f, 34f, 34f, 34f)
-        private val DAMPING = floatArrayOf(1f, 0.8f, 0.85f, 0.7f, 0.5f, 0.85f, 0.7f, 1f, 0.9f, 1f, 0.9f)
+        private val STIFFNESS = floatArrayOf(28f, 20f, 24f, 20f, 15f, 24f, 20f, 30f, 28f, 30f, 28f)
+        private val DAMPING = floatArrayOf(0.8f, 0.55f, 0.85f, 0.65f, 0.5f, 0.85f, 0.65f, 0.9f, 0.7f, 0.9f, 0.7f)
     }
 }

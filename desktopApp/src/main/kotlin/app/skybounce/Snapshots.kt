@@ -970,7 +970,7 @@ private fun birdSheet(out: File) {
  * each of his acts. For checking his joints by eye, away from the game's own picture.
  */
 private fun keeperSheet(out: File) {
-    val rows = listOf("bound", "landing", "reach", "lunge", "jet", "dazed", "beaten", "catch")
+    val rows = listOf("bound", "landing", "turn", "reach", "lunge", "jet", "dazed", "beaten", "catch")
     val cols = 14
     val cell = 150 // world units a frame
     val k = 2.4f
@@ -987,13 +987,18 @@ private fun keeperSheet(out: File) {
                     val bag = app.skybounce.game.NetBag()
                     val c = rig.cues
                     val sprungRow = row != "jet" && row != "beaten" && row != "catch" && row != "dazed"
-                    val every = when (row) { "bound" -> 6; "landing" -> 1; else -> 3 }
+                    val every = when (row) { "bound" -> 6; "landing" -> 1; "turn" -> 2; else -> 3 }
                     // a bound or two before the first frame, so that his joints have settled into the motion
-                    var t = when (row) { "landing" -> dur - 0.1f; else -> 0f }
+                    var t = when (row) { "landing" -> dur - 0.12f; else -> 0f }
                     var clock = 0f
                     var dip = 0f
+                    var turning = row != "turn" // (he starts by facing the other way)
+                    var turn = if (turning) 1f else 0f
+                    var squash = 0f
+                    fun face() = if (turn < 0.5f) -1 else 1
                     // how far above his cell's ground line the middle of his body is drawn, less his standing height
-                    fun rise(): Float = if (!sprungRow) 26f else (v * t - g * t * t / 2).let { if (t < dur / 2) it else it - gap } * (if (row == "landing") 1f else 0.35f)
+                    // (how far his feet are above the mat, or below it; the height of a bound is drawn a third as high, to fit)
+                    fun rise(): Float = if (!sprungRow) 26f else ((v * t - g * t * t / 2).let { if (t < dur / 2) it else it - gap } - dip).let { if (it > 0f && row != "landing") it * 0.35f else it }
                     fun stepTo(frames: Int) {
                         repeat(frames) {
                             clock += 1f / 60f
@@ -1003,8 +1008,20 @@ private fun keeperSheet(out: File) {
                             c.t = t; c.left = dur - t; c.vy = -v + g * t
                             val height = v * t - g * t * t / 2
                             c.sprung = sprung && row != "dazed"; c.landing = sprung
-                            dip = if (!sprung) 0f else app.skybounce.game.KeeperRig.dip(kotlin.math.min(t, dur - t)).let { if (row == "dazed" && t < dur / 2) 0f else it }
-                            c.clear = (if (!sprung) 999f else if (t < dur / 2) height else height - gap) - dip
+                            // (as Scene.updateFiend has it, on a level mat that goes down 8 under him)
+                            val rising = t < dur / 2
+                            val on = sprung && !(row == "dazed" && rising)
+                            val since = if (rising) t else dur - t
+                            val speed = if (rising) v else g * dur - v
+                            val depth = app.skybounce.game.KeeperRig.SQUAT + 8f
+                            val low = if (on) app.skybounce.game.KeeperRig.press(since, app.skybounce.game.KeeperRig.contact(speed, depth)) else 0f
+                            dip = if (on) app.skybounce.game.KeeperRig.dip(since, speed, g, depth) else 0f
+                            squash = 0.13f * low - kotlin.math.min(0.07f, kotlin.math.abs(c.vy) / 9000f) * (1f - low)
+                            c.press = low
+                            val above = (if (rising) height else height - gap) - dip
+                            c.ground = if (on && since < 0.3f) app.skybounce.game.KeeperRig.STAND + (above + 8f * low) / (1f - squash) else app.skybounce.game.KeeperCues.NOTHING
+                            if (turning) turn = kotlin.math.min(1f, turn + 1f / 60f / 0.3f)
+                            c.sideOn = if (turn < 1f) kotlin.math.abs(kotlin.math.cos(kotlin.math.PI.toFloat() * turn)) else 1f
                             when (row) {
                                 "reach" -> { c.reach = if (t > 0.2f) 1f else 0f; c.swipe = if (t > 0.6f && t < 1.0f) 1f else 0f }
                                 "lunge" -> { c.reach = if (t > 0.2f && t < 0.4f) 1f else 0f; c.lunge = if (t > 0.34f && c.left > 0.12f) 1f else 0f }
@@ -1015,11 +1032,12 @@ private fun keeperSheet(out: File) {
                             }
                             rig.update(1f / 60f, clock)
                             // the bag hangs from his hoop, which moves with his joints and with his whole body
-                            bag.update(1f / 60f, rig.hoopX, rig.hoopY - rise() + dip, clock)
+                            bag.update(1f / 60f, rig.hoopX * face(), rig.hoopY - rise(), clock)
                         }
                     }
                     if (row == "bound" || row == "reach" || row == "lunge") stepTo((dur * 60).toInt() * 2)
                     if (row == "landing") stepTo((dur * 60).toInt())
+                    if (row == "turn") { stepTo((dur * 60).toInt() + 14); turning = true }
                     if (row == "dazed" || row == "beaten" || row == "catch") clock = 0f
                     for (col in 0 until cols) {
                         val x = col * cell + cell / 2f
@@ -1027,7 +1045,7 @@ private fun keeperSheet(out: File) {
                         val sprung = sprungRow
                         val height = rise()
                         if (sprung) drawLine(androidx.compose.ui.graphics.Color(0xFF2E4A55), androidx.compose.ui.geometry.Offset(x - 50f, ground), androidx.compose.ui.geometry.Offset(x + 50f, ground), 1.5f)
-                        with(app.skybounce.render.RendererPreview) { keeper(art.keeper, rig, bag, x, ground - 40f - height + dip, x, ground - 40f, if (row == "jet" || row == "beaten") 1f else 0f, clock) }
+                        with(app.skybounce.render.RendererPreview) { keeper(art.keeper, rig, bag, x, ground - 40f - height, x, ground - 40f, if (row == "jet" || row == "beaten") 1f else 0f, clock, squash, face()) }
                         stepTo(every)
                     }
                 }
@@ -1044,40 +1062,92 @@ private fun keeperSheet(out: File) {
 
 /**
  * The Keeper's jointed rig, close up and frame by frame (every frame of the display, at five times the
- * usual size): a bound from trampoline to trampoline, closing in and the catch, a balloon burst in his
- * face, and being beaten at the cloud. For checking his joints and that his motion has no steps in it.
+ * usual size): a bound from trampoline to trampoline, a landing, turning round, closing in and the catch,
+ * his jetpack, and being beaten at the cloud. For checking his joints and that his motion has no steps in it.
  */
-private fun keeperShots(out: File) {
+private fun keeperShots(out: File, only: List<String>?) {
     val base = 348
     fun Shot.fiendAt(): Pair<Float, Float> = controller.scene.let { (controller.viewOffsetX / controller.viewScale + it.fiendX) to (it.fiendY - it.cam + controller.focusY) }
-    Shot(out, 390, 844, touch = false, best = 212, density = 5f).apply {
-        controller.play(false)
-        teleport(base + 33)
-        run(2000, until = { controller.run.chasing && controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseT < 0.02 })
-        // one whole bound, every fifth frame, and its landing and take-off, every frame
+    // each is a game of its own, so that they can be made side by side (-Ponly=keeper_turn makes just that one)
+    fun shot(name: String, level: Int, block: Shot.() -> Unit) = if (only != null && "keeper" !in only && name !in only) Unit else Shot(out, 390, 844, touch = false, best = 212, density = 5f).run {
+        controller.play(false); teleport(level); block(); close()
+    }
+    // from mat to mat: a whole bound, every fifth frame, and a landing and take-off, every frame
+    shot("keeper_bound", base + 33) {
+        skip(2000, until = { controller.run.chasing && controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseT < 0.02 })
         stripAt("keeper_bound", count = 16, every = 5, cropW = 520, cropH = 620, at = { fiendAt() })
-        run(2000, until = { controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseDur - controller.run.chaseT < 0.1 })
+    }
+    shot("keeper_landing", base + 33) {
+        skip(2000, until = { controller.run.chasing && controller.run.chaseFromKind == 0 && controller.run.chaseKind == 0 && controller.run.chaseT < 0.02 })
+        run(200, until = { controller.run.chaseKind == 0 && controller.run.chaseDur - controller.run.chaseT < 0.1 })
         stripAt("keeper_landing", count = 16, every = 1, cropW = 520, cropH = 620, at = { fiendAt() })
-        run(1500, auto = false, until = { controller.scene.fiendNear > 0.55f || controller.run.status != RunStatus.Playing })
+    }
+    shot("keeper_turn", base + 33) {
+        skip(2000, until = { controller.run.chasing && controller.scene.fiendLive >= 1f })
+        run(2000, until = { controller.scene.fiendSideOn < 1f })
+        stripAt("keeper_turn", count = 20, every = 1, cropW = 520, cropH = 620, at = { fiendAt() })
+    }
+    shot("keeper_reach", base + 33) {
+        skip(2000, until = { controller.run.chasing })
+        skip(1500, auto = false, until = { controller.scene.fiendNear > 0.55f || controller.run.status != RunStatus.Playing })
         stripAt("keeper_reach", count = 12, every = 3, cropW = 620, cropH = 720, at = { fiendAt() })
         run(1500, auto = false, until = { controller.run.status != RunStatus.Playing })
-        stripAt("keeper_catch", count = 8, every = 4, cropW = 760, cropH = 760, at = { fiendAt() })
-        close()
+        stripAt("keeper_catch", count = 14, every = 3, cropW = 760, cropH = 760, at = { fiendAt() })
     }
-    Shot(out, 390, 844, touch = false, best = 212, density = 5f).apply {
-        controller.play(false)
-        teleport(base + 33)
-        controller.run.balloon = 1
-        run(3000, auto = false, until = { controller.run.chaseDazed || controller.run.status != RunStatus.Playing })
-        stripAt("keeper_dazed", count = 12, every = 5, cropW = 520, cropH = 620, at = { fiendAt() })
-        teleport(base + 60)
+    shot("keeper_jet", base + 60) {
         run(600, until = { controller.run.chaseFromKind == 2 && controller.run.chaseT > 0.1 && !controller.run.chaseDazed })
         stripAt("keeper_jet", count = 10, every = 4, cropW = 520, cropH = 720, at = { fiendAt() })
-        teleport(base + 66)
-        run(1800, until = { !controller.run.chasing || controller.run.status != RunStatus.Playing })
-        stripAt("keeper_beaten", count = 12, every = 8, cropW = 520, cropH = 620, at = { fiendAt() })
-        close()
     }
+    shot("keeper_beaten", base + 60) {
+        skip(600, until = { controller.run.chasing && controller.scene.fiendLive >= 1f })
+        skip(1800, until = { !controller.run.chasing || controller.run.status != RunStatus.Playing })
+        stripAt("keeper_beaten", count = 12, every = 8, cropW = 520, cropH = 620, at = { fiendAt() })
+    }
+}
+
+/**
+ * How smoothly the Keeper moves, measured (see [motion] for hers): through several chases, the most any joint of
+ * his turns from one 60 fps frame to the next, the furthest his body and the hoop of his net are moved in a frame
+ * beside what the rules moved him, and how much further from her he is drawn than he is at the moment he catches her.
+ */
+private fun keeperMotion(out: File) {
+    val names = listOf("torso", "head", "net arm", "net forearm", "net", "arm", "forearm", "thigh L", "shin L", "thigh R", "shin R")
+    val turns = Array(names.size) { ArrayList<Float>() }
+    val body = ArrayList<Float>(); val hoop = ArrayList<Float>(); val caught = ArrayList<Float>()
+    var frames = 0
+    val shot = Shot(out, 390, 844, touch = false)
+    for (level in listOf(381, 385, 390, 396, 402, 408)) for (steered in listOf(true, false)) {
+        val c = shot.controller; val scene = c.scene
+        c.play(false); shot.teleport(level)
+        val prev = FloatArray(names.size); var x = 0f; var y = 0f; var hx = 0f; var hy = 0f; var rx = 0.0; var ry = 0.0; var seen = 0
+        repeat(1500) {
+            if (c.run.status != RunStatus.Playing) return@repeat
+            if (steered) shot.input() else c.buttonSteer = 0
+            val gap = c.run.chaseGap
+            c.frame(1.0 / 60)
+            if (c.run.status == RunStatus.Over && c.scene.fiendMode == app.skybounce.game.FiendMode.Caught && gap < 90) caught += kotlin.math.hypot(scene.fiendX - scene.displayX, scene.fiendY - scene.displayY)
+            if (scene.fiendMode != app.skybounce.game.FiendMode.Chase || c.run.status != RunStatus.Playing || scene.fiendLive < 1f || c.run.chaseDazed) { seen = 0; return@repeat }
+            val a = scene.keeper.angle
+            for (j in names.indices) {
+                var d = a[j] - prev[j]
+                d -= 360f * kotlin.math.round(d / 360f)
+                if (seen > 0 && scene.fiendSideOn == 1f) turns[j] += kotlin.math.abs(d)
+                prev[j] = a[j]
+            }
+            // (the rules put him somewhere else only while he is out of the view)
+            val shown = scene.fiendY - scene.cam + c.focusY < c.viewHeight + 40f
+            val far = kotlin.math.hypot(scene.fiendX - x, scene.fiendY - y)
+            if (seen > 0 && shown && far > 30f) println("  moved %.0f in a frame: level %d to %d, %.3f of %.3f s, from %d to %d, the rules moved him %.0f".format(far, c.run.chaseFrom, c.run.chaseTo, c.run.chaseT, c.run.chaseDur, c.run.chaseFromKind, c.run.chaseKind, kotlin.math.hypot(c.run.chaseX - rx, c.run.chaseY - ry)))
+            if (seen > 0 && shown) { body += kotlin.math.hypot(scene.fiendX - x, scene.fiendY - y); hoop += kotlin.math.hypot(scene.hoopX - scene.fiendX - hx, scene.hoopY - scene.fiendY - hy) }
+            x = scene.fiendX; y = scene.fiendY; hx = scene.hoopX - x; hy = scene.hoopY - y; rx = c.run.chaseX; ry = c.run.chaseY
+            seen++; frames++
+        }
+    }
+    shot.close()
+    fun line(name: String, v: List<Float>) = v.sorted().let { if (it.isEmpty()) println("  %-12s none".format(name)) else println("  %-12s median %6.2f  99%% %6.2f  max %6.2f".format(name, it[it.size / 2], it[((it.size - 1) * 0.99).toInt()], it.last())) }
+    println("the Keeper: $frames frames; degrees a frame, then world units a frame, then how far from her he is drawn as he catches her (${caught.size} times)")
+    for (j in names.indices) line(names[j], turns[j])
+    line("body", body); line("net's hoop", hoop); line("at a catch", caught)
 }
 
 /** The higher tiers: each new kind of trampoline, a missing level, a popping balloon, and wide shots of tiers 1, 3, 5 and 6. */
@@ -1270,6 +1340,7 @@ fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/snapshots").apply { mkdirs() }
     if (args.contains("bench")) { bench(out); return }
     args.firstOrNull { it == "motion" || it.startsWith("motion=") }?.let { motion(out, it.substringAfter('=', "").ifEmpty { null }); return }
+    if (args.contains("keepermotion")) { keeperMotion(out); return }
     if (args.contains("poster")) { poster(out); return }
     val pace = args.firstOrNull { it.startsWith("pace=") }?.removePrefix("pace=")?.toDouble() ?: 1.0
     if (args.contains("film")) { film(out, pace); return }
@@ -1296,7 +1367,7 @@ fun main(args: Array<String>) {
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)
-    if (only == null || "keeper" in only) keeperShots(out)
+    if (only == null || only.any { it.startsWith("keeper") }) keeperShots(out, only)
     if (only != null && "cover" in only) coverShots(out)
     if (only != null) return
 
@@ -1389,7 +1460,7 @@ fun main(args: Array<String>) {
     Shot(out, 900, 700, touch = false).apply {
         controller.play(false)
         run(240); save("desktop_1_lowlands")
-        // let the player fall to show the recovery limit and game over
+        // let the player fall to show game over
         run(900, auto = false, until = { controller.run.status == RunStatus.Over }); run(20, auto = false); save("desktop_2_gameover")
         close()
     }

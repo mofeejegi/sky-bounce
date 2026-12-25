@@ -84,8 +84,8 @@ class GameArt(
 }
 
 /**
- * The Keeper's body in pieces, for his jointed rig (KeeperRig.kt; cut by art/build.mjs from `keeper_parts`
- * and `keeper_faces`). [faces] are his whole head in its helmet with each face, all on one canvas:
+ * The Keeper's body in pieces, for his jointed rig (KeeperRig.kt; cut by art/build.mjs from `keeper_parts`,
+ * `keeper_faces` and `keeper_front`). [faces] are his whole head in its helmet with each face, all on one canvas:
  * scowling, shouting, gleeful, dazed. Both arms are the same two pieces, and both legs the same three.
  */
 class KeeperParts(
@@ -93,8 +93,10 @@ class KeeperParts(
     val forearm: ImageBitmap, val thigh: ImageBitmap, val shin: ImageBitmap, val boot: ImageBitmap,
     /** His net in three pieces: the frame (handle and hoop), its bag hanging limp, and the bag full. */
     val hoop: ImageBitmap, val bag: ImageBitmap, val sack: ImageBitmap,
+    /** His head and torso from straight in front, for the middle of a turn. */
+    val headFront: ImageBitmap, val torsoFront: ImageBitmap,
 ) {
-    val all: List<ImageBitmap> get() = faces + listOf(torso, upperArm, forearm, thigh, shin, boot, hoop, bag, sack)
+    val all: List<ImageBitmap> get() = faces + listOf(headFront, torsoFront, torso, upperArm, forearm, thigh, shin, boot, hoop, bag, sack)
 }
 
 class RigParts(
@@ -270,6 +272,7 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.keeper_torso), imageResource(Res.drawable.keeper_upperarm),
         imageResource(Res.drawable.keeper_forearm), imageResource(Res.drawable.keeper_thigh), imageResource(Res.drawable.keeper_shin), imageResource(Res.drawable.keeper_boot),
         imageResource(Res.drawable.keeper_hoop), imageResource(Res.drawable.keeper_bag), imageResource(Res.drawable.keeper_sack),
+        imageResource(Res.drawable.keeper_head_front), imageResource(Res.drawable.keeper_torso_front),
     )
     val launcher = listOf(imageResource(Res.drawable.launcher_plate), imageResource(Res.drawable.launcher_spring), imageResource(Res.drawable.launcher_base))
     val seesaw = listOf(imageResource(Res.drawable.seesaw_plank), imageResource(Res.drawable.seesaw_rock))

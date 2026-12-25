@@ -235,8 +235,8 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             if (fullW != w && !c.demo) drawSideWalls(f) // (behind a menu there is no playfield to edge)
             RenderDebug.stage = "wind"
             drawWind(f)
-            RenderDebug.stage = "gates, ribbon, danger line"
-            if (live) { drawGates(f); drawBestRibbon(f); drawDanger(f) }
+            RenderDebug.stage = "gates, ribbon"
+            if (live) { drawGates(f); drawBestRibbon(f) }
             RenderDebug.stage = "set pieces"
             drawSetPieces(f)
             drawSlingsAndMeteors(f)
@@ -1431,23 +1431,6 @@ private fun DrawScope.drawStars(f: Frame) {
     }
 }
 
-private fun DrawScope.drawDanger(f: Frame) {
-    val run = f.c.run
-    val y = f.sy(run.dangerLineY)
-    if (y > f.h + 30f) return
-    val near = if (run.fallDepth >= 3) 0.5f + 0.5f * sin(f.t * 7f) else 0f
-    fun wave(x: Float) = y + sin(x * 0.028f + f.t * 2f) * 4f + sin(x * 0.07f - f.t * 3f) * 2f
-    val fill = Path().apply {
-        moveTo(0f, f.h + 40f)
-        var x = 0f
-        while (x <= f.w) { lineTo(x, wave(x)); x += 12f }
-        lineTo(f.w, wave(f.w)); lineTo(f.w, f.h + 40f); close()
-    }
-    fillRough(fill, Brush.verticalGradient(listOf(Color(0xFFE2785C).copy(alpha = 0.24f + near * 0.12f), Color(0xFF8C3048).copy(alpha = 0.6f)), y, min(f.h + 40f, y + 260f)))
-    waveLine(f, Color(0xFFFFC8AA), 2f, 0.6f + near * 0.4f, 12f) { wave(it) }
-    label(f, "RECOVERY LIMIT · FIVE LEVELS BELOW YOUR BEST LANDING", 18f, y + 20f, 9.5f, Color(0xFFFFECE0).copy(alpha = 0.95f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.7f)
-}
-
 // ---------------------------------------------------------------- the fiend
 
 /**
@@ -1462,10 +1445,10 @@ private object KeeperShape {
     // joints on the torso, in world units from the middle of his body
     const val COLLAR_X = 0.6f; const val COLLAR_Y = -8.5f
     const val SHOULDER_R_X = 12.5f; const val SHOULDER_R_Y = -4.2f
-    const val HIP_L_X = -6.1f; const val HIP_R_X = 6.4f
-    const val NOZZLE_X = -17.4f; const val NOZZLE_Y = 6f
     // his head in its helmet: the bottom of the neck ring sits in the collar
     const val HEAD_H = 35f; const val HEAD_PIVOT_X = 0.57f; const val HEAD_PIVOT_Y = 0.88f
+    // ... and seen from the front (that picture has no margin round it)
+    const val FRONT_HEAD_H = 33f; const val FRONT_HEAD_PIVOT_Y = 0.904f
     const val UPPER_ARM_H = 14.5f
     const val FOREARM_H = 17f
     // his legs are short and thick: the leg pictures are drawn this much wider than they were painted
@@ -1477,13 +1460,13 @@ private object KeeperShape {
 /**
  * An arm of his: the upper arm from the shoulder, then the forearm and fist; the net's frame (handle and
  * hoop), if he holds it in this one, behind the fist. The joints and lengths are KeeperRig's, which
- * follows the same chain to know where the hoop is.
+ * follows the same chain to know where the hoop is; [grip] is where in the fist the handle is.
  */
-private fun DrawScope.keeperArm(p: KeeperParts, x: Float, y: Float, upper: Float, lower: Float, net: Float?, filter: ColorFilter?, alpha: Float) {
+private fun DrawScope.keeperArm(p: KeeperParts, x: Float, y: Float, upper: Float, lower: Float, net: Float?, filter: ColorFilter?, alpha: Float, grip: Float = 0f) {
     withTransform({ translate(x, y); rotate(-upper, Offset.Zero) }) {
         part(p.upperArm, KeeperShape.UPPER_ARM_H, 0.5f, 0.17f, filter, alpha)
         withTransform({ translate(0f, KeeperRig.UPPER_ARM); rotate(upper - lower, Offset.Zero) }) {
-            if (net != null) withTransform({ translate(KeeperRig.FIST_X, KeeperRig.FOREARM); rotate(net + lower, Offset.Zero) }) {
+            if (net != null) withTransform({ translate(grip, KeeperRig.FOREARM); rotate(net + lower, Offset.Zero) }) {
                 part(p.hoop, KeeperRig.NET_H, 0.5f, KeeperRig.NET_GRIP_Y, alpha = alpha)
             }
             part(p.forearm, KeeperShape.FOREARM_H, 0.45f, 0.1f, filter, alpha)
@@ -1491,8 +1474,8 @@ private fun DrawScope.keeperArm(p: KeeperParts, x: Float, y: Float, upper: Float
     }
 }
 
-/** A leg of his: thigh, lower leg, and the boot on its spring, which is [boot] of its full length. */
-private fun DrawScope.keeperLeg(p: KeeperParts, x: Float, upper: Float, lower: Float, boot: Float, alpha: Float) {
+/** A leg of his: thigh, lower leg, and the boot on its spring, which is [boot] of its full length. The boot itself is turned to [sole], whatever the leg does. */
+private fun DrawScope.keeperLeg(p: KeeperParts, x: Float, upper: Float, lower: Float, boot: Float, sole: Float, alpha: Float) {
     withTransform({ translate(x, KeeperRig.HIP_Y); rotate(-upper, Offset.Zero) }) {
         withTransform({ translate(0f, KeeperRig.THIGH); rotate(upper - lower, Offset.Zero) }) {
             // the spring is squeezed, the boot under it is not: the picture is drawn in two pieces
@@ -1505,11 +1488,11 @@ private fun DrawScope.keeperLeg(p: KeeperParts, x: Float, upper: Float, lower: F
                 val left = -KeeperShape.BOOT_TOP_X * img.width * wide
                 val top = KeeperRig.SHIN - 0.6f
                 val spring = KeeperRig.SPRING * boot + 0.6f
+                withTransform({ translate(0f, top + spring - 0.3f); rotate(sole + lower, Offset.Zero); translate(left, 0f); scale(wide, s, Offset.Zero) }) {
+                    drawImage(img, IntOffset(0, cut), IntSize(img.width, img.height - cut), IntOffset.Zero, IntSize(img.width, img.height - cut), alpha, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
+                }
                 withTransform({ translate(left, top); scale(wide, spring / cut, Offset.Zero) }) {
                     drawImage(img, IntOffset.Zero, IntSize(img.width, cut), IntOffset.Zero, IntSize(img.width, cut), alpha, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
-                }
-                withTransform({ translate(left, top + spring - 0.3f); scale(wide, s, Offset.Zero) }) {
-                    drawImage(img, IntOffset(0, cut), IntSize(img.width, img.height - cut), IntOffset.Zero, IntSize(img.width, img.height - cut), alpha, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
                 }
             }
             withTransform({ scale(KeeperShape.LEG_WIDE, 1f, Offset.Zero) }) { part(p.shin, KeeperShape.SHIN_H, 0.5f, 0.13f, alpha = alpha) }
@@ -1522,8 +1505,8 @@ private fun DrawScope.keeperLeg(p: KeeperParts, x: Float, upper: Float, lower: F
  * The fiend of the chase, drawn where the rules have him (see Scene.updateFiend): a character in the
  * sky with her, bounding from trampoline to trampoline. Like her he is a jointed rig: painted parts
  * whose joints move every frame (KeeperRig), so he animates at the display's frame rate. He squashes
- * when he lands, leans the way he is travelling, and turns to face her. When there is nothing under
- * him his jetpack burns.
+ * when he lands, leans the way he is travelling, and turns round to face her by way of a front view of
+ * him. When there is nothing under him his jetpack burns.
  */
 private fun DrawScope.drawFiend(f: Frame, front: Boolean) {
     val s = f.c.scene
@@ -1556,10 +1539,10 @@ private fun DrawScope.drawFiend(f: Frame, front: Boolean) {
 
 /** For the snapshot tool: the Keeper on his own, the middle of his body at ([x], [y]); [bag]'s points are measured from ([bagX], [bagY]). */
 object RendererPreview {
-    fun DrawScope.keeper(parts: KeeperParts, rig: KeeperRig, bag: NetBag, x: Float, y: Float, bagX: Float, bagY: Float, fire: Float, time: Float) {
-        keeperBody(parts, rig, x, y, 0f, 0f, 1, fire, 1f, time, netArm = false)
+    fun DrawScope.keeper(parts: KeeperParts, rig: KeeperRig, bag: NetBag, x: Float, y: Float, bagX: Float, bagY: Float, fire: Float, time: Float, squash: Float = 0f, facing: Int = 1) {
+        keeperBody(parts, rig, x, y, 0f, squash, facing, fire, 1f, time, netArm = false)
         keeperBag(parts, bag, bagX, bagY, 1f)
-        keeperBody(parts, rig, x, y, 0f, 0f, 1, 0f, 1f, time, netArm = true)
+        keeperBody(parts, rig, x, y, 0f, squash, facing, 0f, 1f, time, netArm = true)
     }
 }
 
@@ -1574,7 +1557,6 @@ private fun DrawScope.keeperBag(p: KeeperParts, bag: NetBag, ox: Float, oy: Floa
     val root = img.height * NetBag.ROOT                       // the row of the picture that hangs from the middle of the hoop
     val rows = (img.height - root) / (NetBag.POINTS - 1)      // the rows of picture to each link of the chain
     val wide = NetBag.WIDTH / img.width
-    val tall = NetBag.SEGMENT / rows
     // from the tip up, so that each slice's top edge lies under the one above it
     for (i in NetBag.POINTS - 2 downTo 0) {
         val dx = bag.x[i + 1] - bag.x[i]
@@ -1584,7 +1566,7 @@ private fun DrawScope.keeperBag(p: KeeperParts, bag: NetBag, ox: Float, oy: Floa
         withTransform({
             translate(bag.x[i] + ox, bag.y[i] + oy)
             rotate(atan2(-dx, dy) * DEG, Offset.Zero)
-            scale(wide, tall, Offset.Zero)
+            scale(wide, hypot(dx, dy) / rows, Offset.Zero) // (a link that is stretched has its slice stretched with it)
             translate(-img.width / 2f, top - (root + rows * i))
         }) {
             drawImage(img, IntOffset(0, top), IntSize(img.width, bottom - top), IntOffset.Zero, IntSize(img.width, bottom - top), alpha, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
@@ -1623,54 +1605,85 @@ private fun DrawScope.keeperSack(p: KeeperParts, sack: Sack, x: Float, y: Float,
  */
 private fun DrawScope.keeperBody(p: KeeperParts, rig: KeeperRig, x: Float, y: Float, tilt: Float, squash: Float, facing: Int, fire: Float, live: Float, time: Float, netArm: Boolean) {
     val a = rig.angle
+    // half-way through a turn he is seen from the front: his body and head cross-fade to that view and back
+    val sideOn = rig.cues.sideOn
+    val front = smooth(0.72f, 0.42f, sideOn)
+    val sideAlpha = (1f - smooth(0.5f, 1f, front)) * live
+    val frontAlpha = smooth(0f, 0.5f, front) * live
     withTransform({
         translate(x, y)
         rotate(tilt * RAD, Offset.Zero)
         scale((1f + squash * 0.7f) * facing, 1f - squash, Offset(0f, KeeperRig.STAND))
     }) {
-        val lean: DrawTransform.() -> Unit = { rotate(a[KeeperRig.TORSO], Offset(0f, KeeperRig.HIP_Y)) }
+        val lean: DrawTransform.() -> Unit = { rotate(a[KeeperRig.TORSO] * sideOn, Offset(0f, KeeperRig.HIP_Y)) }
         if (netArm) {
-            withTransform(lean) { keeperArm(p, KeeperRig.SHOULDER_L_X, KeeperRig.SHOULDER_L_Y, a[KeeperRig.ARM_L_U], a[KeeperRig.ARM_L_L], a[KeeperRig.NET], null, live) }
+            withTransform(lean) {
+                keeperArm(
+                    p, rig.mix(KeeperRig.SHOULDER_L_X, -KeeperRig.SHOULDER_FRONT_X), rig.mix(KeeperRig.SHOULDER_L_Y, KeeperRig.SHOULDER_FRONT_Y),
+                    a[KeeperRig.ARM_L_U], a[KeeperRig.ARM_L_L], a[KeeperRig.NET], null, live, KeeperRig.FIST_X * sideOn,
+                )
+            }
             return@withTransform
         }
-        // back to front: the jetpack's flame, his free arm, his legs, his body, his head, then the net and the arm that holds it
+        fun DrawScope.freeArm() = keeperArm(
+            p, rig.mix(KeeperShape.SHOULDER_R_X, KeeperRig.SHOULDER_FRONT_X), rig.mix(KeeperShape.SHOULDER_R_Y, KeeperRig.SHOULDER_FRONT_Y),
+            a[KeeperRig.ARM_R_U], a[KeeperRig.ARM_R_L], null, if (sideOn < 1f) ColorFilter.tint(lerp(Color.White, FAR_SHADE, sideOn), BlendMode.Modulate) else FAR_LIMB, live,
+        )
+        // back to front: the jetpack's flame, his free arm (from the front, both are before him), his legs, his body, his head, then the net and the arm that holds it
         withTransform(lean) {
-            val flame = fire * live
-            if (flame > 0.02f) {
-                val fx = KeeperShape.NOZZLE_X
-                val fy = KeeperShape.NOZZLE_Y
-                val flick = 0.78f + 0.22f * sin(time * 47f) * sin(time * 31f + 1.3f)
-                glow(fx, fy + 18f, 44f * flick, Color(0xFFFF8A3C), 0.55f * flame)
-                val jet = Path().apply {
-                    moveTo(fx - 8f, fy)
-                    quadraticTo(fx - 7f, fy + 24f, fx + sin(time * 23f) * 2.5f, fy + 6f + 46f * flick)
-                    quadraticTo(fx + 7f, fy + 24f, fx + 8f, fy)
-                    close()
-                }
-                drawPath(jet, Color(0xFFFF9A3C), alpha = 0.9f * flame)
-                val core = Path().apply {
-                    moveTo(fx - 4f, fy)
-                    quadraticTo(fx - 3.5f, fy + 14f, fx, fy + 2f + 28f * flick)
-                    quadraticTo(fx + 3.5f, fy + 14f, fx + 4f, fy)
-                    close()
-                }
-                drawPath(core, Color(0xFFFFF0B8), alpha = 0.95f * flame)
-            }
-            keeperArm(p, KeeperShape.SHOULDER_R_X, KeeperShape.SHOULDER_R_Y, a[KeeperRig.ARM_R_U], a[KeeperRig.ARM_R_L], null, FAR_LIMB, live)
+            jetFlame(KeeperRig.NOZZLE_X * sideOn, KeeperRig.NOZZLE_Y, fire * live, time)
+            if (front < 0.5f) freeArm()
         }
-        keeperLeg(p, KeeperShape.HIP_R_X, a[KeeperRig.LEG_R_U], a[KeeperRig.LEG_R_L], rig.boot, live)
-        keeperLeg(p, KeeperShape.HIP_L_X, a[KeeperRig.LEG_L_U], a[KeeperRig.LEG_L_L], rig.boot, live)
+        keeperLeg(p, rig.mix(KeeperRig.HIP_R_X, KeeperRig.HIP_FRONT), a[KeeperRig.LEG_R_U], a[KeeperRig.LEG_R_L], rig.boot[1], rig.sole[1], live)
+        keeperLeg(p, rig.mix(KeeperRig.HIP_L_X, -KeeperRig.HIP_FRONT), a[KeeperRig.LEG_L_U], a[KeeperRig.LEG_L_L], rig.boot[0], rig.sole[0], live)
         withTransform(lean) {
-            val torsoW = KeeperShape.TORSO_H * p.torso.width / max(1, p.torso.height)
-            withTransform({ translate(-KeeperShape.TORSO_HIP_X * torsoW, KeeperRig.HIP_Y - KeeperShape.TORSO_HIP_Y * KeeperShape.TORSO_H) }) { part(p.torso, KeeperShape.TORSO_H, 0f, 0f, alpha = live) }
-            withTransform({ translate(KeeperShape.COLLAR_X, KeeperShape.COLLAR_Y); rotate(a[KeeperRig.HEAD], Offset.Zero) }) {
-                // a change of face is a cross-fade: the old head underneath, the new one fading in over it
-                if (rig.faceBlend < 1f) part(p.faces[rig.lastFace], KeeperShape.HEAD_H, KeeperShape.HEAD_PIVOT_X, KeeperShape.HEAD_PIVOT_Y, alpha = live)
-                part(p.faces[rig.face], KeeperShape.HEAD_H, KeeperShape.HEAD_PIVOT_X, KeeperShape.HEAD_PIVOT_Y, alpha = rig.faceBlend * live)
+            withTransform({ translate(0f, KeeperRig.HIP_Y) }) {
+                if (front < 1f) part(p.torso, KeeperShape.TORSO_H, KeeperShape.TORSO_HIP_X, KeeperShape.TORSO_HIP_Y, alpha = sideAlpha)
+                if (front > 0f) part(p.torsoFront, KeeperShape.TORSO_H, 0.5f, KeeperShape.TORSO_HIP_Y, alpha = frontAlpha)
             }
+            withTransform({ translate(KeeperShape.COLLAR_X * sideOn, KeeperShape.COLLAR_Y); rotate(a[KeeperRig.HEAD] * sideOn, Offset.Zero) }) {
+                // a change of face is a cross-fade: the old head underneath, the new one fading in over it
+                if (front < 1f && rig.faceBlend < 1f) part(p.faces[rig.lastFace], KeeperShape.HEAD_H, KeeperShape.HEAD_PIVOT_X, KeeperShape.HEAD_PIVOT_Y, alpha = sideAlpha)
+                if (front < 1f) part(p.faces[rig.face], KeeperShape.HEAD_H, KeeperShape.HEAD_PIVOT_X, KeeperShape.HEAD_PIVOT_Y, alpha = rig.faceBlend * sideAlpha)
+                if (front > 0f) part(p.headFront, KeeperShape.FRONT_HEAD_H, 0.5f, KeeperShape.FRONT_HEAD_PIVOT_Y, alpha = frontAlpha)
+            }
+            if (front >= 0.5f) freeArm()
         }
     }
 }
+
+/**
+ * The flame of his jetpack from its nozzle at ([x], [y]), [power] 0..1: a soft plume that is brightest at the
+ * nozzle and gone at its tip, a hot tongue inside it, and a white heart. The last two are one shape one unit long,
+ * drawn to size; they all flicker at rates of their own.
+ */
+internal fun DrawScope.jetFlame(x: Float, y: Float, power: Float, time: Float) {
+    if (power <= 0.02f) return
+    val flick = 0.86f + 0.09f * sin(time * 47f) + 0.05f * sin(time * 83f + 1.3f)
+    glow(x, y + 20f, 40f * flick, FLAME_GLOW, 0.35f * power)
+    fun tongue(brush: Brush, wide: Float, long: Float, lick: Float, alpha: Float) =
+        withTransform({ translate(x, y - 2f); rotate(lick, Offset.Zero); scale(wide * (0.6f + 0.4f * power), long * (0.35f + 0.65f * power), Offset.Zero) }) { drawPath(FLAME, brush, alpha = alpha * min(1f, power * 1.5f)) }
+    // the plume has no edge: soft lights one below the other, each smaller and fainter and swaying more than the last
+    val long = 56f * flick * (0.35f + 0.65f * power)
+    for (i in 0..7) {
+        val u = i / 7f
+        glow(x + sin(time * 23f - u * 3.4f) * 4.5f * u, y + 4f + long * u, 15f - 9f * u, if (i < 3) FLAME_WARM else FLAME_GLOW, (0.85f - 0.6f * u) * power)
+    }
+    tongue(FLAME_INNER, 6.6f, 40f * (0.9f + 0.1f * sin(time * 61f)), sin(time * 31f + 0.6f) * 3f, 0.95f)
+    tongue(FLAME_HEART, 4f, 24f * (0.9f + 0.1f * sin(time * 71f + 2f)), 0f, 1f)
+}
+/** A tongue of flame, one unit long and one either side at its widest: full just below the nozzle, drawn out to a point. */
+private val FLAME = Path().apply {
+    moveTo(-0.62f, 0f)
+    cubicTo(-1.25f, 0.22f, -0.7f, 0.55f, 0f, 1f)
+    cubicTo(0.7f, 0.55f, 1.25f, 0.22f, 0.62f, 0f)
+    close()
+}
+private val FLAME_GLOW = Color(0xFFFF7A2E)
+private val FLAME_WARM = Color(0xFFFFA63E)
+private fun flame(vararg stops: Pair<Float, Color>) = Brush.verticalGradient(*stops, startY = 0f, endY = 1f)
+private val FLAME_INNER = flame(0f to Color(0xFFFFE9A0), 0.45f to Color(0xF2FFC04E), 1f to Color(0x00FF9A3C))
+private val FLAME_HEART = flame(0f to Color(0xFFFFFFF4), 0.55f to Color(0xE6FFF6C8), 1f to Color(0x00FFE9A0))
 
 // ---------------------------------------------------------------- trampolines
 
@@ -2106,6 +2119,7 @@ private fun DrawScope.drawParticles(f: Frame) {
                 drawOval(q.color, Offset(-q.r, -q.r * q.flat), Size(q.r * 2, q.r * q.flat * 2), alpha = a * 0.8f, style = Stroke(max(0.2f, q.width * a)))
             }
             ParticleKind.Dust -> drawCircle(q.color, q.r * (1.6f - a * 0.6f), Offset(q.x, y), alpha = a * 0.5f)
+            ParticleKind.Smoke -> glow(q.x, y, q.r, q.color, 0.55f * a * smooth(1f, 0.85f, a))
             ParticleKind.Star -> drawPath(star4(q.x, y, q.r * 1.9f, q.rot), q.color, alpha = a)
             ParticleKind.Confetti -> withTransform({ translate(q.x, y); rotate(q.rot * RAD, Offset.Zero) }) {
                 drawRect(q.color, Offset(-q.r, -q.r * 0.4f), Size(q.r * 2, q.r * 0.8f), alpha = a)

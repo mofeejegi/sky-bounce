@@ -15,7 +15,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class ParticleKind { Dust, Spark, Star, Confetti, Ring }
+enum class ParticleKind { Dust, Spark, Star, Confetti, Ring, Smoke }
 
 class Particle(
     val kind: ParticleKind, var x: Float, var y: Float, var vx: Float, var vy: Float,
@@ -237,14 +237,23 @@ class Scene {
         private set
     var fiendY = 0f
         private set
-    /** Body tilt in radians, and the side he faces (1 = right, as painted). */
+    /** Body tilt in radians. */
     var fiendTilt = 0f
         private set
+    /** The side he is drawn facing (1 = right, as painted), and how much of him is seen from that side: 0 = from the front, half-way through turning round. */
     var fiendFace = 1
         private set
-    /** Squash from his last landing (positive = squashed), like hers. */
+    val fiendSideOn: Float get() = if (fiendTurnT < 1f) abs(cos(PI.toFloat() * fiendTurnT)) else 1f
+    /** The side he is turning to, or has turned to, the one he turned from, and how far round he is (1 = there). */
+    private var fiendSide = 1
+    private var fiendFrom = 1
+    private var fiendTurnT = 1f
+    /** Seconds since he last turned round. */
+    private var fiendFaced = 99f
+    /** How much shorter and wider he is drawn, at the bottom of a landing (negative: longer and thinner, at speed). */
     var fiendSquash = 0f
         private set
+    private var fiendStretch = 0f
     /** 0..1: his jetpack's flame. */
     var fiendFlame = 0f
         private set
@@ -279,8 +288,15 @@ class Scene {
         private set
     /** Set by the controller before [update]: how far the frame is between two simulation steps. */
     var stepAlpha = 1f
-    private var fiendLandT = 99f
+    /** How far below where the rules have him he is drawn (see [KeeperRig.dip]); and, when what he came down for was not there, what is left of that. */
+    private var fiendDip = 0f
+    private var fiendSlip = 0f
+    private var fiendOther = false
+    /** The trampoline his boots are pressing down, by its level. */
+    private var fiendMat = NO_MAT
     private var fiendVx = 0f
+    /** His sideways speed a moment ago, which his limbs are still following. */
+    private var fiendTrailing = 0f
     private var fiendVy = 0f
     private var fiendSmoke = 0f
     private var fiendClock = 0f
@@ -354,7 +370,7 @@ class Scene {
         sights.clear(); sightWait = 2.5f; sightSpotted = -1
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
         chaseFrame = 0f; puzzleFrame = 0f; crushed = false
-        fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendSquash = 0f; fiendFlame = 0f; fiendLandT = 99f; keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
+        fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendFlame = 0f; settleFiend(); keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
     }
 
     // ---- Effects ---------------------------------------------------------------
@@ -631,7 +647,7 @@ class Scene {
             is GameEvent.RunEnded -> shake = max(shake, 5f)
             is GameEvent.ChaseStarted -> {
                 bannerKicker = "THE KEEPER IS AFTER YOU"; bannerText = "REACH THE CLOUD"; bannerT = 0f
-                fiendMode = FiendMode.Chase; fiendT = 0f; fiendLive = 0f; fiendTilt = 0f; fiendSquash = 0f
+                fiendMode = FiendMode.Chase; fiendT = 0f; fiendLive = 0f; fiendTilt = 0f; settleFiend()
                 keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
                 fiendX = run.chaseX.toFloat(); fiendY = run.chaseY.toFloat()
                 shake = max(shake, 4f); scareT = 0f
@@ -639,12 +655,13 @@ class Scene {
             is GameEvent.ChaseBound -> {
                 // he has just bounced: the mat or the cloud gives under him as it does under her
                 val x = e.x.toFloat(); val y = e.y.toFloat()
-                if (e.kind != 2) fiendLandT = 0f
+                fiendOther = !fiendOther
                 if (e.kind == 0) {
                     val mat = run.platforms.firstOrNull { it.i == e.from }
-                    if (mat != null && mat.type != BedType.Cushion) gives[Under.Bed.ordinal].getOrPut(e.from) { Give() }.apply { full = 9f; t = 0f; this.x = x }
-                    puff(x, y, Color.White, if (mat?.type == BedType.Cushion) 8 else 4)
-                    ring(x, y, Color.White, mat?.a?.toFloat() ?: 0f, 0.3f, 64f)
+                    if (mat != null && mat.type != BedType.Cushion) gives[Under.Bed.ordinal].getOrPut(e.from) { Give() }.apply { full = FIEND_SINK; t = 0f; this.x = x }
+                    val slope = mat?.a?.toFloat() ?: 0f
+                    dust(x, y + FIEND_SINK, if (mat?.type == BedType.Cushion) 10 else 6, kotlin.math.tan(slope))
+                    ring(x, y + FIEND_SINK, Color.White, slope, 0.3f, 72f)
                 } else if (e.kind == 1) puff(x, y, Color.White, 3, 0.6f)
                 // nothing under him (a missing level, a mat that has gone, a balloon she burst first): his jetpack kicks in
                 if (e.kind == 2) { sparks(x, y - 14f, Color(0xFFFFB45C), 9, 170f); puff(x, y, Color(0xFFFFE2B8), 4, 0.7f) }
@@ -800,19 +817,23 @@ class Scene {
 
     // ---- The fiend ------------------------------------------------------------------
 
+    private fun settleFiend() {
+        fiendTurnT = 1f; fiendFace = fiendSide; fiendFaced = 99f; fiendSquash = 0f; fiendStretch = 0f; fiendDip = 0f; fiendSlip = 0f; fiendVx = 0f; fiendTrailing = 0f
+    }
+
     /**
      * Animates the fiend. In a chase he is where the rules have him, and his joints follow the bound he
-     * is making, as hers follow her jump ([KeeperRig]): folded on the mat, pushing off, stretched tall on
-     * the way up, tucked at the top, reaching down to land; the net back over his shoulder and then
-     * swung at her when she is within reach; flung back and limp when a balloon has burst in his face.
-     * He leans the way he is travelling, a landing squashes him, and his jetpack burns whenever there is
+     * is making, as hers follow her jump ([KeeperRig]): folded on the mat, pushing off, a knee driven up,
+     * tucked at the top, reaching down to land; the net back over his shoulder and then swung at her when
+     * she is within reach; flung back and limp when a balloon has burst in his face. A landing takes him a
+     * moment, as hers does her: the mat goes down under his boots and throws him up again. He leans the way
+     * he is travelling, turns round toward her by way of the front, and his jetpack burns whenever there is
      * nothing under him to bounce on.
      */
     private fun updateFiend(run: Run, dt: Float, px: Float, py: Float) {
         if (fiendMode == FiendMode.Away) { fiendNear = 0f; capture = 0f; netTurn = 0f; return }
         fiendT += dt
-        fiendLandT += dt
-        fiendSquash = 0.16f * exp(-10f * fiendLandT) * cos(15f * fiendLandT)
+        if (fiendMode != FiendMode.Chase) letGo()
         val k = keeper.cues
         val ease = min(1f, dt * 10f)
         when (fiendMode) {
@@ -822,22 +843,49 @@ class Scene {
                 if (run.status != RunStatus.Playing) return // paused, or she has fallen: he stays as he is
                 val x = (run.chasePrevX + (run.chaseX - run.chasePrevX) * stepAlpha).toFloat()
                 val y = (run.chasePrevY + (run.chaseY - run.chasePrevY) * stepAlpha).toFloat()
-                if (dt > 0f) fiendVx += ((x - fiendX) / dt - fiendVx) * ease
+                if (dt > 0f) fiendVx += (((x - fiendX) / dt).coerceIn(-900f, 900f) - fiendVx) * ease
+                fiendTrailing += (fiendVx - fiendTrailing) * min(1f, dt * 6f)
                 fiendVy = run.chaseVy.toFloat()
                 val dist = kotlin.math.hypot(px - x, py - y)
-                val t = run.chaseT.toFloat()
-                val left = (run.chaseDur - run.chaseT).toFloat()
+                // (he is drawn between two steps of the rules, so the time since his bounce is taken there too: just
+                // after a bounce it can still be a moment before it)
+                val t = (run.chaseT - (1f - stepAlpha) * run.cfg.fixedStep).toFloat()
+                val left = run.chaseDur.toFloat() - t
                 val vy = fiendVy
                 val dazed = run.chaseDazed
                 // what his body is told: the bound, what is under his feet, and whether she is within reach
                 k.vy = vy; k.vx = fiendVx; k.t = t; k.left = left
                 k.sprung = run.chaseFromKind != 2 && !dazed
                 k.landing = run.chaseKind != 2 && !run.chaseLunge
-                // as his boots meet a mat his body sinks a little below where the rules have it: the squat and the push
-                val dip = if (t < left) (if (k.sprung) KeeperRig.dip(t) else 0f) else (if (k.landing) KeeperRig.dip(left) else 0f)
-                fiendX = x; fiendY = y + dip
-                val feet = y + dip + run.cfg.chaseStand.toFloat()
-                k.clear = if (t < left) (if (k.sprung) run.chaseFeet0.toFloat() - feet else 999f) else (if (k.landing) run.chaseFeet1.toFloat() - feet else 999f)
+                k.otherLeg = fiendOther
+                // Either side of the moment he bounces he is drawn lower than the rules have him, so that there is
+                // time for a squat and a push while his boots are on the mat, which goes down under them.
+                val rising = t < left
+                val on = if (rising) k.sprung else k.landing
+                val since = abs(if (rising) t else left)
+                val pace = if (dazed) 1f else run.chasePaceIn(run.chaseSlot).toFloat()
+                val gravity = (run.cfg.gravity * run.cfg.worlds[run.worldAt(max(0, run.chaseTo))].gravity).toFloat() * pace * pace
+                val speed = if (rising) gravity * run.chaseT.toFloat() - vy else vy + gravity * (run.chaseDur - run.chaseT).toFloat()
+                val depth = KeeperRig.SQUAT + FIEND_SINK
+                val low = if (on) KeeperRig.press(since, KeeperRig.contact(speed, depth)) else 0f
+                val dip = if (on) KeeperRig.dip(since, speed, gravity, depth) else 0f
+                // (a perch that was not there after all, or one put in his way: he is not moved there in one frame)
+                if (abs(dip - fiendDip) > 16f) fiendSlip += fiendDip - dip
+                fiendDip = dip
+                fiendSlip *= exp(-dt * 12f)
+                fiendX = x; fiendY = y + dip + fiendSlip
+                val perch = if (rising) run.chaseFrom else run.chaseTo
+                val mat = if (on && (if (rising) run.chaseFromKind else run.chaseKind) == 0) run.platforms.firstOrNull { it.i == perch && it.type != BedType.Cushion } else null
+                if (mat != null && low > 0f) {
+                    if (fiendMat != perch) letGo()
+                    fiendMat = perch
+                    gives[Under.Bed.ordinal].getOrPut(perch) { Give() }.apply { full = FIEND_SINK; press = FIEND_SINK * low; this.t = -1f; this.x = x }
+                } else letGo()
+                k.press = low
+                // he faces her, and turns round to her by way of the front
+                fiendFaced += dt
+                val side = if (px > x + 26f) 1 else if (px < x - 26f) -1 else fiendSide
+                if (side != fiendSide && !dazed && fiendFaced > 0.35f) turnFiend(side)
                 k.dazed = dazed; k.dazedT = if (dazed) t else 99f
                 k.missT = 99f; k.caught = 0f; k.hold = 0f; k.tug = 0f
                 k.fist += (0f - k.fist) * ease
@@ -845,27 +893,32 @@ class Scene {
                 k.reach += ((if (!dazed && airborne && (dist < 175f || run.chaseLunge)) 1f else 0f) - k.reach) * ease
                 k.swipe += ((if (!dazed && airborne && dist < 105f) 1f else 0f) - k.swipe) * min(1f, dt * 16f)
                 k.lunge += ((if (!dazed && run.chaseLunge && t > 0.34f && left > 0.12f) 1f else 0f) - k.lunge) * ease
-                // he faces her, and leans the way he is going; dazed, he tumbles
-                if (px > x + 20f) fiendFace = 1 else if (px < x - 20f) fiendFace = -1
+                k.look += (((kotlin.math.atan2(y - py, abs(px - x)) / PI.toFloat() * 180f - 25f) * 0.28f).coerceIn(-16f, 18f) - k.look) * min(1f, dt * 8f)
+                // he leans into it on the way up and swings his feet forward on the way down; dazed, he tumbles
                 if (dazed) fiendTilt += dt * 5.5f * (if (fiendFace > 0) -1f else 1f)
                 else {
                     val full = 2 * PI.toFloat()
-                    val want = (fiendVx * 0.0011f).coerceIn(-0.3f, 0.3f)
+                    val lean = (fiendVx * 0.0013f).coerceIn(-0.34f, 0.34f)
+                    val slope = (mat?.a ?: 0.0).toFloat()
+                    val want = lean * (0.35f + 0.65f * ease01((260f - vy) / 520f)) * (1f - low) + slope * 0.4f * low
                     val nearest = want + kotlin.math.round((fiendTilt - want) / full) * full
                     fiendTilt += (nearest - fiendTilt) * min(1f, dt * 9f)
                 }
+                fiendStretch += (min(0.07f, abs(vy) / 9000f) * (1f - low) - fiendStretch) * min(1f, dt * 18f)
+                fiendSquash = 0.13f * low - fiendStretch
+                // the top of what is under him, in the frame of his body, which is turned and scaled
+                if (on && since < 0.3f) {
+                    val foot = (if (rising) run.chaseFeet0 else run.chaseFeet1).toFloat() + (if (mat != null) give(Under.Bed, perch) else FIEND_SINK * low)
+                    val tan = if (mat == null) 0f else kotlin.math.tan(mat.a.toFloat())
+                    val along = cos(fiendTilt) + sin(fiendTilt) * tan
+                    k.ground = KeeperRig.STAND + ((foot - fiendY) / along - KeeperRig.STAND) / (1f - fiendSquash)
+                    k.slope = -(sin(fiendTilt) - cos(fiendTilt) * tan) / along * (1f + fiendSquash * 0.7f) / (1f - fiendSquash) * fiendFace
+                } else { k.ground = KeeperCues.NOTHING; k.slope = 0f }
                 // his jetpack burns when there is nothing under him: climbing away from thin air, and catching
                 // himself where there is nothing to come down on
                 val burning = !dazed && ((run.chaseFromKind == 2 && vy < 60f) || (run.chaseKind == 2 && left < 0.32f))
                 fiendFlame += ((if (burning) 1f else 0f) - fiendFlame) * min(1f, dt * 12f)
                 k.jet = fiendFlame
-                if (fiendFlame > 0.3f) {
-                    fiendSmoke -= dt
-                    if (fiendSmoke <= 0f) {
-                        fiendSmoke = 0.045f
-                        particles += Particle(ParticleKind.Dust, x - fiendFace * 17f + (rand() - 0.5f) * 8f, y + 30f, (rand() - 0.5f) * 40f, 130f + rand() * 80f, 1f, 2.4f, 4f + rand() * 4f, Color(0xFFFFD9A0))
-                    }
-                }
                 val near = if (dazed) 0f else 1f - ((dist - 50f) / 260f).coerceIn(0f, 1f)
                 fiendNear += (near - fiendNear) * min(1f, dt * 6f)
                 if (fiendNear > 0.5f) scareT = 0f
@@ -873,10 +926,13 @@ class Scene {
             FiendMode.Caught -> {
                 // the net comes down over her, and she is in its bag; then he holds it out in front of him,
                 // hanging on his jetpack, with her bundled up and kicking inside it
+                // (she may have gone past him just before: then the net comes over his head to her side as he turns)
+                val side = if (px > fiendX) 1 else -1
+                if (fiendT <= dt && side != fiendSide) turnFiend(side)
                 k.caught = min(1f, k.caught + dt * 9f)
                 k.hold = ease01((fiendT - 0.24f) / 0.3f)
                 k.tug = sack.turn
-                k.reach = 0f; k.swipe = 0f; k.lunge = 0f; k.jet = 0f; k.dazed = false; k.sprung = false; k.landing = false; k.clear = 999f
+                k.reach = 0f; k.swipe = 0f; k.lunge = 0f; k.jet = 0f; k.dazed = false; k.look = 0f; standFiendDown(k, dt)
                 k.vy += (0f - k.vy) * ease; k.vx = 0f; k.t = 99f; k.left = 99f
                 capture = ease01((fiendT - 0.1f) / 0.24f)
                 // he ends up where the bag hanging from his hoop has her in the middle of it, and lifts her a little
@@ -904,7 +960,8 @@ class Scene {
                 // he misses, hangs there on his jetpack shaking his fist, then sinks out of sight
                 k.missT = fiendT
                 k.fist += ((if (fiendT > 0.4f) 1f else 0f) - k.fist) * min(1f, dt * 7f)
-                k.reach = 0f; k.swipe = 0f; k.lunge = 0f; k.dazed = false; k.caught = 0f; k.hold = 0f; k.tug = 0f; k.sprung = false; k.landing = false; k.clear = 999f
+                k.reach = 0f; k.swipe = 0f; k.lunge = 0f; k.dazed = false; k.caught = 0f; k.hold = 0f; k.tug = 0f; standFiendDown(k, dt)
+                k.look += (10f - k.look) * ease
                 k.t = 99f; k.left = 99f
                 fiendVy += ((if (fiendT < 1.6f) 0f else 260f) - fiendVy) * min(1f, dt * 2.5f)
                 k.vy = fiendVy; k.vx = 0f
@@ -920,7 +977,12 @@ class Scene {
             FiendMode.Away -> {}
         }
         fiendClock += dt
+        if (fiendTurnT < 1f) fiendTurnT = min(1f, fiendTurnT + dt / FIEND_TURN_SECONDS)
+        fiendFace = if (fiendTurnT < 0.5f) fiendFrom else fiendSide
+        k.sideOn = fiendSideOn
+        k.drag = ((fiendTrailing - fiendVx) * 0.05f).coerceIn(-22f, 22f) * fiendFace * fiendSideOn
         keeper.update(dt, fiendClock)
+        jetSmoke(dt)
         // Where his hoop is in the world (his body is drawn squashed, turned to face her and tilted), and the
         // bag that hangs from it.
         val bx = keeper.hoopX * (1f + fiendSquash * 0.7f) * fiendFace
@@ -938,6 +1000,43 @@ class Scene {
             netY = hoopY + Sack.DROP * cos(swing)
             netTurn = (swing * 0.8f + sack.side * 0.3f * exp(-sack.sinceKick * 5f)) * capture
         } else { capture = 0f; netTurn = 0f }
+    }
+
+    /** Starts him turning round to face [side] (-1 left, 1 right). */
+    private fun turnFiend(side: Int) {
+        fiendFrom = fiendFace
+        fiendSide = side
+        fiendTurnT = if (fiendTurnT < 1f) 1f - fiendTurnT else 0f
+        fiendFaced = 0f
+    }
+
+    /** The mat his boots were pressing down is left to swing: it is on its way up past its resting place as they leave it (see [Give.depth]). */
+    private fun letGo() {
+        if (fiendMat == NO_MAT) return
+        gives[Under.Bed.ordinal][fiendMat]?.let { if (it.t < 0f) it.t = if (it.press > it.full / 2f) 0f else 0.071f }
+        fiendMat = NO_MAT
+    }
+
+    /** The chase is over: nothing is under his feet any more, and he is upright and his own shape again. */
+    private fun standFiendDown(k: KeeperCues, dt: Float) {
+        k.sprung = false; k.landing = false; k.press = 0f; k.ground = KeeperCues.NOTHING; k.slope = 0f
+        fiendSquash -= fiendSquash * min(1f, dt * 12f)
+        fiendVx -= fiendVx * min(1f, dt * 8f); fiendTrailing = fiendVx
+    }
+
+    /** While his jetpack burns it leaves a trail of soft smoke behind it, warm from the flame at first. */
+    private fun jetSmoke(dt: Float) {
+        if (fiendFlame < 0.3f || dt <= 0f) return
+        fiendSmoke -= dt
+        while (fiendSmoke <= 0f) {
+            fiendSmoke += 0.028f
+            // (from the tip of the flame, which is under the jetpack on his back)
+            val bx = KeeperRig.NOZZLE_X * fiendFace * fiendSideOn
+            val by = KeeperRig.NOZZLE_Y + 34f
+            val x = fiendX + bx * cos(fiendTilt) - by * sin(fiendTilt)
+            val y = fiendY + bx * sin(fiendTilt) + by * cos(fiendTilt)
+            particles += Particle(ParticleKind.Smoke, x + (rand() - 0.5f) * 7f, y, (rand() - 0.5f) * 34f - sin(fiendTilt) * 90f, 90f + rand() * 50f, 1f, 1.5f + rand() * 0.6f, 8f + rand() * 4f, if (rand() < 0.45f) SMOKE_WARM else SMOKE)
+        }
     }
 
     // ---- Background life ------------------------------------------------------------
@@ -1252,8 +1351,9 @@ class Scene {
             if (q.kind == ParticleKind.Ring) { q.r += (q.maxR - q.r) * min(1f, dt * 7); continue }
             q.x += q.vx * sdt
             q.y += q.vy * sdt
-            q.vy += (when (q.kind) { ParticleKind.Dust -> -20f; ParticleKind.Confetti -> 160f; else -> 420f }) * sdt
-            q.vx *= exp(-(if (q.kind == ParticleKind.Dust) 3f else 1.2f) * sdt)
+            q.vy += (when (q.kind) { ParticleKind.Dust -> -20f; ParticleKind.Smoke -> -60f; ParticleKind.Confetti -> 160f; else -> 420f }) * sdt
+            q.vx *= exp(-(if (q.kind == ParticleKind.Dust || q.kind == ParticleKind.Smoke) 3f else 1.2f) * sdt)
+            if (q.kind == ParticleKind.Smoke) q.r += 15f * sdt // (it spreads as it thins)
             q.rot += q.spin * sdt
         }
         particles.removeAll { it.life <= 0 }
@@ -1369,6 +1469,13 @@ const val FLIP_WAIT = 0.1f
 
 /** How long a full turn-around takes. */
 const val TURN_SECONDS = 0.24f
+/** The same for the fiend, who is stouter; and how far a mat goes down under him. */
+private const val FIEND_TURN_SECONDS = 0.3f
+private const val FIEND_SINK = 8f
+private const val NO_MAT = -1
+/** The smoke of his jetpack: warm from the flame, and cool. */
+private val SMOKE_WARM = Color(0xFFFFD6A0)
+private val SMOKE = Color(0xFFF1ECE6)
 
 /** While falling she is kept above this fraction of the safe area (the view minus the controls band). */
 const val FOLLOW_LINE = 0.8f

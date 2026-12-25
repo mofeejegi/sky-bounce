@@ -39,15 +39,16 @@ internal fun DrawScope.drawOddments(text: TextMeasurer, art: GameArt) {
     for (turn in listOf(0f, 0.05f)) for (alpha in listOf(1f, 0.6f)) { sprite(art.star, 70f, 70f, 40f, rotation = turn, alpha = alpha); apart() }
     // a bird, whose wings are strips of a picture, with the haze over it
     for (dusk in listOf(0f, 1f)) { drawBird(art.birds[2], HAWK, 70f, 70f, 62f, 1f, 1f, filter = haze(dusk)); apart() }
-    // the wave under a long fall, as wide as it is in play (a small one is drawn in another way), and a flash over everything
+    // the ribbon at the best height, as wide as it is in play (a small one is drawn in another way), and a flash over everything
     val w = size.width.toInt()
     val wave = Path().apply { moveTo(0f, size.height); for (x in 0..w step 12) lineTo(x.toFloat(), 80f + sin(x * 0.03f) * 4f); lineTo(size.width, size.height); close() }
-    fillRough(wave, Brush.verticalGradient(listOf(Color.Red.copy(alpha = 0.3f), Color.Red.copy(alpha = 0.6f)), 80f, size.height)); apart()
     fillRough(wave, Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.White, 0.72f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 140f), 0.5f); apart()
     for (alpha in listOf(1f, 0.6f)) {
         drawRect(Brush.radialGradient(0.38f to Color.Transparent, 1f to Color.Red.copy(alpha = 0.3f), center = at, radius = 80f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()
         drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 120f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()
     }
+    // the flame of the Keeper's jetpack, catching and full
+    for (power in listOf(0.4f, 1f)) { jetFlame(70f, 50f, power, 0f); apart() }
     // lettering that grows as it appears, and lettering with a soft shadow
     val word = text.measure("3", TextStyle(Color.White, 34.sp, FontWeight.Black, fontFamily = SkyLettering.family))
     for (k in listOf(1.13f, 2.4f, 5f)) { scale(k, k, at) { drawText(word, topLeft = at) }; apart() }

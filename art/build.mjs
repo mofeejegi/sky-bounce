@@ -634,6 +634,21 @@ if (want('keeper') && have('keeper_parts')) {
     console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y})`);
   }));
 }
+// His head and body seen from straight in front, for the middle of a turn: two pieces in a row, cut to the
+// scale of the pieces above. The build prints each one's width against its height.
+const KEEPER_FRONT = [{ name: 'keeper_head_front', h: 170 }, { name: 'keeper_torso_front', h: 160 }];
+if (want('keeper') && have('keeper_front')) {
+  console.log('keeper_front');
+  const sheet = cleanGlass(keyMagenta(readPng(path.join(RAW, 'keeper_front.png')), { soft: true }));
+  const shapes = largestShapes(sheet, KEEPER_FRONT.length);
+  if (shapes.length !== KEEPER_FRONT.length) console.log(`  WARNING expected ${KEEPER_FRONT.length} pieces, found ${shapes.length}`);
+  shapes.forEach((sh, i) => {
+    const cut = cutMasked(sheet, sh);
+    const scale = KEEPER_FRONT[i].h / cut.height;
+    save(KEEPER_FRONT[i].name, resize(cut, Math.round(cut.width * scale), KEEPER_FRONT[i].h));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+  });
+}
 // His net, in three pieces of its own (keeper_net_parts), so that its bag can move: the frame (handle and
 // hoop, nothing in the hoop), the bag hanging limp, and the bag full, as it is with her inside it. The
 // game needs to know where things are on them (KeeperRig.kt): the build prints the hoop's width as a
