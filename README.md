@@ -19,7 +19,7 @@ It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026)
 The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hackathon](https://cloud9.devpost.com), in its Event Mini Game category: a game somebody can walk up to at a Cloud9 stand, play for a minute and a half and walk away from.
 
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, against a ninety-second clock after a count of three. The score is how high she got.
-- **A faster game on its own course.** The Dash runs 20% faster than the main game. The course has a balloon field, falling meteors, a run of hoops and the launcher puzzle. Some of its trampolines disappear and come back, and some are half as wide.
+- **A faster game on its own course.** The Dash runs 20% faster than the main game. The course has a balloon field, falling meteors, a run of hoops and the launcher puzzle. Some of its trampolines disappear and come back, and some are half as wide. Hail falls through the second meteor shower, and a hit cancels the jump, slows the player and freezes the boost and the dash for three seconds.
 - **The Keeper.** After the launchers a hunter with a net and a jetpack chases her, at most three trampolines behind. He gives up when she reaches the cloud above the next balloons, which has the seesaw on it. Most of the disappearing and small trampolines are on his stretch. If he catches her the turn ends there, and the height she reached is her score.
 - **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
 - **A fall costs two seconds.** Three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
@@ -54,7 +54,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 - **Perfects, a boost and a dash.** Landing in the middle is a PERFECT, and perfects in a row launch her higher. One mid-air boost per bounce catches a bad jump, and banked dashes dart her sideways.
 - **Room to recover.** A run ends when she drops five trampolines below her highest landing.
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
-- **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
+- **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that put one section of the sky against the clock.
 - **A one-minute practice sky** teaches all of it the first time, with a thumb on the sky, a tilted phone or a keyboard.

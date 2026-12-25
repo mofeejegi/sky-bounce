@@ -9,6 +9,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.geometry.CornerRadius
@@ -155,8 +163,8 @@ fun BoxScope.Hud(controller: GameController, art: GameArt, touchControls: Boolea
     }
     if (controller.race != null) RaceHud(controller, two = false)
     else Box(Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = bottomPad)) { FallMeter(hud.fall) }
-    if (touchControls) TouchControls(controller, hud.dash, playing, hud.rescue && playing, hud.boost)
-    else if (coach == null) KeyMarkers(hud.dash, hud.rescue && playing, hud.boost)
+    if (touchControls) TouchControls(controller, hud.dash, playing, hud.rescue && playing, hud.boost, hud.frozen, art)
+    else if (coach == null) KeyMarkers(controller, hud.dash, hud.rescue && playing, hud.boost, hud.frozen, art)
     // the tutorial's thumb goes over the buttons it taps
     if (coach != null && touchControls && playing) GestureCue(coach, controller, art)
 }
@@ -215,9 +223,18 @@ private fun RunReadout(controller: GameController, art: GameArt) {
  * buttons would be. There is no boost marker in the hard mode, which has no boost.
  */
 @Composable
-private fun BoxScope.KeyMarkers(dashes: Int, boostReady: Boolean, boost: Boolean) {
-    KeyMarker("SHIFT", if (dashes > 1) "DASH ×$dashes" else "DASH", dashes > 0, Color(0xFF2E9AA8), Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp))
-    if (boost) KeyMarker("SPACE", "BOOST", boostReady, Palette.amber, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp))
+private fun BoxScope.KeyMarkers(controller: GameController, dashes: Int, boostReady: Boolean, boost: Boolean, frozen: Int, art: GameArt) {
+    val dash = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp)
+    val lift = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)
+    // (frozen, they are a good deal larger than they are otherwise: nobody looks at them until they are needed)
+    Thaw(frozen > 0, dash) {
+        if (frozen > 0) Frozen("DASH", frozen, controller, art, DASH_BLUE, Modifier.size(132.dp, 48.dp))
+        else KeyMarker("SHIFT", if (dashes > 1) "DASH ×$dashes" else "DASH", dashes > 0, Color(0xFF2E9AA8), Modifier)
+    }
+    if (boost) Thaw(frozen > 0, lift) {
+        if (frozen > 0) Frozen("BOOST", frozen, controller, art, BOOST_AMBER, Modifier.size(132.dp, 48.dp))
+        else KeyMarker("SPACE", "BOOST", boostReady, Palette.amber, Modifier)
+    }
 }
 
 @Composable
@@ -605,6 +622,66 @@ private fun Modifier.pressDown(enabled: Boolean, pressed: (Boolean) -> Unit, onP
         }
     }
 
+private val DASH_BLUE = Color(0xFF1F8C9C)
+private val BOOST_AMBER = Color(0xFFE08A1E)
+
+/** The jolt of a button as it freezes over, and the spring it comes back with when the ice is gone. */
+@Composable
+private fun Thaw(frozen: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val pop = remember { Animatable(1f) }
+    val was = remember { booleanArrayOf(frozen) }
+    LaunchedEffect(frozen) {
+        if (was[0] == frozen) return@LaunchedEffect
+        was[0] = frozen
+        pop.snapTo(if (frozen) 0.84f else 1.16f)
+        pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
+    }
+    Box(modifier) { Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { content() } }
+}
+
+/**
+ * A button frozen over by a hailstone: under a sheet of ice, with the seconds until it is back, and its own [color]
+ * running out along its edge. Pressing it does nothing (but the touch stops here, and does not steer her).
+ */
+@Composable
+private fun Frozen(text: String, seconds: Int, controller: GameController, art: GameArt, color: Color, modifier: Modifier, round: Boolean = false) {
+    var held by remember { mutableStateOf(false) }
+    Box(
+        modifier.scale(if (held) 0.97f else 1f).clip(RoundedCornerShape(50))
+            .drawWithCache {
+                val ice = art.ice
+                // the largest piece of the sheet in the button's own proportions, from its middle
+                val k = min(ice.width / size.width, ice.height / size.height)
+                val piece = IntSize((size.width * k).toInt(), (size.height * k).toInt())
+                val from = IntOffset((ice.width - piece.width) / 2, (ice.height - piece.height) / 2)
+                val line = 5.dp.toPx()
+                val edge = Path().apply { addRoundRect(RoundRect(line / 2, line / 2, size.width - line / 2, size.height - line / 2, CornerRadius(size.height / 2))) }
+                val rim = PathMeasure().apply { setPath(edge, false) }
+                val left = Path()
+                onDrawBehind {
+                    drawImage(ice, from, piece, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
+                    drawPath(edge, Color(0x8CFFFFFF), style = Stroke(line))
+                    left.reset()
+                    rim.getSegment(0f, rim.length * controller.stun, left, true)
+                    drawPath(left, color, style = Stroke(line, cap = StrokeCap.Round))
+                }
+            }
+            .pressDown(false, { held = it }) {}
+            .semantics { contentDescription = "$text frozen, $seconds" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (round) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$seconds", color = FROZEN_INK, fontSize = 34.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold)
+            Text(text, color = FROZEN_INK, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text, color = FROZEN_INK, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp)
+            Spacer(Modifier.width(8.dp))
+            Text("$seconds", color = FROZEN_INK, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+private val FROZEN_INK = Color(0xFF12384F)
+
 @Composable
 private fun ActionButton(text: String, brush: Brush, enabled: Boolean, size: Dp, onPress: () -> Unit) {
     var held by remember { mutableStateOf(false) }
@@ -643,12 +720,18 @@ private fun DashButton(count: Int, enabled: Boolean, onDash: (Int) -> Unit) {
 
 /** Dash on the left, boost on the right. Steering is a touch or drag on the sky (or the arrow keys). */
 @Composable
-private fun BoxScope.TouchControls(controller: GameController, dashes: Int, playing: Boolean, boostReady: Boolean, boost: Boolean) {
+private fun BoxScope.TouchControls(controller: GameController, dashes: Int, playing: Boolean, boostReady: Boolean, boost: Boolean, frozen: Int, art: GameArt) {
     Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 22.dp)) {
-        DashButton(dashes, dashes > 0 && playing) { dir -> controller.dash(dir) }
+        Thaw(frozen > 0) {
+            if (frozen > 0) Frozen("DASH", frozen, controller, art, DASH_BLUE, Modifier.size(148.dp, 68.dp))
+            else DashButton(dashes, dashes > 0 && playing) { dir -> controller.dash(dir) }
+        }
     }
     // no BOOST button in the hard mode
     if (boost) Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 22.dp)) {
-        ActionButton("BOOST", Brush.linearGradient(listOf(Color(0xFFFFE0A3), Color(0xFFF2A541))), boostReady, 100.dp) { controller.primary() }
+        Thaw(frozen > 0) {
+            if (frozen > 0) Frozen("BOOST", frozen, controller, art, BOOST_AMBER, Modifier.size(100.dp), round = true)
+            else ActionButton("BOOST", Brush.linearGradient(listOf(Color(0xFFFFE0A3), Color(0xFFF2A541))), boostReady, 100.dp) { controller.primary() }
+        }
     }
 }

@@ -28,8 +28,8 @@ const val BEST_KEY = "skybounce-best"
  * Earth's are the names without a number. (The number after "dash" goes up when the course changes, as
  * heights and ghosts from another course cannot be compared with these. board.html reads the same names.)
  */
-fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash3-board" else "skybounce-dash3-board-$world"
-fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash3-ghost" else "skybounce-dash3-ghost-$world"
+fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash4-board" else "skybounce-dash4-board-$world"
+fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash4-ghost" else "skybounce-dash4-ghost-$world"
 
 /**
  * True where the game was started for a stand at an event: it opens on the 90-Second Dash's start

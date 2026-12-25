@@ -371,6 +371,49 @@ sfx.bounce_power = finish(bounce({ low: 0.84, bright: 1 }), 0.85);
   sfx.bumper = finish(reverb(x, 0.12), 0.75);
 }
 
+// Hail. The warning: a roll of far-off thunder with the first stones pattering down through it.
+{
+  const x = buffer(1.9);
+  noise(x, 0, 1.7, sweep(150, 70, 1.4), hump, { mode: 'low', q: 0.7, gain: 1, seed: 61 });
+  for (let k = 0; k < 15; k++) {
+    const at = 0.25 + k * 0.088 + (k % 3) * 0.017;
+    tone(x, at, 0.07, 2300 + ((k * 7) % 5) * 330, pluck(0.013, 0.0006), { gain: 0.1 + 0.012 * k });
+    noise(x, at, 0.04, 4200, pluck(0.007, 0.0005), { q: 1.6, gain: 0.12 + 0.01 * k, seed: 62 + k });
+  }
+  sfx.hail_warn = finish(reverb(x, 0.2), 0.7);
+}
+// A stone breaking on a mat or a rock: a tick of ice.
+{
+  const x = buffer(0.14);
+  tone(x, 0, 0.06, 2750, pluck(0.01, 0.0006), { gain: 0.5 });
+  noise(x, 0, 0.09, 4600, pluck(0.014, 0.0006), { q: 1.3, gain: 0.5, seed: 81 });
+  sfx.hail_tick = finish(x, 0.5);
+}
+// Smashed by a dash: a bright crack, and splinters of ice falling away.
+{
+  const x = buffer(0.6);
+  noise(x, 0, 0.09, sweep(5200, 1700, 0.05), pluck(0.022, 0.0006), { q: 0.8, gain: 0.8, seed: 82 });
+  tone(x, 0, 0.12, glide(330, 120, 0.03), pluck(0.03, 0.001), { gain: 0.45 });
+  [[0.02, 3136], [0.06, 2637], [0.1, 3729], [0.16, 2960], [0.23, 3520], [0.31, 2794]].forEach(([at, f], k) =>
+    tone(x, at, 0.2, f, pluck(0.045, 0.0008), { gain: 0.24 * 0.8 ** k }));
+  sfx.hail_smash = finish(reverb(x, 0.15), 0.7);
+}
+// On the mist in a thermal: a soft splash.
+{
+  const x = buffer(0.35);
+  noise(x, 0, 0.3, sweep(3400, 1100, 0.2), pluck(0.06, 0.004), { q: 0.7, gain: 0.6, seed: 83 });
+  tone(x, 0.01, 0.12, glide(700, 1250, 0.05), pluck(0.03, 0.003), { gain: 0.2 });
+  sfx.hail_mist = finish(x, 0.45);
+}
+// It hits her: a dull knock under the crack of the ice.
+{
+  const x = buffer(0.5);
+  tone(x, 0, 0.3, glide(170, 62, 0.05), pluck(0.09, 0.002), { gain: 0.9 });
+  noise(x, 0, 0.07, sweep(3600, 1200, 0.04), pluck(0.018, 0.0006), { q: 0.8, gain: 0.55, seed: 84 });
+  tone(x, 0.03, 0.2, 2637, pluck(0.04, 0.001), { gain: 0.14 });
+  sfx.hail_hit = finish(reverb(x, 0.1), 0.8);
+}
+
 // The fiend comes after her: two low, sour horn notes a tritone apart over a thud. A warning, not a siren.
 {
   const x = buffer(1.1);

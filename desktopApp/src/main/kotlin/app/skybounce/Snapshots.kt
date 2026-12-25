@@ -716,6 +716,85 @@ private fun holdCheck(out: File) {
 }
 
 /** The Keeper in the Dash: arriving over the launchers, close behind her, his net, and the card, for one player and for two; then the cloud where he gives up, and its seesaw. */
+/** The hailstorm: the warning, the stones, the mist in the thermal, a smash, and a hit with a balloon and without; then every world, and the Dash. */
+private fun hailShots(out: File, only: List<String>?) {
+    fun want(group: String) = only == null || "hail" in only || "hail$group" in only
+    /** Steers her round what is coming down, as well as the pilot can: she is carried through by balloons if it is not enough. */
+    fun Shot.on(frames: Int, until: (() -> Boolean)? = null) = skip(frames, until = {
+        controller.run.let { if (it.balloon == 0) it.balloon = 1; if (it.support < it.topLevel) it.topLevel = it.support } // (dropped to the cloud: the pilot starts again from there)
+        until?.invoke() == true
+    })
+    fun Shot.near(within: Double): Boolean = controller.run.let { r -> r.hail?.let { h -> r.hailstones(h, r.time).any { !r.hailBroken(it) && kotlin.math.hypot(r.hailX(h, it) - r.player.x, r.hailY(h, it, r.time) - r.player.y) < within } } == true }
+    if (want("play")) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply {
+        controller.playMini(MiniGame.Hail)
+        val run = controller.run
+        on(1200, until = { run.hail != null }); on(45); save("hail_${name}_1_warning")
+        on(130); save("hail_${name}_2_first")
+        on(240); save("hail_${name}_3_storm")
+        on(900, until = { near(60.0) }); run.dash = 1; controller.dash(); run(5); save("hail_${name}_4_dash")
+        on(6000, until = { run.inMist(run.player.y) }); run(35); save("hail_${name}_5_mist")
+        run(300, until = { controller.overlay is Overlay.MiniOver }); save("hail_${name}_6_card")
+        println("hail $name: ${controller.overlay}, level ${run.topLevel}")
+        close()
+    }
+    if (want("worlds")) for (world in 0 until Profile.WORLDS) Shot(out, 390, 844, touch = true, profile = { worlds = 0b11111; this.world = world }).apply {
+        controller.playMini(MiniGame.Hail)
+        val run = controller.run
+        on(2400, until = { run.topLevel >= 180 }); save("hail_world_${world}_storm")
+        on(4800, until = { run.inMist(run.player.y) }); run(40); save("hail_world_${world}_mist")
+        close()
+    }
+    if (want("hit")) Shot(out, 390, 844, touch = true).apply { // hit with a balloon, then without
+        controller.playMini(MiniGame.Hail)
+        val run = controller.run
+        /** Bounces her on one trampoline, and slides her under the next stone. */
+        fun under(until: () -> Boolean) = skip(3000, auto = false, until = {
+            val next = run.hail?.let { h -> run.hailstones(h, run.time).filter { !run.hailBroken(it) && run.hailY(h, it, run.time) < run.player.y }.minByOrNull { -run.hailY(h, it, run.time) }?.let { run.hailX(h, it) } }
+            val bed = run.platforms.firstOrNull { it.i == run.support }
+            if (bed != null) run.player.x = (next ?: bed.x).coerceIn(bed.x - 40, bed.x + 40)
+            until()
+        })
+        on(1200, until = { run.topLevel >= 176 }); on(400, until = { run.stunned == 0.0 }); run.balloon = 1
+        run.dash = 1; run.rescue = true
+        under { run.stunned > 0 }; run(8, auto = false); save("hail_hit_1_white")
+        run(30, auto = false, until = { !controller.scene.white }); run(3, auto = false); save("hail_hit_2_herself"); run(60, auto = false)
+        run(300, auto = false, until = { run.stunned == 0.0 }); run.rescue = true; run(7, auto = false); save("hail_hit_3_back")
+        under { run.stunned > 0 }; run(8, auto = false); save("hail_hit_4_none")
+        println("hail hit: ${run.status}, ${run.balloon} balloons, stunned ${run.stunned}")
+        close()
+    }
+    if (want("hit")) Shot(out, 1280, 720, touch = false).apply { // the same on a keyboard's markers
+        controller.playMini(MiniGame.Hail)
+        val run = controller.run
+        on(1200, until = { run.stunned > 0 }); run.dash = 1; run.rescue = true; run(40, auto = false); run(30, auto = false, until = { controller.scene.white }); run(2, auto = false); save("hail_hit_5_keys")
+        close()
+    }
+    if (want("shower")) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply { // the storm over zone 3's meteor shower
+        controller.play(false)
+        val run = controller.run
+        run.configure(run.cfg.copy(startLevel = 467)); run.start()
+        on(1200, until = { run.hail != null }); on(45); save("hail_shower_${name}_1_warning")
+        on(2400, until = { run.topLevel >= 476 }); on(110); save("hail_shower_${name}_2_meteors")
+        // (put just under its cloud, then through it, on the trampolines up to the next zone's entrance)
+        run.topLevel = 510; run.support = 510; run.maintainWindow(); run.player.y = -511.0 * run.cfg.gap; run.player.vy = -300.0
+        on(20); save("hail_shower_${name}_3_cloud")
+        run.topLevel = 516; run.support = 516; run.maintainWindow(); run.player.y = -517.0 * run.cfg.gap; run.player.vy = -100.0; run.player.x = run.platforms.first { it.i == 517 }.x
+        on(60); save("hail_shower_${name}_4_after")
+        println("hail shower $name: ${run.status}, level ${run.topLevel}, storm passed ${run.hailPassed}")
+        close()
+    }
+    if (want("dash")) for (world in listOf(0, 3)) Shot(out, 390, 844, touch = true).apply { // the Dash's second meteor shower
+        controller.open(Screen.Dash); controller.playRace(1, world = world)
+        skip(60 * 10, until = { controller.raceCount == 0 })
+        val run = controller.run
+        run.configure(Dash.config(world).copy(startLevel = Dash.HAIL.from - 1)); run.start()
+        on(1200, until = { run.hail != null }); on(45); save("hail_dash${world}_1_warning")
+        on(2400, until = { run.topLevel >= Dash.HAIL.floor }); on(110); save("hail_dash${world}_2_meteors")
+        on(150); save("hail_dash${world}_3"); on(200); save("hail_dash${world}_4")
+        close()
+    }
+}
+
 private fun huntShots(out: File) {
     for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply {
         controller.open(Screen.Dash); controller.playRace(1)
@@ -1365,6 +1444,7 @@ fun main(args: Array<String>) {
     if (only == null || "dash" in only || "hold" in only) holdCheck(out)
     if (only == null || "dash" in only || "hunt" in only) huntShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
+    if (only == null || only.any { it.startsWith("hail") }) hailShots(out, only)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)
     if (only == null || only.any { it.startsWith("keeper") }) keeperShots(out, only)

@@ -28,6 +28,12 @@ private const val PERCH_HOOP = 86.0
 private const val ROCK_AHEAD = 2.0
 /** A blinking mat she is held over is back this long before she is let go. */
 private const val BLINK_EARLY = 0.3
+/** How near a trampoline's mat the foot of a hailstone counts as on it (a stone falls about 3 units a step). */
+private const val HAIL_BITE = 5.0
+/** How far under its cloud a hailstone is hidden by it. */
+private const val HAIL_VEIL = 60.0
+/** Let go after a fall in the Dash, she cannot be hit for this many seconds. */
+private const val HAIL_LET_GO = 1.2
 
 /**
  * One run of Sky Bounce: the complete gameplay state plus the rules that advance it.
@@ -110,6 +116,31 @@ class Run(cfg: Config = Config()) {
     var support = 0
     /** True while she is held up after a fall in the Dash (see [DashCatch]): she neither falls nor steers, and the sky goes on round her. */
     var held = false
+
+    // The hail (see [HailRules]). Where every stone is depends only on when the storm began, so a storm is the same for everybody.
+    /** The hailstorm that is falling, or null. */
+    var hail: HailSpan? = null
+        private set
+    /** World time at which it began. */
+    var hailSince = 0.0
+        private set
+    /** True once she has come up through its cloud. */
+    var hailPassed = false
+        private set
+    /** Numbers of the stones that have broken. */
+    private val hailBroken = HashSet<Int>()
+    /** Numbers of the stones that have gone by her while she was stunned: they cannot hit her afterwards either. */
+    private val hailMissed = HashSet<Int>()
+    /** The cloud of the last storm there was: each happens once. */
+    private var hailSeen = -1
+    private var hailSafe = -1.0
+    /** World time at which she comes round after a hailstone hit her. */
+    private var stunUntil = -1.0
+    /** How much of the time a hailstone stuns her for is left: 1 as it hits, 0 when she is free (see [HailRules]). */
+    val stunned: Double get() = if (time >= stunUntil) 0.0 else min(1.0, (stunUntil - time) / (cfg.hail.hailStun * cfg.tempo))
+    /** World time until which her dash breaks what hail it meets. */
+    var dashUntil = -1.0
+        private set
 
     // The chase. The fiend is a second bouncer: at every moment he is part-way through one bound, from
     // the perch he left (a trampoline, a cloud, the top of a balloon, or thin air on his jetpack) to the next.
@@ -222,6 +253,7 @@ class Run(cfg: Config = Config()) {
         chaseSlot = -1; chaseSeen = -1; chaseX = 0.0; chaseY = 0.0; chasePrevX = 0.0; chasePrevY = 0.0; chaseVy = 0.0
         chaseFrom = 0; chaseTo = 0; chaseT = 0.0; chaseDur = 0.0; chaseJet = false; chaseLunge = false; chaseDazed = false; chaseKind = 0; chaseBalloon = null; perchBalloon = null
         support = 0; held = false
+        hail = null; hailSince = 0.0; hailPassed = false; hailBroken.clear(); hailMissed.clear(); hailSeen = -1; hailSafe = -1.0; stunUntil = -1.0; dashUntil = -1.0
         // A head start still generates every bed from the ground up, so the layout is the same one.
         for (i in 0 until max(cfg.initialBeds, cfg.startLevel + cfg.bedsAhead + 1)) generateBed(i)
         player.vy = cfg.spawnVy * cfg.worlds[worldAt(0)].launch
@@ -1197,7 +1229,7 @@ class Run(cfg: Config = Config()) {
     // ---- Actions --------------------------------------------------------------
 
     fun useRescue(events: MutableList<GameEvent> = mutableListOf()): Boolean {
-        if (status != RunStatus.Playing || held || !rescue || !cfg.boost || orbitSling != null) return false
+        if (status != RunStatus.Playing || held || stunned > 0 || !rescue || !cfg.boost || orbitSling != null) return false
         rescue = false
         player.vy = min(player.vy, cfg.rescueVy * cfg.worlds[worldAt(levelAt(player.y))].launch)
         events += GameEvent.Rescue(player.x, player.y)
@@ -1205,12 +1237,13 @@ class Run(cfg: Config = Config()) {
     }
 
     fun useDash(steer: Double, events: MutableList<GameEvent> = mutableListOf()): Boolean {
-        if (status != RunStatus.Playing || held || dash == 0 || orbitSling != null) return false
+        if (status != RunStatus.Playing || held || stunned > 0 || dash == 0 || orbitSling != null) return false
         dash -= 1
         var dir = if (steer > 0) 1 else if (steer < 0) -1 else 0
         if (dir == 0) dir = if (player.vx < 0) -1 else 1
         player.vx = dir * cfg.dashSpeed
         player.vy = min(player.vy, cfg.dashVy * cfg.worlds[worldAt(levelAt(player.y))].launch)
+        dashUntil = time + cfg.hail.hailDash
         events += GameEvent.Dash(dir, player.x, player.y)
         return true
     }
@@ -1283,18 +1316,20 @@ class Run(cfg: Config = Config()) {
     private fun fly(input: StepInput, steer: Double, level: Int, spec: WorldSpec, piece: Int, dt: Double, events: MutableList<GameEvent>) {
         val c = cfg
         val p = player
+        // (stunned by a hailstone she is slowed, and nothing else is: her own time runs behind the sky's)
+        val own = if (stunned > 0) dt * c.hail.hailSlow else dt
         if (input.pointerX != null) p.vx = clamp((input.pointerX - p.x) * c.pointerGain, -c.pointerMaxSpeed, c.pointerMaxSpeed)
-        p.vx += (steer * c.steerAccel + windFor(spec, time, tier(level))) * dt
-        p.vx *= exp(-c.airDrag * dt)
-        if (abs(p.vx) > c.fastDragThreshold) p.vx *= exp(-c.fastDrag * dt)
+        p.vx += (steer * c.steerAccel + windFor(spec, time, tier(level))) * own
+        p.vx *= exp(-c.airDrag * own)
+        if (abs(p.vx) > c.fastDragThreshold) p.vx *= exp(-c.fastDrag * own)
         p.vx = clamp(p.vx, -c.maxAirSpeed, c.maxAirSpeed)
         // In a thermal the rising air settles her at a steady climb; everywhere else gravity pulls.
-        if (piece >= 0 && pieceKind(piece) == SetPiece.Thermal && !isCushion(level)) p.vy += (c.thermalVy * spec.launch - p.vy) * c.thermalGain * dt
-        else p.vy += c.gravity * spec.gravity * dt
+        if (piece >= 0 && pieceKind(piece) == SetPiece.Thermal && !isCushion(level)) p.vy += (c.thermalVy * spec.launch - p.vy) * c.thermalGain * own
+        else p.vy += c.gravity * spec.gravity * own
         val ox = p.x
         val oy = p.y
-        p.x += p.vx * dt
-        p.y += p.vy * dt
+        p.x += p.vx * own
+        p.y += p.vy * own
 
         val lo = c.wallMargin
         val hi = c.worldWidth - c.wallMargin
@@ -1525,7 +1560,137 @@ class Run(cfg: Config = Config()) {
             events += GameEvent.SeesawCrushed(p.x, p.y, it.level)
             events += GameEvent.RunEnded(score, bounces, pickups, topLevel, starCount)
         }
+        if (status == RunStatus.Playing) hail(events)
         if (status == RunStatus.Playing) chase(dt, events)
+    }
+
+    // ---- Hail -----------------------------------------------------------------------
+
+    /** The hailstorm at the entrance of zone slot [slot], or null: see [HailRules]. */
+    fun hailIn(slot: Int): HailSpan? {
+        val r = cfg.hail
+        if (!r.hails || !cfg.setPieces || r.hailAt.isNotEmpty() || slot < r.hailFirst || slot <= zoneSlot(cfg.startLevel)) return null
+        val place = cfg.pieces.indexOfFirst { it.kind == SetPiece.Thermal }
+        if (place < 0 || hailOver(slot - 1) != null) return null
+        val gate = slotStartLevel(slot)
+        // the stones sink into the last cloud under the gate
+        var floor = gate - 1
+        while (floor > 0 && !isCushion(floor)) floor--
+        val piece = slot * cfg.pieces.size + place
+        return HailSpan(max(floor, gate - r.hailWarn), pieceFirstLevel(piece) + pieceLevels(piece) - 1, floor, slot - r.hailFirst)
+    }
+
+    /** The hailstorm over the meteor shower of zone slot [slot], or null: see [HailRules]. */
+    fun hailOver(slot: Int): HailSpan? {
+        val r = cfg.hail
+        if (!r.hails || !cfg.setPieces || r.hailAt.isNotEmpty() || r.hailShowerEvery <= 0 || slot < r.hailFirst) return null
+        fun shower(slot: Int): Int = cfg.pieces.indices.map { slot * cfg.pieces.size + it }.firstOrNull { pieceKind(it) == SetPiece.Meteors } ?: -1
+        val piece = shower(slot)
+        if (piece < 0 || (r.hailFirst until slot).count { shower(it) >= 0 } % r.hailShowerEvery != 0) return null
+        val floor = pieceFirstLevel(piece); val top = floor + pieceLevels(piece) - 1
+        val from = if (r.hailShowerLevels >= pieceLevels(piece)) floor - r.hailWarn else top - r.hailShowerLevels
+        return HailSpan(from, top, floor, slot - r.hailFirst)
+    }
+
+    /** How fast the stones of [span] fall. */
+    fun hailSpeed(span: HailSpan): Double =
+        min(cfg.hail.hailSpeedMax, cfg.hail.hailSpeed + span.hard * cfg.hail.hailSpeedStep) * min(1.0, cfg.worlds[worldAt(span.top)].gravity)
+    /** How far apart in height they are. */
+    fun hailGap(span: HailSpan): Double = max(cfg.hail.hailGapMin, cfg.hail.hailGap - span.hard * cfg.hail.hailGapStep)
+
+    /** The numbers of the stones of [span] that are in the sky at world time [t]: the lowest first. */
+    fun hailstones(span: HailSpan, t: Double): IntRange {
+        val fallen = hailSpeed(span) * (t - hailSince)
+        val gap = hailGap(span)
+        val drop = (span.top - span.floor) * cfg.gap + cfg.meteorSink
+        return max(0, ceil((fallen - drop) / gap).toInt())..floor(fallen / gap).toInt()
+    }
+    fun hailBroken(n: Int): Boolean = n in hailBroken
+    /** Where stone [n] is across the sky: always, for it falls straight down. */
+    fun hailX(span: HailSpan, n: Int): Double {
+        // (steps of the golden ratio: each stone is far from the few before it, so there is always a way between them)
+        val u = hash01(span.top, 60) + n * 0.6180339887 + (hash01(span.top * 1000 + n, 61) - 0.5) * 0.16
+        return cfg.hail.hailEdge + (u - floor(u)) * (cfg.worldWidth - 2 * cfg.hail.hailEdge)
+    }
+    /** The height of stone [n]'s middle at world time [t]. */
+    fun hailY(span: HailSpan, n: Int, t: Double): Double = -span.top * cfg.gap + hailSpeed(span) * (t - hailSince) - n * hailGap(span)
+    fun hailRadius(span: HailSpan, n: Int): Double = cfg.hail.hailSmall + (cfg.hail.hailBig - cfg.hail.hailSmall) * hash01(span.top * 1000 + n, 62)
+
+    /** One step of a hailstorm: its beginning, every stone near her, and her way out of it through the cloud. */
+    private fun hail(events: MutableList<GameEvent>) {
+        val r = cfg.hail
+        if (!r.hails) return
+        val p = player
+        // (a fall in the Dash, which has a wait of its own, frees her too)
+        if (stunUntil >= 0 && (time >= stunUntil || held)) { stunUntil = -1.0; events += GameEvent.HailThawed(p.x, p.y) }
+        val span = hail
+        if (span == null) {
+            val next = if (r.hailAt.isNotEmpty()) r.hailAt.firstOrNull { topLevel in it.from until it.top }
+                else zoneSlot(topLevel).let { slot -> listOfNotNull(hailIn(slot), hailOver(slot), hailIn(slot + 1)).firstOrNull { topLevel in it.from until it.top } }
+            if (next == null || next.top <= hailSeen) return
+            // (it has been falling for a while: the first stones are a little above her, out of sight)
+            hail = next; hailPassed = false; hailSeen = next.top
+            hailSince = time - max(0, next.top - topLevel - r.hailAhead) * cfg.gap / hailSpeed(next)
+            hailBroken.clear(); hailMissed.clear()
+            events += GameEvent.HailWarned(topLevel, next.top)
+            return
+        }
+        val sky = -span.top * cfg.gap
+        if (!hailPassed && p.y < sky) { hailPassed = true; events += GameEvent.HailPassed(span.top) }
+        // (left well below, it is over)
+        if (hailPassed && topLevel >= span.top + cfg.bedsBehind) { hail = null; return }
+        if (held) hailSafe = max(hailSafe, time + HAIL_LET_GO)
+        val gone = -span.floor * cfg.gap - cfg.meteorFade
+        val misty = inMist(p.y)
+        for (n in hailstones(span, time)) {
+            if (n in hailBroken) continue
+            val y = hailY(span, n, time)
+            if (y > gone) continue // sinking into the cloud at the foot
+            val x = hailX(span, n)
+            val size = hailRadius(span, n)
+            val d = hypot(p.x - x, p.y - y)
+            val on = if (r.hailBreaks && y > p.y - r.hailShelter) hailMeets(x, y, size) else null
+            if (on != null) {
+                hailBroken += n
+                events += GameEvent.HailBroken(x, y, on, d)
+                continue
+            }
+            // (just out of the cloud it cannot be seen yet, so it does her no harm)
+            if (held || y < sky + HAIL_VEIL) continue
+            if (misty) {
+                if (d < r.hailMist + size) { hailBroken += n; events += GameEvent.HailBroken(x, y, HailBreak.Mist, d) }
+            } else if (stunned > 0) {
+                if (d < r.hailTouch + size) hailMissed += n
+            } else if (time < dashUntil && d < r.hailTouch + size + r.hailReach) {
+                hailBroken += n
+                events += GameEvent.HailBroken(x, y, HailBreak.Dash, d)
+            } else if (d < r.hailTouch + size && n !in hailMissed && time >= hailSafe && balloonGrace <= 0) {
+                hailBroken += n
+                stunUntil = time + r.hailStun * cfg.tempo
+                if (orbitSling == null) { p.vx = 0.0; p.vy = max(0.0, p.vy) }
+                val pops = balloon > 0
+                if (pops) balloon--
+                events += GameEvent.HailHit(x, y, pops)
+            }
+        }
+    }
+
+    /** True where the rising air of a thermal wraps her in mist while it hails: all of the thermal, up into the cloud on top of it. */
+    fun inMist(y: Double): Boolean = hail != null && pieceAt(levelAt(y)).let { it >= 0 && pieceKind(it) == SetPiece.Thermal }
+
+    /** What a stone at ([x], [y]), [size] in radius, has come down on: a trampoline, a meteor, or nothing. */
+    private fun hailMeets(x: Double, y: Double, size: Double): HailBreak? {
+        for (b in platforms) {
+            // (its middle has just reached the mat; a cloud lets it through, and so does a mat that is not there)
+            if (b.ghost || b.broken || b.type == BedType.Cushion || abs(y + size - b.y) > HAIL_BITE || !solidAt(b, time)) continue
+            if (abs(x - b.x) < b.w / 2) return HailBreak.Mat
+        }
+        for (m in meteors) {
+            val my = m.y(time)
+            if (my > m.floor - cfg.meteorFade || y + size < my || y - size > my + m.w * 0.7) continue
+            if (abs(x - m.x(time)) < m.w * 0.55) return HailBreak.Rock
+        }
+        return null
     }
 
     private class Contact(

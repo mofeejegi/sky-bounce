@@ -1,6 +1,7 @@
 package app.skybounce.game
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,7 @@ enum class MiniGame(val title: String, val blurb: String, val goal: String, val 
     Chase("THE CHASE", "The Keeper is coming with his net. Stay ahead of him all the way up.", "Reach the cloud before the Keeper reaches you.", 377),
     Meteors("METEOR SHOWER", "The only way up is on the backs of falling rocks.", "Climb the meteors to the cloud above them.", 125),
     Seesaw("SEESAW", "Throw the rock up, then land on your end as it lands: the double bounce.", "Be touching down on your end as the rock lands.", 287),
+    Hail("HAILSTORM", "Stones fall straight down. Dodge them, or dash to break them.", "Reach the rising air under the storm's cloud.", 168),
 }
 
 /**
@@ -83,6 +85,8 @@ data class HudState(
     val balloon: Int = 0,
     /** False in the hard no-boost mode: there is no boost to show or press. */
     val boost: Boolean = true,
+    /** A hailstone has stunned her, and the boost and the dash are frozen: whole seconds left, 0 when they are not ([GameController.stun] is the exact part). */
+    val frozen: Int = 0,
     val fall: Int = 0,
     val zone: String = "THE LOWLANDS",
 )
@@ -147,6 +151,9 @@ class GameController(
 
     var hud by mutableStateOf(HudState())
         private set
+    /** How much of the time a hailstone stuns her for is left, 1 to 0. Read only while drawing, as it changes every frame. */
+    var stun by mutableFloatStateOf(0f)
+        private set
 
     /**
      * Altitude, peak and stars change many times a second. They are separate states, refreshed about
@@ -190,6 +197,9 @@ class GameController(
      * reaches it. Set by the UI layer.
      */
     var bottomReservePx = 0f
+
+    /** Pixels at the top of the view under a notch or a status bar. Set by the UI layer. */
+    var topInsetPx = 0f
 
     /** Set by the renderer, in world units: where the landing line sits, and the height above the reserve. */
     var focusY = 400f
@@ -601,6 +611,8 @@ class GameController(
         MiniGame.Springs, MiniGame.Seesaw -> run.topLevel >= game.start + run.liftGapOf(game.start)
         // the Keeper gave up at the cloud
         MiniGame.Chase -> events.any { it is GameEvent.ChaseEnded }
+        // up in the rising air
+        MiniGame.Hail -> run.inThermal(run.player.y)
         // on the cloud that tops the shower
         MiniGame.Meteors -> run.pieceAt(game.start + 1).let { it >= 0 && run.topLevel >= run.pieceFirstLevel(it) + run.pieceLevels(it) - 1 }
     }
@@ -739,7 +751,8 @@ class GameController(
         trace.clear()
         ghost = null
         dashWorld = world
-        run.configure(Dash.config(world).copy(bestToBeat = ribbon))
+        // (a try-out turn, the web's ?try= link with a level in it, begins on that level and is kept off the board)
+        run.configure(Dash.config(world).copy(bestToBeat = ribbon).let { if (debugStart() >= 0) it.copy(startLevel = debugStart()) else it })
         events.clear()
         run.start(events)
         stepper.reset()
@@ -846,7 +859,7 @@ class GameController(
         val scores = if (r.players == 2 && other != null) listOf(run.score, other.run.score) else listOf(run.score)
         // the higher turn goes on the board first, so that the place it is given is not moved by the other
         entryQueue.clear()
-        for (i in scores.indices.sortedByDescending { scores[it] }) if (board.placeOf(scores[i]) >= 0) entryQueue += i
+        if (debugStart() < 0) for (i in scores.indices.sortedByDescending { scores[it] }) if (board.placeOf(scores[i]) >= 0) entryQueue += i
         nextEntry()
         raceIdle = 0f
         overlay = Overlay.DashOver(scores)
@@ -1118,10 +1131,12 @@ class GameController(
             slowSeconds = if (run.slow > 0) ceil(run.slow).toInt() else 0,
             balloon = run.balloon,
             boost = run.cfg.boost,
+            frozen = if (run.status == RunStatus.Over) 0 else ceil(run.stunned * run.cfg.hail.hailStun - 1e-6).toInt(),
             fall = if (ready) 0 else run.fallDepth,
             zone = run.zoneName(),
         )
         if (next != hud) hud = next
+        stun = run.stunned.toFloat()
     }
 
     private fun handle(events: List<GameEvent>) {

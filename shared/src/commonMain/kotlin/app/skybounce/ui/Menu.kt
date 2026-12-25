@@ -628,7 +628,7 @@ fun MiniGamesScreen(controller: GameController, art: GameArt) {
             Row(Modifier.fillMaxWidth().well().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(54.dp).clip(CircleShape).background(Paper), contentAlignment = Alignment.Center) {
                     Image(
-                        when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1] },
+                        when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1]; MiniGame.Hail -> art.hail[0] },
                         // (a rock is painted hanging from the middle of its picture, where its trampoline is)
                         null, if (game == MiniGame.Meteors) Modifier.size(62.dp).offset(y = (-9).dp) else Modifier.size(42.dp),
                     )

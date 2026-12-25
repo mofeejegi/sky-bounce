@@ -56,6 +56,12 @@ class GameArt(
     val slings: List<ImageBitmap>,
     /** Falling rocks with a trampoline on top: the middle of the image is the mat's surface line. */
     val meteors: List<ImageBitmap>,
+    /** Hailstones: two for each world, in the order of the worlds. */
+    val hail: List<ImageBitmap>,
+    /** Wisps of mist, each a short low curve: what the rising air of a thermal holds over her while it hails. */
+    val mist: List<ImageBitmap>,
+    /** The ice her boost and dash freeze under while a hailstone has her stunned: a sheet with no edge, to be cut to a button's shape. */
+    val ice: ImageBitmap,
     /** The fiend of the chase: the painted parts of his jointed rig. */
     val keeper: KeeperParts,
     /** The spring launcher of the launcher puzzle, made of cloud, in pieces: the cushion she lands on, its coil, and the mound it stands on. */
@@ -68,12 +74,12 @@ class GameArt(
     /** Every bitmap, for the texture warm-up and for [ready]. */
     val all: List<ImageBitmap> by lazy {
         poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + parts.all +
-            listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
+            listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + hail + mist + ice + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
     }
 
     /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play on the web (see `Textures`). */
     val run: List<ImageBitmap> by lazy {
-        parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
+        parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + hail + mist + ice + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
     }
 
     /**
@@ -264,6 +270,12 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.sling_0), imageResource(Res.drawable.sling_1), imageResource(Res.drawable.sling_2),
         imageResource(Res.drawable.sling_3), imageResource(Res.drawable.sling_4), imageResource(Res.drawable.sling_5),
     )
+    val hail = listOf(
+        imageResource(Res.drawable.hail_0), imageResource(Res.drawable.hail_1), imageResource(Res.drawable.hail_2), imageResource(Res.drawable.hail_3), imageResource(Res.drawable.hail_4),
+        imageResource(Res.drawable.hail_5), imageResource(Res.drawable.hail_6), imageResource(Res.drawable.hail_7), imageResource(Res.drawable.hail_8), imageResource(Res.drawable.hail_9),
+    )
+    val mist = listOf(imageResource(Res.drawable.hail_mist_0), imageResource(Res.drawable.hail_mist_1), imageResource(Res.drawable.hail_mist_2))
+    val ice = imageResource(Res.drawable.hail_ice)
     val meteors = listOf(
         imageResource(Res.drawable.meteor_0), imageResource(Res.drawable.meteor_1), imageResource(Res.drawable.meteor_2), imageResource(Res.drawable.meteor_3),
     )
@@ -281,7 +293,7 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.charge_arc_4), imageResource(Res.drawable.charge_arc_5), imageResource(Res.drawable.charge_arc_6), imageResource(Res.drawable.charge_arc_7),
     )
     // imageResource returns the same bitmap once loaded, so the art is built once and then reused
-    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, keeper.all, launcher, chargeArcs, seesaw) {
-        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, keeper, launcher, chargeArcs, seesaw)
+    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, hail, mist, ice, keeper.all, launcher, chargeArcs, seesaw) {
+        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, hail, mist, ice, keeper, launcher, chargeArcs, seesaw)
     }
 }

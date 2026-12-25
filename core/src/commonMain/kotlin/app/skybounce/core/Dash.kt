@@ -48,6 +48,11 @@ object Dash {
     /** The section of the [COURSE] with the launcher puzzle on its cloud, and the one with the seesaw. */
     const val LAUNCHERS = 2
     const val SEESAW = 3
+    /**
+     * The hailstorm: over the second meteor shower, out of the same cloud as the meteors and into the same cloud
+     * under them. She is warned of it on the trampolines below.
+     */
+    val HAIL = HailSpan(from = 98, top = 120, floor = 105, hard = 1)
     /** The balloon fields of the [COURSE] that the Keeper chases her into. */
     val KEEPER_FIELDS = listOf(3, 5)
 
@@ -84,6 +89,7 @@ object Dash {
             chaseFields = KEEPER_FIELDS, chaseRunUp = KEEPER_RUN_UP, chaseFlies = true,
             chasePace = base.chase.chasePaceMax, chasePaceStep = 0.0, chaseFar = KEEPER_GAP,
         ),
+        hail = base.hail.copy(hailAt = listOf(HAIL)),
         fallLevels = 400,
         // a fall costs time and nothing else, so there is nothing for a safety balloon to save her from
         balloonFirst = -1,

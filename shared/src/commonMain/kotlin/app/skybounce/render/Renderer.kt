@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.skybounce.core.Bed
 import app.skybounce.core.BedType
@@ -240,6 +241,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             RenderDebug.stage = "set pieces"
             drawSetPieces(f)
             drawSlingsAndMeteors(f)
+            if (live) drawHail(f)
             RenderDebug.stage = "trampolines"
             if (!RenderDebug.off(RenderDebug.BEDS)) for (b in c.run.platforms) if (!b.ghost) { if (b.type == BedType.Cushion) drawCushion(f, b) else drawBed(f, b) }
             if (!RenderDebug.off(RenderDebug.BEDS)) drawLifts(f)
@@ -261,8 +263,10 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             RenderDebug.stage = "her"
             if (!RenderDebug.off(RenderDebug.PLAYER)) drawPlayer(f)
             if (live && !RenderDebug.off(RenderDebug.FIEND)) drawFiend(f, front = true)
+            if (live) drawMist(f)
             RenderDebug.stage = "particles and popups"
             if (!RenderDebug.off(RenderDebug.PARTICLES)) { drawParticles(f); drawPopups(f) }
+            if (live) drawHailMarks(f)
         }
         RenderDebug.stage = "near clouds and cloud bank"
         if (!RenderDebug.off(RenderDebug.CLOUDS)) { drawClouds(f, front = true); drawCloudBank(f) }
@@ -275,6 +279,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         if (live && !RenderDebug.off(RenderDebug.ALTIMETER)) drawAltimeter(f, min(fullW, ox + w) - 22f)
         RenderDebug.stage = "banner"
         drawBanner(f)
+        drawHailWarning(f)
         RenderDebug.stage = "done"
     }
 }
@@ -992,6 +997,113 @@ private val TAIL_SPARK = listOf(Color(0xFFFFF3DC), Color(0xFFFFD08A), Color(0xFF
 /** The share of a meteor picture's width that is its trampoline (art/build.mjs), and which picture each world uses. */
 private const val METEOR_MAT_SHARE = 0.71f
 private val METEOR_ART = intArrayOf(1, 0, 2, 0, 3)
+
+// ---------------------------------------------------------------- hail
+
+/** The streak behind a falling hailstone in each world. */
+private val HAIL_STREAK = listOf(Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0AE), Color(0xFFFFF2D2), Color(0xFFCBF4FA)).map { ColorFilter.tint(it, BlendMode.Modulate) }
+
+/**
+ * The hail: small stones tumbling straight down, each with a short pale streak above it. They come out of the
+ * storm's cloud and sink into the one at its foot, which are drawn over them. Behind them, far off, fine hail
+ * falls that is only scenery: thin, faint and small, so that it is never taken for a stone.
+ */
+private fun DrawScope.drawHail(f: Frame) {
+    val run = f.c.run
+    val span = run.hail ?: return
+    val gap = run.cfg.gap.toFloat()
+    val sky = -span.top * gap
+    val floor = -span.floor * gap
+    val sink = run.cfg.meteorSink.toFloat()
+    val world = run.worldAt(span.top - 1) % HAIL_STREAK.size
+    val speed = run.hailSpeed(span).toFloat()
+    val still = f.c.scene.reducedMotion
+    if (!still) {
+        val high = max(-20f, f.sy(sky) + 60f)
+        val low = min(f.h + 20f, f.sy(floor))
+        if (low > high) for (i in 0 until 34) {
+            val y = wrap(i * 173f + f.t * speed * (0.9f + (i % 4) * 0.12f) - f.cam * 0.6f, f.h + 60f) - 30f
+            if (y < high || y > low) continue
+            val x = wrap(i * 89.7f + 13f, f.w)
+            val len = 9f + (i * 7) % 9
+            drawLine(Color.White, Offset(x, y - len), Offset(x, y), 1.3f, StrokeCap.Round, alpha = 0.32f)
+        }
+    }
+    for (n in run.hailstones(span, run.time)) {
+        if (run.hailBroken(n)) continue
+        val wy = run.hailY(span, n, run.time).toFloat()
+        val y = f.sy(wy)
+        if (y < -40f || y > f.h + 120f) continue
+        val alpha = ((wy - sky) / 60f).coerceIn(0f, 1f) * ((floor + sink - wy) / (sink + 30f)).coerceIn(0f, 1f)
+        if (alpha <= 0.01f) continue
+        val x = run.hailX(span, n).toFloat()
+        val r = run.hailRadius(span, n).toFloat()
+        if (!still) withTransform({ translate(x, y); scale(r * 1.7f, 34f + speed * 0.16f, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.6f * alpha, colorFilter = HAIL_STREAK[world]) }
+        sprite(f.art.hail[world * 2 + n % 2], x, y, r * 2.2f, rotation = n * 2.4f + (if (still) 0f else f.t * (if (n % 3 == 0) -2.2f else 1.8f)), alpha = alpha)
+    }
+}
+
+/** Where hail is about to come down into the view: a small mark at the top edge over each stone, brighter as it nears. */
+private fun DrawScope.drawHailMarks(f: Frame) {
+    val run = f.c.run
+    val span = run.hail ?: return
+    if (run.status != RunStatus.Playing || f.c.scene.mist > 0.5f) return
+    // (until the view has risen clear of the cloud the hail sinks into, none of it can come down into view)
+    if (f.sy(-span.floor * run.cfg.gap) < HAIL_MARK_CLEAR) return
+    val lead = run.hailSpeed(span).toFloat() * HAIL_MARK_LEAD
+    // (in an upright view the height, the buttons and the Dash's clock are over the top of the sky: the marks hang under them)
+    val top = if (f.fullW > f.w * 1.25f) HAIL_MARK_TOP else (f.c.topInsetPx + (if (f.c.race != null) 106 else 60).dp.toPx()) / f.c.viewScale
+    for (n in run.hailstones(span, run.time)) {
+        if (run.hailBroken(n)) continue
+        val y = f.sy(run.hailY(span, n, run.time)) + run.hailRadius(span, n).toFloat()
+        if (y > 0f || y < -lead) continue
+        val near = 1f + y / lead // 0 when it is first marked, 1 as it comes into view
+        val x = run.hailX(span, n).toFloat()
+        val s = 6f + 5f * near
+        withTransform({ translate(x, top); scale(s, s, Offset.Zero) }) {
+            drawPath(HAIL_MARK, Palette.ink, alpha = 0.55f * smooth(0f, 0.3f, near), style = HAIL_MARK_EDGE)
+            drawPath(HAIL_MARK, Color.White, alpha = 0.35f + 0.65f * near)
+        }
+    }
+}
+private val HAIL_MARK = Path().apply { moveTo(-1f, -0.7f); lineTo(1f, -0.7f); lineTo(0f, 0.8f); close() }
+private val HAIL_MARK_EDGE = Stroke(0.5f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+/** How long before a hailstone comes into view its mark shows, in seconds, and how far below the top edge the marks are. */
+private const val HAIL_MARK_LEAD = 0.9f
+private const val HAIL_MARK_TOP = 12f
+/** How far the storm's lower cloud must be below the top edge before anything is marked. */
+private const val HAIL_MARK_CLEAR = 90f
+
+/**
+ * The mist over her in a thermal while it hails: the rising air gathers it into a short, low curve above her, and
+ * hail breaks on it. It is three painted wisps that fade into one another as each swells, drifts up a little and
+ * thins away, so that it is always moving and never has an edge.
+ */
+private fun DrawScope.drawMist(f: Frame) {
+    val scene = f.c.scene
+    val a = scene.mist
+    if (a <= 0.02f) return
+    val t = if (scene.reducedMotion) 0f else f.t
+    val x = scene.displayX
+    val y = f.sy(scene.displayY) - MIST_OVER
+    // (it leans a little against the way she is carried, as smoke would)
+    val lean = (-f.c.run.player.vx.toFloat() / 2600f).coerceIn(-0.14f, 0.14f)
+    val art = f.art.mist
+    for (k in 0 until MIST_LAYERS) {
+        val q = wrap(t * 0.38f + k.toFloat() / MIST_LAYERS, 1f)
+        val body = sin(q * PI.toFloat())
+        sprite(
+            art[k % art.size], x + sin(t * 0.9f + k * 2.1f) * 5f + lean * 60f, y + 9f - 18f * q, MIST_WIDTH * (0.82f + 0.3f * q),
+            rotation = lean + sin(t * 0.6f + k * 1.7f) * 0.05f, flipX = k % 2 == 1, scaleY = 1.1f + 0.35f * q, alpha = a * body * MIST_THICK,
+        )
+    }
+}
+/** How far above her middle the mist hangs, how wide it is, and how it is laid: so many wisps at a time, each this thick. */
+private const val MIST_OVER = 40f
+private const val MIST_WIDTH = 158f
+private const val MIST_LAYERS = 5
+private const val MIST_THICK = 0.95f
+
 private val SLING_RING = Stroke(2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 14f)))
 
 /**
@@ -1939,7 +2051,14 @@ private fun DrawScope.drawPlayer(f: Frame) {
     // The jointed character: every joint moves continuously, so she animates at the display's frame rate.
     drawRig(f, scene, x, y)
     if (charges > 0) drawCharge(f, x, y, charges, front = true)
+    if (run.stunned > 0 && run.status != RunStatus.Over) {
+        val pop = 1f + 0.5f * exp(-9f * scene.stunT)
+        label(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f * pop, Palette.coral, weight = FontWeight.ExtraBold, outline = Color.White, alpha = smooth(0f, 0.08f, scene.stunT))
+    }
 }
+
+/** All of a painting in plain white: her, in the white half of a blink. */
+private val WHITE_OUT = ColorFilter.tint(Color.White, BlendMode.SrcIn)
 
 // Scarf and jacket colours: a grey mask of the garment is drawn over the painting, multiplied by the colour.
 private val COWL_TINT = Catalog.scarves.map { ColorFilter.tint(it.tint, BlendMode.Modulate) }
@@ -1962,9 +2081,9 @@ private fun DrawScope.part(img: ImageBitmap, height: Float, pivotX: Float, pivot
 }
 
 /** Her head with one face. The everyday head and the reaction faces are cut on different canvases. */
-private fun DrawScope.head(p: RigParts, face: Expression, alpha: Float) {
-    if (face == Expression.Calm) part(p.heads[0], RigShape.HEAD_HEIGHT, RigShape.HEAD_PIVOT_X, RigShape.HEAD_PIVOT_Y, alpha = alpha)
-    else part(p.heads[face.ordinal], RigShape.FACE_HEIGHT, RigShape.FACE_PIVOT_X, RigShape.FACE_PIVOT_Y, alpha = alpha)
+private fun DrawScope.head(p: RigParts, face: Expression, alpha: Float, filter: ColorFilter?) {
+    if (face == Expression.Calm) part(p.heads[0], RigShape.HEAD_HEIGHT, RigShape.HEAD_PIVOT_X, RigShape.HEAD_PIVOT_Y, filter, alpha)
+    else part(p.heads[face.ordinal], RigShape.FACE_HEIGHT, RigShape.FACE_PIVOT_X, RigShape.FACE_PIVOT_Y, filter, alpha)
 }
 
 /** An arm: upper arm from the shoulder, forearm from the elbow, and the hand, which comes out from under the cuff. Angles as in [Rig], from joint [first]. */
@@ -2018,17 +2137,19 @@ private fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float
  * Her, from her painted parts. Turning round, she turns toward the viewer: her head and torso change to the ones
  * painted from the front, her shoulders and hips square up, and her legs are seen end on. At that moment
  * the picture is the same whichever side it is drawn from, and there she changes sides ([Rig.swapSides]).
+ * Blinking ([Scene.white]) she is the same shape in plain white.
  */
 private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float) {
     val p = f.art.parts
     val a = scene.rig.angle
-    val scarf = f.c.profile.scarf
+    val scarf = if (scene.white) 0 else f.c.profile.scarf
     val sideOn = scene.sideOn
     val lean = a[Rig.TORSO]
     // how much of the front view shows, and how much darker the far arm and leg are
     val front = smooth(0.72f, 0.42f, sideOn)
-    val farFilter = if (sideOn < 1f) ColorFilter.tint(lerp(Color.White, FAR_SHADE, sideOn), BlendMode.Modulate) else FAR_LIMB
-    val jacket = Catalog.jackets.getOrNull(f.c.profile.jacket)?.takeIf { f.c.profile.jacket > 0 }
+    val white = if (scene.white) WHITE_OUT else null
+    val farFilter = white ?: if (sideOn < 1f) ColorFilter.tint(lerp(Color.White, FAR_SHADE, sideOn), BlendMode.Modulate) else FAR_LIMB
+    val jacket = Catalog.jackets.getOrNull(f.c.profile.jacket)?.takeIf { f.c.profile.jacket > 0 && white == null }
     val jacketNear = if (jacket != null) JACKET_TINT[f.c.profile.jacket] else null
     val jacketFar = if (jacket != null) ColorFilter.tint(lerp(jacket, Color.Black, 0.2f * sideOn), BlendMode.Modulate) else null
     fun mix(side: Float, facing: Float) = facing + (side - facing) * sideOn
@@ -2040,7 +2161,7 @@ private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float) {
     }) {
         // she leans about the hips
         fun DrawScope.torso(draw: DrawScope.() -> Unit) = withTransform({ rotate(lean * sideOn, Offset(RigShape.PIVOT_X * sideOn, RigShape.PIVOT_Y)) }) { draw() }
-        fun DrawScope.nearArm() = arm(p, mix(RigShape.SHOULDER_NEAR_X, -RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_NEAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_B, null, jacketNear)
+        fun DrawScope.nearArm() = arm(p, mix(RigShape.SHOULDER_NEAR_X, -RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_NEAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_B, white, jacketNear)
         // her body and her jacket's lining cross-fade from the side view to the front one
         val sideAlpha = 1f - smooth(0.5f, 1f, front)
         val frontAlpha = smooth(0f, 0.5f, front)
@@ -2049,28 +2170,28 @@ private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float) {
         torso {
             arm(p, mix(RigShape.SHOULDER_FAR_X, RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_FAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_F, farFilter, jacketFar)
             if (front >= 0.5f) nearArm()
-            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) { part(p.torsoInside, 27f, 0f, 0f, alpha = sideAlpha) }
-            if (front > 0f) withTransform({ translate(0f, -19f) }) { part(p.torsoFrontInside, 27f, 0.5f, 0f, alpha = frontAlpha) }
+            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) { part(p.torsoInside, 27f, 0f, 0f, white, sideAlpha) }
+            if (front > 0f) withTransform({ translate(0f, -19f) }) { part(p.torsoFrontInside, 27f, 0.5f, 0f, white, frontAlpha) }
         }
         leg(p, near = false, a, lean, sideOn, farFilter)
-        leg(p, near = true, a, lean, sideOn, null)
+        leg(p, near = true, a, lean, sideOn, white)
         torso {
             if (front < 1f) withTransform({ translate(-8.2f, -19f) }) {
-                part(p.torso, 27f, 0f, 0f, alpha = sideAlpha)
+                part(p.torso, 27f, 0f, 0f, white, sideAlpha)
                 if (jacketNear != null) part(p.torsoJacket, 27f, 0f, 0f, jacketNear, sideAlpha)
                 if (scarf > 0) part(p.torsoScarf, 27f, 0f, 0f, COWL_TINT[scarf], sideAlpha)
             }
             if (front > 0f) withTransform({ translate(0f, -19f) }) {
-                part(p.torsoFront, 27f, 0.5f, 0f, alpha = frontAlpha)
+                part(p.torsoFront, 27f, 0.5f, 0f, white, frontAlpha)
                 if (jacketNear != null) part(p.torsoFrontJacket, 27f, 0.5f, 0f, jacketNear, frontAlpha)
                 if (scarf > 0) part(p.torsoFrontScarf, 27f, 0.5f, 0f, COWL_TINT[scarf], frontAlpha)
             }
             // every face is painted on the same canvas, so the pivot (where her neck meets her collar) is shared
             withTransform({ translate(RigShape.NECK_X * sideOn, RigShape.NECK_Y); rotate(a[Rig.HEAD] * sideOn, Offset.Zero) }) {
                 // a change of face is a cross-fade: the old head underneath, the new one fading in over it
-                if (front < 1f && scene.faceBlend < 1f) head(p, scene.lastExpression, sideAlpha)
-                if (front < 1f) head(p, scene.expression, scene.faceBlend * sideAlpha)
-                if (front > 0f) part(p.headFront, RigShape.FRONT_HEAD_HEIGHT, 0.5f, RigShape.FRONT_HEAD_PIVOT_Y, alpha = frontAlpha)
+                if (front < 1f && scene.faceBlend < 1f) head(p, scene.lastExpression, sideAlpha, white)
+                if (front < 1f) head(p, scene.expression, scene.faceBlend * sideAlpha, white)
+                if (front > 0f) part(p.headFront, RigShape.FRONT_HEAD_HEIGHT, 0.5f, RigShape.FRONT_HEAD_PIVOT_Y, white, frontAlpha)
             }
             if (front < 0.5f) nearArm()
         }
@@ -2086,7 +2207,8 @@ private fun DrawScope.drawScarf(f: Frame, scene: Scene) {
         val n = tail.count
         for (i in 0 until n) { tapeX[i] = tail.x[i]; tapeY[i] = f.sy(tail.y[i]) }
         // widest a little way from the neck, tapering to the tip
-        drawPath(tape(tapeX, tapeY, n, tail.rootWidth, tail.tipWidth, 0.5f), if (t == 0) colors.front else colors.back)
+        drawPath(tape(tapeX, tapeY, n, tail.rootWidth, tail.tipWidth, 0.5f), if (scene.white) Color.White else if (t == 0) colors.front else colors.back)
+        if (scene.white) continue
         // a lighter fold along one edge gives the ribbon some painted depth
         for (i in 1 until n - 1) {
             val a = 1f - i.toFloat() / (n - 1)
@@ -2200,6 +2322,28 @@ private fun DrawScope.drawAltimeter(f: Frame, x: Float) {
     mark(f.sy(run.dangerLineY), Palette.coral, null)
     mark(f.sy(f.c.playerY), f.ink.copy(alpha = 0.9f), null)
 }
+
+/** The warning of a hailstorm: a small caution sign and two words, above where the banners show. */
+private fun DrawScope.drawHailWarning(f: Frame) {
+    val since = f.c.scene.hailT
+    if (since > HAIL_WARNING) return
+    val a = smooth(0f, 0.5f, since) * (1f - smooth(HAIL_WARNING - 0.8f, HAIL_WARNING, since))
+    val y = f.h * 0.155f
+    val words = layout(f, "Hailstorm approaching", 13f, FontWeight.Bold, 0.3f).size.width
+    val left = f.fullW / 2 - (words + 24f) / 2
+    withTransform({ translate(left + 8f, y); scale(8.5f, 8.5f, Offset.Zero) }) {
+        drawPath(CAUTION, f.halo, alpha = a, style = CAUTION_HALO)
+        drawPath(CAUTION, Palette.gold, alpha = a, style = CAUTION_EDGE)
+        drawPath(CAUTION, Palette.gold, alpha = a)
+        drawLine(Palette.ink, Offset(0f, -0.3f), Offset(0f, 0.2f), 0.24f, StrokeCap.Round, alpha = a)
+        drawCircle(Palette.ink, 0.14f, Offset(0f, 0.55f), alpha = a)
+    }
+    label(f, "Hailstorm approaching", left + 24f, y, 13f, f.ink, align = -1, weight = FontWeight.Bold, spacing = 0.3f, outline = f.halo, alpha = a)
+}
+private const val HAIL_WARNING = 4.5f
+private val CAUTION = Path().apply { moveTo(0f, -0.85f); lineTo(0.95f, 0.8f); lineTo(-0.95f, 0.8f); close() }
+private val CAUTION_EDGE = Stroke(0.32f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+private val CAUTION_HALO = Stroke(0.75f, join = androidx.compose.ui.graphics.StrokeJoin.Round)
 
 private fun DrawScope.drawBanner(f: Frame) {
     val scene = f.c.scene

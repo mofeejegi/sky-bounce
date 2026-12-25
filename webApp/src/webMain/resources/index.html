@@ -236,10 +236,10 @@
                     degrees: function () { return on ? value : 0; }
                 };
             })();
-            // A try-out run for testing a set piece: ?try=hoops, ?try=meteors, ?try=chase, ?try=springs (the launcher puzzle), ?try=seesaw, or ?try=<trampoline level>.
+            // A try-out run for testing a set piece: ?try=hoops, ?try=meteors, ?try=chase, ?try=springs (the launcher puzzle), ?try=seesaw, ?try=hail, ?try=hailshower, or ?try=<trampoline level>.
             // PLAY then starts on the trampoline just under it, and nothing from that run is saved.
             var tryAt = /[?&]try=(\w+)/.exec(location.search);
-            if (tryAt) window.__skyStart = tryAt[1] === "hoops" ? 95 : tryAt[1] === "meteors" ? 125 : tryAt[1] === "chase" ? 377 : tryAt[1] === "springs" ? 113 : tryAt[1] === "seesaw" ? 287 : (parseInt(tryAt[1], 10) >= 0 ? parseInt(tryAt[1], 10) : -1);
+            if (tryAt) window.__skyStart = tryAt[1] === "hoops" ? 95 : tryAt[1] === "meteors" ? 125 : tryAt[1] === "hail" ? 168 : tryAt[1] === "hailshower" ? 468 : tryAt[1] === "chase" ? 377 : tryAt[1] === "springs" ? 113 : tryAt[1] === "seesaw" ? 287 : (parseInt(tryAt[1], 10) >= 0 ? parseInt(tryAt[1], 10) : -1);
             // ?cloud9: for a stand at an event. The game opens on the 90-Second Dash's start screen; BACK leads to the rest of it.
             if (/[?&]cloud9\b/.test(location.search)) window.__skyEvent = true;
             // The leaderboard for a second monitor (board.html): a window of its own, which this one tells how the

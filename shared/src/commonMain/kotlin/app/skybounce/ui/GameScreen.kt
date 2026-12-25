@@ -170,6 +170,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
     // The touch controls and status row cover the bottom of the screen; tell the renderer how much.
     val density = LocalDensity.current
     val bottomInset = safeArea().getBottom(density)
+    controller.topInsetPx = safeArea().getTop(density).toFloat()
     controller.bottomReservePx = if (touchControls) with(density) { 174.dp.toPx() } + bottomInset else 0f
 
     // On the web a window of a new size is a new canvas, for which nothing is ready any more (see Rehearsal): once

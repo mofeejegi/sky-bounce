@@ -584,6 +584,49 @@ if (want('meteors') && have('meteors')) {
   }
 }
 
+// ---- Hail: five columns (Earth, the Moon, Mars, Jupiter, Europa) of two stones each ----------------
+// Each is centred on a square as wide as the stone's longer side, so that its size in the game is that side.
+if (want('hail') && have('hail')) {
+  console.log('hail');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'hail.png')));
+  for (const cell of grid(sheet, 2, 5)) {
+    const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
+    const side = Math.max(b.w, b.h) + 4;
+    const stone = crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side);
+    // (Earth's hail was painted a little grey: lifted toward white, so that it reads as ice against a blue sky)
+    if (cell.c === 0) for (let i = 0; i < stone.data.length; i += 4) for (let k = 0; k < 3; k++) stone.data[i + k] = 255 - (255 - stone.data[i + k]) * 0.6;
+    save(`hail_${cell.c * 2 + cell.r}`, resize(stone, 112, 112));
+  }
+}
+
+// The mist that hail breaks on in a thermal: three wisps, one above the other, painted as light on black.
+// A pixel's opacity is its brightness, and its colour is white with a little of the paint's own tint.
+const MIST = { rows: 3, w: 480 };
+if (want('hail') && have('hail_mist')) {
+  console.log('hail_mist');
+  const sheet = readPng(path.join(RAW, 'hail_mist.png'));
+  const ch = Math.floor(sheet.height / MIST.rows);
+  for (let r = 0; r < MIST.rows; r++) {
+    const cell = crop(sheet, 0, r * ch, sheet.width, ch);
+    const d = cell.data;
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cell.width; x++) {
+      const i = (y * cell.width + x) * 4;
+      const v = Math.max(d[i], d[i + 1], d[i + 2]) / 255;
+      const edge = Math.min(1, Math.min(x, y, cell.width - 1 - x, ch - 1 - y) / 40); // (nothing may be cut off square)
+      for (let c = 0; c < 3; c++) d[i + c] = v > 0 ? Math.round(255 - (255 - Math.min(255, d[i + c] / v)) * 0.6) : 255;
+      d[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (v - 0.035) / 0.8)) * edge);
+    }
+    save(`hail_mist_${r}`, resize(cell, MIST.w, Math.round(ch * MIST.w / cell.width)), [92, 150, 190]);
+  }
+}
+
+// The ice her boost and dash freeze under after a hailstone hits her: a full-bleed texture, only made smaller.
+if (want('hail') && have('hail_ice')) {
+  console.log('hail_ice');
+  const sheet = readPng(path.join(RAW, 'hail_ice.png'));
+  save('hail_ice', resize(sheet, 420, Math.round(420 * sheet.height / sheet.width)));
+}
+
 // ---- The Keeper's jointed rig: eight painted parts and four faces ---------------------------------
 // He was first thirteen whole-body paintings (the sheets `fiend`, `fiend_cycle` and `fiend_acts`, still
 // in art/raw as the references these were painted from), which read as stop-motion beside her. So he

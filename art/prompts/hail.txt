@@ -1,0 +1,14 @@
+A game sprite sheet, landscape 1536x1024, containing exactly 10 small falling stones arranged in a strict grid of 5 columns and 2 rows of equal cells, with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky, no trails, no motion lines, no snowflakes.
+
+THE REFERENCE IMAGE shows this game's meteors. The stones must look as if the same artist painted them in the same picture: the same REALISTIC, weathered, natural rock and ice, the same fine surface texture (pits, grain, cracks, chipped edges, frost), the same muted natural colours and the same soft cinematic light from the upper left with a deep shaded underside. Take ONLY the rock and ice from the reference: no trampolines, no flat tops, no glowing lava.
+
+The first version of these stones was rejected for being too cartoony. So: NO outline of any kind, no dark contour line, no cel shading, no big flat polygon facets, no glossy cartoon highlight, no candy colours, no perfectly smooth egg or ball shapes. The edge of each stone is simply where its lit, textured surface ends.
+
+Each stone is compact and roughly round but irregular, lumpy and broken as real stones are, about as tall as it is wide, all ten the same size, about 210 pixels across, each centred in its cell. They will be shown small, so each needs clear light and shade: bright on the upper left, dark on the lower right. In each column the two stones are the same material with a different shape:
+- Column 1: a real hailstone, lumpy cloudy white ice made of frozen-together layers, knobbly, with frosted patches, trapped air bubbles and cold blue-grey shade.
+- Column 2: a chunk of grey moon rock, dusty and pitted with small craters.
+- Column 3: a chunk of rust-brown Mars rock with ochre streaks and small pits.
+- Column 4: a hailstone of dirty cream-coloured ice with amber-brown layers frozen into it, rough and pitted.
+- Column 5: a broken lump of blue-white glacier ice and rock mixed, with frosty cracked edges.
+
+Do not use magenta, hot pink or rose anywhere.

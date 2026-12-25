@@ -2,6 +2,7 @@ package app.skybounce.game
 
 import app.skybounce.core.BedType
 import app.skybounce.core.GameEvent
+import app.skybounce.core.HailBreak
 import app.skybounce.core.SetPiece
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.SilentAudio
@@ -117,6 +118,15 @@ class Sound(private val out: AudioOut) {
             is GameEvent.BestPassed -> play("best", 0.9f)
             is GameEvent.SetPieceEntered -> if (e.kind == SetPiece.Thermal) play("thermal", 0.8f)
             is GameEvent.RunEnded -> play("fall", 0.9f)
+            is GameEvent.HailWarned -> play("hail_warn", 0.45f)
+            is GameEvent.HailBroken -> when (e.on) {
+                HailBreak.Dash -> play("hail_smash", 0.9f)
+                HailBreak.Mist -> play("hail_mist", 0.5f)
+                // (the patter of the storm on the trampolines and the rocks round her)
+                else -> play("hail_tick", 0.4f * (1f - (e.away / 460.0).toFloat()))
+            }
+            is GameEvent.HailThawed -> play("hail_smash", 0.4f)
+            is GameEvent.HailHit -> { play("hail_hit", 0.9f); if (e.popped) play("pop", 0.9f) }
             is GameEvent.ChaseStarted -> play("alarm", 0.9f)
             // his own bounces, quieter than hers, and the cough of his jetpack
             is GameEvent.ChaseBound -> if (e.jet) play("boost", 0.22f) else if (e.kind == 0) play("bounce", 0.3f) else play("balloon", 0.25f)
@@ -136,6 +146,7 @@ class Sound(private val out: AudioOut) {
             "tap", "bounce", "bounce_power", "cushion", "balloon", "perfect_1", "perfect_2", "perfect_3", "perfect_4", "perfect_5",
             "star_0", "star_1", "star_2", "star_3", "star_4", "star_5", "star_6", "star_7", "bigstar",
             "hoop", "dash", "boost", "pickup", "gate", "mission", "best", "keepsake", "fall", "save", "thermal", "wall", "buy", "crumble", "bumper", "pop", "alarm", "swipe", "escape",
+            "hail_warn", "hail_tick", "hail_smash", "hail_mist", "hail_hit",
         )
     }
 }

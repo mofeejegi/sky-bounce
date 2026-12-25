@@ -22,7 +22,7 @@ class DashTest {
     }
 
     /** The Dash's sky, with or without the Keeper in it. */
-    private fun dash(world: Int, keeper: Boolean): Config = Dash.config(world).let { if (keeper) it else it.copy(chase = it.chase.copy(chases = false)) }
+    private fun dash(world: Int, keeper: Boolean): Config = Dash.config(world).let { if (keeper) it else it.copy(chase = it.chase.copy(chases = false), hail = it.hail.copy(hails = false)) }
 
     /** The pilot plays a turn in [world], beginning on level [from]; [each] sees every step. Returns the run as the turn left it, and all that happened. */
     private fun turn(world: Int, keeper: Boolean = true, from: Int = 0, each: (Run) -> Unit = {}): Pair<Run, List<GameEvent>> {

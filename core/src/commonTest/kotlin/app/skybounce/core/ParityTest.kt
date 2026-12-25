@@ -106,7 +106,7 @@ class ParityTest {
     @Test fun autopilotRunsMatchJavaScriptTraces() {
         assertEquals(listOf("earth", "moon", "mars", "jupiter", "europa", "headStart", "balloons", "slings", "meteors", "hoops", "chase", "chaseWon", "chaseSecond", "tier2", "tier5", "lifts", "liftsHigh", "seesaw", "seesawNoBoost", "liftsNoBoost", "noBoost", "classic"), ParityFixture.traces.map { it.name })
         for (t in ParityFixture.traces) {
-            val run = Run(t.cfg)
+            val run = Run(t.cfg.copy(hail = HailRules(hails = false))) // (the traces were recorded before there was hail)
             run.start()
             var row = 0
             var events = 0

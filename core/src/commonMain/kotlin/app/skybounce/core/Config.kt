@@ -253,6 +253,8 @@ data class Config(
     /** The rules of the launcher puzzle on some set pieces' clouds. */
     val lift: LiftRules = LiftRules(),
     val seesaw: SeesawRules = SeesawRules(),
+    /** The rules of the hailstorms. */
+    val hail: HailRules = HailRules(),
 
     // Timing
     /**
@@ -581,4 +583,73 @@ data class ChaseRules(
     val chaseLeap: Double = 900.0,
     val chaseThrowVy: Double = 260.0,
     val chaseStars: Int = 60,
+)
+
+/**
+ * Where a hailstorm is: she is warned of it when she lands on level [from], the stones come out of the cloud at
+ * level [top], and what is left of them sinks into the cloud at level [floor]. [hard] is how far along it is: 0 the
+ * gentlest there is, and quicker and thicker with each one more.
+ */
+data class HailSpan(val from: Int, val top: Int, val floor: Int, val hard: Int)
+
+/** What a hailstone broke on: her dash, the mist round her in a thermal, a trampoline, or a meteor. */
+enum class HailBreak { Dash, Mist, Mat, Rock }
+
+/**
+ * The rules of a hailstorm. Everything there is to tune is here.
+ *
+ * **Where.** At the entrance of a zone, and over a meteor shower, but never at two of those in a row.
+ *
+ * At the entrance of every zone of a run but the one it starts in (and never before zone [hailFirst], counting from
+ * 0), unless the meteor shower just under it had hail. The hail falls out of the cloud on top of the zone's thermal,
+ * down through the thermal, over the trampolines under it and past the gate, to the last cloud below. She is warned
+ * [hailWarn] levels below the gate, when the first stones are [hailAhead] levels above her. A course can name its own
+ * places ([hailAt]).
+ *
+ * In the meteor showers from zone [hailFirst] on, in one of every [hailShowerEvery] of them, the first of them first
+ * (0 = in none): in a run that is zones 3, 7, 11 and so on, so the entrances of zones 4, 8 and 12 have none. It falls
+ * out of the shower's own cloud, over its last [hailShowerLevels] levels: all of them, so she is warned [hailWarn]
+ * levels below it. (With fewer, she is warned where they begin.)
+ *
+ * **The stones** fall straight down at [hailSpeed], [hailGap] apart in height, each at a place across the sky that
+ * is far from the last one's. Each storm of a run is quicker than the one before by [hailSpeedStep], up to
+ * [hailSpeedMax], and closer by [hailGapStep], down to [hailGapMin]; on a light world they fall more slowly.
+ * With [hailBreaks] they shatter on the trampolines and the meteors they meet, up to [hailShelter] above her, so
+ * there is shelter under those, and the hail is thickest near its cloud, where there is nothing left to stop it.
+ *
+ * **A hit** is a stone within [hailTouch] of her, and its own radius ([hailSmall] to [hailBig]). It never ends a run:
+ * it stuns her. Her jump is cancelled where she is (she stops climbing and drifting, and drops), a safety balloon
+ * bursts if she carries one, and for [hailStun] seconds her boost and her dash are frozen (neither is spent) and she is
+ * slowed: she climbs, drifts and falls at [hailSlow] of her speed, along the same arcs, while the sky goes on as ever.
+ * All that time she blinks white and other stones go by without harm; the blinking, the freeze, the slowing and the
+ * protection end together.
+ *
+ * **What saves her.** For [hailDash] seconds after an air dash she breaks the stones she meets, a little further off
+ * ([hailReach]). In the thermal the rising air wraps her in mist, and every stone breaks on it, [hailMist] from her.
+ */
+data class HailRules(
+    val hails: Boolean = true,
+    val hailFirst: Int = 1,
+    val hailWarn: Int = 6,
+    val hailAhead: Int = 10,
+    val hailAt: List<HailSpan> = emptyList(),
+    val hailShowerEvery: Int = 2,
+    val hailShowerLevels: Int = 42,
+    val hailSpeed: Double = 230.0,
+    val hailSpeedStep: Double = 22.0,
+    val hailSpeedMax: Double = 380.0,
+    val hailGap: Double = 160.0,
+    val hailGapStep: Double = 10.0,
+    val hailGapMin: Double = 110.0,
+    val hailBreaks: Boolean = true,
+    val hailShelter: Double = 700.0,
+    val hailEdge: Double = 40.0,
+    val hailSmall: Double = 11.0,
+    val hailBig: Double = 16.0,
+    val hailTouch: Double = 14.0,
+    val hailStun: Double = 3.0,
+    val hailSlow: Double = 0.6,
+    val hailDash: Double = 0.32,
+    val hailReach: Double = 16.0,
+    val hailMist: Double = 52.0,
 )

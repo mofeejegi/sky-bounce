@@ -3,6 +3,7 @@ package app.skybounce.game
 import androidx.compose.ui.graphics.Color
 import app.skybounce.core.BedType
 import app.skybounce.core.GameEvent
+import app.skybounce.core.HailBreak
 import app.skybounce.core.PickupKind
 import app.skybounce.core.Run
 import app.skybounce.core.RunStatus
@@ -195,6 +196,10 @@ class Scene {
     var bannerKicker = "NOW ENTERING"
     var bannerT = 99f
 
+    /** Seconds since she was warned of a hailstorm (large = not lately). The warning is a small sign of its own, not a banner. */
+    var hailT = 99f
+        private set
+
     /** Seconds since the best-height ribbon was passed this run (large = not passed). */
     var bestT = 99f
 
@@ -226,7 +231,7 @@ class Scene {
     /** Her turn while she is in the net, in radians: the sack's swing and her own writhing. */
     private var netTurn = 0f
     /** Which way her body is turned as drawn, in radians: her lean, a somersault, a swing round a slingshot; or the net's. */
-    val bodyTurn: Float get() = (lean + flip + swingRot) * (1f - capture) + netTurn
+    val bodyTurn: Float get() = (lean + flip + knock + swingRot) * (1f - capture) + netTurn
     var fiendMode = FiendMode.Away
         private set
     /** Seconds he has been in [fiendMode]. */
@@ -278,6 +283,22 @@ class Scene {
         private set
     /** The run ended under the seesaw's rock. */
     var crushed = false
+        private set
+    /** How far she is tipped by the knock of a hailstone, in radians: it rocks her once or twice and is gone. */
+    var knock = 0f
+        private set
+    private var knockT = 9f
+    /** Stunned by a hailstone she blinks, all of her white and herself again by turns: true while she is white. */
+    var white = false
+        private set
+    /** Where she is in the blinking, in blinks. It starts below 0, so that the first one, the hit itself, is the longest. */
+    private var blink = 0f
+    /** Seconds since a hailstone hit her. */
+    var stunT = 99f
+        private set
+    private var knockSide = 1f
+    /** 0..1: the mist over her in a thermal while it hails. */
+    var mist = 0f
         private set
     /** Set by the controller before [update]: the height of the view in world units. */
     var viewH = 0f
@@ -369,7 +390,7 @@ class Scene {
         scarfNeedsReset = true; lean = 0f; rig.reset()
         sights.clear(); sightWait = 2.5f; sightSpotted = -1
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
-        chaseFrame = 0f; puzzleFrame = 0f; crushed = false
+        chaseFrame = 0f; puzzleFrame = 0f; crushed = false; knock = 0f; knockT = 9f; stunT = 99f; white = false; mist = 0f; hailT = 99f
         fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendFlame = 0f; settleFiend(); keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
     }
 
@@ -396,6 +417,13 @@ class Scene {
             val a = rand() * 2 * PI.toFloat()
             val s = speed * (0.35f + rand() * 0.75f)
             particles += Particle(kind, x, y, cos(a) * s, sin(a) * s - 60, 1f, 1.2f + rand() * 0.8f, 2 + rand() * 2.5f, color, rand() * 6.28f, (rand() - 0.5f) * 12)
+        }
+    }
+
+    /** Cold vapour off a hailstone: soft, with no edge, spreading as it thins. */
+    private fun vapour(x: Float, y: Float, n: Int, spread: Float = 1f) {
+        repeat(n) {
+            particles += Particle(ParticleKind.Smoke, x + (rand() - 0.5f) * 16f * spread, y + (rand() - 0.5f) * 10f * spread, (rand() - 0.5f) * 90f * spread, -rand() * 20f, 1f, 1.3f + rand() * 0.7f, 11f + rand() * 7f, Color.White)
         }
     }
 
@@ -506,6 +534,35 @@ class Scene {
                 squashAmp = 0.6f; squashT = 0f
                 puff(e.x.toFloat(), e.y.toFloat(), Color.White, 14, 1.6f)
                 shake = max(shake, 7f)
+            }
+            is GameEvent.HailWarned -> hailT = 0f
+            is GameEvent.HailBroken -> if (e.away < HAIL_SEEN) {
+                val x = e.x.toFloat(); val y = e.y.toFloat()
+                val chips = HAIL_CHIPS[run.worldAt(run.levelAt(e.y)) % HAIL_CHIPS.size]
+                when (e.on) {
+                    HailBreak.Dash -> {
+                        sparks(x, y, chips, 14, 330f, ParticleKind.Confetti)
+                        sparks(x, y, Color.White, 8, 260f)
+                        ring(x, y, Color.White, 0f, 1f, 70f, 4f)
+                        shake = max(shake, 3f)
+                        popup(x, y - 30, "SMASH!", Palette.teal)
+                    }
+                    HailBreak.Mist -> {
+                        // (no ring: the mist only gives, and swallows what is left of the stone)
+                        sparks(x, y, chips, 4, 120f, ParticleKind.Confetti)
+                        vapour(x, y, 7, 1.2f)
+                    }
+                    HailBreak.Mat, HailBreak.Rock -> { sparks(x, y, chips, 5, 150f, ParticleKind.Confetti); vapour(x, y, 2, 0.6f) }
+                }
+            }
+            is GameEvent.HailHit -> {
+                val x = run.player.x.toFloat(); val y = run.player.y.toFloat()
+                val chips = HAIL_CHIPS[run.worldAt(run.levelAt(e.y)) % HAIL_CHIPS.size]
+                knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (x >= e.x) 1f else -1f
+                sparks(e.x.toFloat(), e.y.toFloat(), chips, 12, 280f, ParticleKind.Confetti)
+                vapour(e.x.toFloat(), e.y.toFloat(), 7)
+                if (e.popped) sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Confetti)
+                shake = max(shake, 6f); scareT = 0f
             }
             is GameEvent.LiftPad -> {
                 bounced(run, Under.Pad, liftKey(e.level, e.k), run.player.x, e.y)
@@ -1142,6 +1199,7 @@ class Scene {
         shake = max(0f, shake - dt * 18) * motion
         flash = max(0f, flash - dt * 1.6f) * motion
         bannerT += dt
+        hailT += dt
         bestT += dt
         if (run.status != RunStatus.Paused) updateSight(run, sdt, safeH, viewW)
         updateFiend(run, sdt, px, py)
@@ -1186,6 +1244,13 @@ class Scene {
             if (flipT >= 1f) { flipDir = 0f; flipT = 0f; flip = 0f }
             else { val t = flipT.coerceAtLeast(0f); flip = flipDir * 2 * PI.toFloat() * (t * t * (3 - 2 * t)) }
         }
+        knockT += dt; stunT += dt
+        knock = if (reducedMotion || knockT > 1.6f) 0f else knockSide * 0.6f * exp(-3.2f * knockT) * sin(13f * knockT)
+        // (she blinks faster when it is nearly over)
+        val stunLeft = (run.stunned * run.cfg.hail.hailStun).toFloat()
+        white = playing && stunLeft > 0f && (blink < 0f || blink % 1f < 0.5f)
+        blink += dt * (if (reducedMotion) 1.5f else if (stunLeft < 0.9f) 8f else 5f)
+        mist += ((if (playing && run.inMist(run.player.y)) 1f else 0f) - mist) * min(1f, dt * 5f)
         // Facing follows the player's hand, at once: the moment they steer the other way she starts to
         // turn, even while she is still carried the old way, so she never seems to travel backwards.
         // With no steering she faces the way she is carried (a gust, a fling), once that has lasted a
@@ -1232,6 +1297,7 @@ class Scene {
                 if (footKind != kind || footKey != key) footHold = 0f
                 val g = max(0f, gapToMat)
                 toMat = 2f * g / (vy + kotlin.math.sqrt(vy * vy + 2f * gravity * g)).coerceAtLeast(1f)
+                if (run.stunned > 0) toMat /= run.cfg.hail.hailSlow.toFloat() // (stunned, she falls more slowly)
             }
         } else footKind = null
         val under = footKind
@@ -1488,6 +1554,11 @@ const val CHASE_FOCUS_SHORT = 0.26f
 
 /** Caught: how far he lifts her in his net once he has her. */
 const val CATCH_LIFT = 8f
+/** How near her a hailstone has to break for it to be shown. */
+private const val HAIL_SEEN = 1100.0
+/** The colour of a broken hailstone's chips in each world. */
+private val HAIL_CHIPS = listOf(Color(0xFFDCE6FA), Color(0xFFB9BBC2), Color(0xFFC9632B), Color(0xFFF1DDB4), Color(0xFF7FD6E2))
+
 /** How long after the catch he sets off with her for somewhere the results card will not cover, and how long the flight takes. */
 const val CARRY_AFTER = 0.8f
 const val CARRY_SECONDS = 1.3f

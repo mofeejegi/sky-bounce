@@ -289,5 +289,15 @@ sealed interface GameEvent {
     data class SeesawThrown(val x: Double, val y: Double, val level: Int, val quality: Double, val speed: Double) : GameEvent
     /** The rock came down on her at ([x], [y]). The run ends. */
     data class SeesawCrushed(val x: Double, val y: Double, val level: Int) : GameEvent
+    /** A hailstorm is coming: she is on [level], and it falls from the cloud at [top]. */
+    data class HailWarned(val level: Int, val top: Int) : GameEvent
+    /** A hailstone broke at ([x], [y]), on [on], [away] from her. */
+    data class HailBroken(val x: Double, val y: Double, val on: HailBreak, val away: Double) : GameEvent
+    /** A hailstone at ([x], [y]) hit her and stunned her (see [HailRules]), and if [popped] it burst a safety balloon too. */
+    data class HailHit(val x: Double, val y: Double, val popped: Boolean) : GameEvent
+    /** She is no longer stunned by a hailstone, at ([x], [y]): the boost and the dash have thawed. */
+    data class HailThawed(val x: Double, val y: Double) : GameEvent
+    /** She has come up through the storm's cloud, at level [top]. */
+    data class HailPassed(val top: Int) : GameEvent
     data class RunEnded(val score: Int, val bounces: Int, val pickups: Int, val topLevel: Int, val stars: Int = 0) : GameEvent
 }
