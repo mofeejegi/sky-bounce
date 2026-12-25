@@ -552,17 +552,25 @@ class Scene {
                         sparks(x, y, chips, 4, 120f, ParticleKind.Confetti)
                         vapour(x, y, 7, 1.2f)
                     }
-                    HailBreak.Mat, HailBreak.Rock -> { sparks(x, y, chips, 5, 150f, ParticleKind.Confetti); vapour(x, y, 2, 0.6f) }
+                    // (one still forming under its cloud has nothing in it to shatter)
+                    HailBreak.Mat, HailBreak.Rock -> { if (run.hailSolid(e.y)) sparks(x, y, chips, 5, 150f, ParticleKind.Confetti); vapour(x, y, 2, 0.6f) }
                 }
             }
             is GameEvent.HailHit -> {
                 val x = run.player.x.toFloat(); val y = run.player.y.toFloat()
                 val chips = HAIL_CHIPS[run.worldAt(run.levelAt(e.y)) % HAIL_CHIPS.size]
-                knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (x >= e.x) 1f else -1f
                 sparks(e.x.toFloat(), e.y.toFloat(), chips, 12, 280f, ParticleKind.Confetti)
                 vapour(e.x.toFloat(), e.y.toFloat(), 7)
-                if (e.popped) sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Confetti)
-                shake = max(shake, 6f); scareT = 0f
+                if (e.popped) {
+                    // her balloon took it: it bursts as when it saves her from a fall, and she is not touched
+                    sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Confetti)
+                    ring(x, y - 50, Palette.coral, 0f, 1f, 110f, 4f)
+                    popup(x, y - 54, "BALLOON SAVE!", Palette.coral)
+                    shake = max(shake, 3f)
+                } else {
+                    knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (x >= e.x) 1f else -1f
+                    shake = max(shake, 6f); scareT = 0f
+                }
             }
             is GameEvent.LiftPad -> {
                 bounced(run, Under.Pad, liftKey(e.level, e.k), run.player.x, e.y)

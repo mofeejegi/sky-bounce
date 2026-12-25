@@ -1005,7 +1005,7 @@ private val HAIL_STREAK = listOf(Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0A
 
 /**
  * The hail: small stones tumbling straight down, each with a short pale streak above it. They come out of the
- * storm's cloud and sink into the one at its foot, which are drawn over them. Behind them, far off, fine hail
+ * storm's cloud, forming as they do, and sink into the one at its foot; both are drawn over them. Behind them, far off, fine hail
  * falls that is only scenery: thin, faint and small, so that it is never taken for a stone.
  */
 private fun DrawScope.drawHail(f: Frame) {
@@ -1034,11 +1034,16 @@ private fun DrawScope.drawHail(f: Frame) {
         val wy = run.hailY(span, n, run.time).toFloat()
         val y = f.sy(wy)
         if (y < -40f || y > f.h + 120f) continue
-        val alpha = ((wy - sky) / 60f).coerceIn(0f, 1f) * ((floor + sink - wy) / (sink + 30f)).coerceIn(0f, 1f)
+        // forming, it is a pale ghost in a breath of cold air, and grows; it turns solid as it can first hit her
+        val formed = run.hailFormed(span, wy.toDouble()).toFloat()
+        val solid = smooth(0.8f, 1f, formed)
+        val seen = smooth(0f, 0.3f, formed)
+        val alpha = seen * (0.34f + 0.66f * solid) * ((floor + sink - wy) / (sink + 30f)).coerceIn(0f, 1f)
         if (alpha <= 0.01f) continue
         val x = run.hailX(span, n).toFloat()
-        val r = run.hailRadius(span, n).toFloat()
-        if (!still) withTransform({ translate(x, y); scale(r * 1.7f, 34f + speed * 0.16f, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.6f * alpha, colorFilter = HAIL_STREAK[world]) }
+        val r = run.hailRadius(span, n).toFloat() * (0.6f + 0.4f * formed)
+        if (solid < 1f) glow(x, y, r * 2.4f, Color.White, 0.3f * seen * (1f - solid))
+        if (!still && solid > 0f) withTransform({ translate(x, y); scale(r * 1.7f, 34f + speed * 0.16f, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.6f * alpha * solid, colorFilter = HAIL_STREAK[world]) }
         sprite(f.art.hail[world * 2 + n % 2], x, y, r * 2.2f, rotation = n * 2.4f + (if (still) 0f else f.t * (if (n % 3 == 0) -2.2f else 1.8f)), alpha = alpha)
     }
 }

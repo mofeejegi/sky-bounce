@@ -41,7 +41,7 @@ class HailTest {
     @Test fun oneAtTheEntranceOfAZoneUnderItsThermal() {
         val run = Run().also { it.start() }
         assertNull(run.hailIn(0))
-        assertEquals(HailSpan(from = 168, top = 203, floor = 167, hard = 0), run.hailIn(1))
+        assertEquals(HailSpan(from = 168, top = 203, floor = 167, hard = 2), run.hailIn(1))
         for (slot in 1..9) {
             val span = run.hailIn(slot)
             if (run.hailOver(slot - 1) != null) { assertNull(span); continue }
@@ -50,7 +50,6 @@ class HailTest {
             assertEquals(SetPiece.Thermal, run.pieceKind(piece), "it falls out of the thermal's cloud")
             assertTrue(run.isCushion(span.top) && run.isCushion(span.floor), "from one cloud to another")
             assertTrue(span.from in span.floor..run.slotStartLevel(slot), "she is warned before the gate")
-            assertEquals(slot - 1, span.hard)
             // it is over before the Keeper comes: he starts above the same cloud
             for (level in span.from..span.top) assertTrue(run.chaseAt(level) < 0, "no Keeper on level $level")
         }
@@ -64,7 +63,7 @@ class HailTest {
         val run = Run().also { it.start() }
         assertEquals(listOf(2, 6, 10), (0..12).filter { run.hailOver(it) != null }, "the showers of zones 3, 7 and 11")
         assertEquals(listOf(1, 2, 4, 5, 6, 8, 9, 10, 12), (0..12).filter { run.hailIn(it) != null }, "every entrance but those of zones 1, 4, 8 and 12")
-        assertEquals(HailSpan(from = 468, top = 515, floor = 474, hard = 1), run.hailOver(2))
+        assertEquals(HailSpan(from = 468, top = 515, floor = 474, hard = 6), run.hailOver(2))
         for (slot in listOf(2, 6, 10)) {
             val span = run.hailOver(slot)!!
             assertEquals(SetPiece.Meteors, run.pieceKind(run.pieceAt(span.top)))
@@ -111,9 +110,23 @@ class HailTest {
         val run = Run().also { it.start() }
         val storms = (1..9).mapNotNull { run.hailIn(it) }.filter { run.worldAt(it.top) == 0 }
         assertTrue(storms.size > 4)
-        storms.zipWithNext { x, y -> assertTrue(run.hailSpeed(y) > run.hailSpeed(x) && run.hailGap(y) < run.hailGap(x) || run.hailSpeed(y) == run.cfg.hail.hailSpeedMax || run.hailGap(y) == run.cfg.hail.hailGapMin) }
-        assertEquals(run.cfg.hail.hailSpeedMax, run.hailSpeed(storms[0].copy(hard = 40)))
-        assertEquals(run.cfg.hail.hailGapMin, run.hailGap(storms[0].copy(hard = 40)))
+        storms.zipWithNext { x, y -> assertTrue(run.hailSpeed(y) > run.hailSpeed(x) && run.hailGap(y) <= run.hailGap(x) || y.hard == 10) }
+        HAIL_LEVELS.zipWithNext { x, y -> assertTrue(y.speed > x.speed && y.gap <= x.gap) }
+        assertEquals(10, run.cfg.hail.hailSteps.last(), "a run goes no further than level 10")
+    }
+
+    /** The storms of a run one after another, wherever they are: levels 2, 4, 6, 8 and 10, and 10 from there on. */
+    @Test fun eachStormOfARunIsTwoLevelsHarderUpToTen() {
+        fun levels(run: Run) = (0..12).flatMap { listOfNotNull(run.hailIn(it), run.hailOver(it)) }.map { it.from to it.hard }
+        val all = levels(Run().also { it.start() })
+        assertEquals(listOf(2, 4, 6, 8, 10, 10, 10, 10, 10, 10, 10, 10), all.map { it.second })
+        assertEquals(listOf(1, 2, 2, 4, 5), all.take(5).map { (from, _) -> Run().zoneSlot(from + 6) }, "at the entrances of zones 2, 3, 5 and 6, and over the shower of zone 3")
+        // it goes by the place: a head start meets each of them as hard as it is in a run from the ground
+        val late = Run(Config(startLevel = Run().slotStartLevel(2) + 2)).also { it.start() }
+        assertEquals(all.drop(2), levels(late))
+        assertEquals(252.0 to 150.0, Run().let { it.hailSpeed(it.hailIn(1)!!) to it.hailGap(it.hailIn(1)!!) })
+        assertEquals(424.0 to 90.0, Run().let { it.hailSpeed(it.hailIn(5)!!) to it.hailGap(it.hailIn(5)!!) })
+        assertEquals(6, Dash.HAIL.hard)
     }
 
     @Test fun aHitCancelsHerJumpAndFreezesTheBoostAndTheDash() {
@@ -150,23 +163,32 @@ class HailTest {
         assertEquals(free.third, slow.third, 1e-6, "the hail falls as fast as ever")
     }
 
-    @Test fun aHitAlsoBurstsOneBalloon() {
+    @Test fun aSafetyBalloonTakesTheHitForHer() {
         val run = storm()
-        run.balloon = 2
-        run.under(run.stone())
-        val events = run.stepN(60)
-        assertEquals(RunStatus.Playing, run.status)
+        run.balloon = 2; run.dash = 1; run.rescue = true
+        run.under(run.stone()); run.player.vy = -600.0; run.player.vx = 150.0
+        val events = run.stepN(60, until = { run.balloon < 2 })
         assertEquals(1, run.balloon, "one stone, one balloon")
         assertEquals(1, events.count { it is GameEvent.HailHit && it.popped })
-        assertTrue(run.stunned > 0)
+        assertEquals(0.0, run.stunned, "she is not stunned")
+        assertTrue(run.player.vy < -300 && run.player.vx > 100, "her jump goes on")
+        assertTrue(run.stepN(30).none { it is GameEvent.HailThawed || it is GameEvent.HailHit })
+        assertTrue(run.useDash(1.0) && run.useRescue(), "and so do the boost and the dash")
+        // with the last one gone, the next stone stuns her
+        val last = storm(); last.balloon = 1
+        last.under(last.stone()); last.stepN(60, until = { last.balloon == 0 })
+        assertTrue(last.balloon == 0 && last.stunned == 0.0)
+        last.under(last.stone())
+        assertEquals(1, last.stepN(60).count { it is GameEvent.HailHit && !it.popped })
+        assertTrue(last.stunned > 0)
     }
 
     @Test fun whileSheIsStunnedOtherStonesGoByWithoutHarm() {
         val run = storm()
-        run.balloon = 3
+        run.balloon = 0
         run.under(run.stone())
         run.stepN(60, until = { run.stunned > 0 })
-        assertEquals(2, run.balloon)
+        run.balloon = 2
         // held under one stone after another until it is over
         val events = mutableListOf<GameEvent>(); val met = HashSet<Int>()
         while (run.stunned > 0) {
@@ -186,6 +208,34 @@ class HailTest {
             assertTrue(late.stepN(1).none { it is GameEvent.HailHit })
         }
         assertTrue(late.stepN(6).none { it is GameEvent.HailHit })
+    }
+
+    @Test fun aStoneIsHarmlessUntilItIsTenMetersClearOfItsCloud() {
+        var ghosts = 0; var solid = 0
+        for (cfg in listOf(Dash.config(0).copy(startLevel = Dash.HAIL.from), Config(startLevel = 468))) for (wait in 0 until 40) {
+            val run = storm(cfg); run.stepN(wait * 7); run.balloon = 0
+            val span = run.hail!!; val sky = -span.top * run.cfg.gap
+            for (n in run.hailstones(span, run.time).reversed()) { // the ones that have just come out first
+                val y = run.hailY(span, n, run.time); val drop = y - sky
+                if (run.hailBroken(n) || drop > 330 || run.stunned > 0) continue
+                run.player.x = run.hailX(span, n); run.player.y = y; run.player.vx = 0.0; run.player.vy = 0.0
+                val hit = run.stepN(1).any { it is GameEvent.HailHit }
+                // (the cloud is drawn down to 130 under its level, and 100 are 10 m)
+                if (drop < 222) { assertFalse(hit, "$drop under the cloud"); assertFalse(run.hailSolid(y)); ghosts++ }
+                if (drop > 235 && hit) { assertTrue(run.hailSolid(y)); solid++ }
+            }
+        }
+        assertTrue(ghosts > 40 && solid > 10, "$ghosts ghosts, $solid solid")
+        // one that formed around her goes on without a hit
+        val run = storm(Dash.config(0).copy(startLevel = Dash.HAIL.from)); run.balloon = 0
+        val span = run.hail!!; val sky = -span.top * run.cfg.gap
+        run.stepN(200, until = { run.hailstones(span, run.time).any { !run.hailBroken(it) && run.hailY(span, it, run.time) - sky in 180.0..200.0 } })
+        val n = run.hailstones(span, run.time).first { !run.hailBroken(it) && run.hailY(span, it, run.time) - sky in 180.0..200.0 }
+        repeat(60) {
+            run.player.x = run.hailX(span, n); run.player.y = run.hailY(span, n, run.time); run.player.vx = 0.0; run.player.vy = 0.0
+            assertTrue(run.stepN(1).none { it is GameEvent.HailHit })
+        }
+        assertTrue(run.hailSolid(run.player.y))
     }
 
     @Test fun aDashBreaksTheStonesItMeets() {

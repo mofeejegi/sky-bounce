@@ -81,7 +81,6 @@ import app.skybounce.core.RunSummary
 import app.skybounce.core.grouped
 import app.skybounce.game.Catalog
 import app.skybounce.game.FiendMode
-import app.skybounce.game.miniClock
 import app.skybounce.game.Screen
 import app.skybounce.render.GameArt
 import androidx.compose.ui.unit.dp
@@ -515,24 +514,24 @@ internal fun DashBoardList(controller: GameController, marked: List<Int> = empty
     }
 }
 
-/** How a mini-game ended: the time it was beaten in and the best time, or the goal again after a loss. */
+/** How a mini-game ended: the level that was beaten (or the time it took) and the best, or the goal again after a loss. */
 @Composable
 private fun MiniCard(o: Overlay.MiniOver, controller: GameController) {
-    val profile = controller.observedProfile()
     OverlayCard {
-        KickerPill("${title(o.game.title)}, a mini-game")
+        KickerPill("${title(o.game.title)}, ${if (o.won || o.game.timed) "a mini-game" else o.game.words(o.score)}")
         Spacer(Modifier.height(8.dp))
         if (o.won) {
-            BigNumber("${miniClock(o.centis)} s")
+            BigNumber(o.game.words(o.score).replaceFirstChar { it.uppercase() })
             Text(
-                if (o.newBest) "Your best time${if (profile.noBoost) " with no boost" else ""}." else "Your best is ${miniClock(o.best)} s${if (profile.noBoost) " with no boost" else ""}.",
+                if (o.game.timed) (if (o.newBest) "Your best time." else "Your best is ${o.game.words(o.best)}.")
+                else if (o.newBest) "Beaten. Your highest yet." else "Beaten. Your highest is ${o.game.words(o.best)}.",
                 color = if (o.newBest) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             )
         } else {
             Heading(if (controller.scene.fiendMode == FiendMode.Caught) "The Keeper caught you." else if (controller.scene.crushed) "The rock landed on you." else "Not this time.", 27.sp, align = TextAlign.Center)
             Spacer(Modifier.height(4.dp))
-            Text(o.game.goal, color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
-            if (o.best > 0) Text("Your best is ${miniClock(o.best)} s${if (profile.noBoost) " with no boost" else ""}.", color = Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
+            Text(controller.miniGoal(o.game), color = Muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+            if (o.best > 0) Text("Your ${if (o.game.timed) "best" else "highest"} is ${o.game.words(o.best)}.", color = Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

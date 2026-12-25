@@ -587,10 +587,20 @@ data class ChaseRules(
 
 /**
  * Where a hailstorm is: she is warned of it when she lands on level [from], the stones come out of the cloud at
- * level [top], and what is left of them sinks into the cloud at level [floor]. [hard] is how far along it is: 0 the
- * gentlest there is, and quicker and thicker with each one more.
+ * level [top], and what is left of them sinks into the cloud at level [floor]. How hard it is, [hard], is one of the
+ * levels of [HAIL_LEVELS], from 1.
  */
 data class HailSpan(val from: Int, val top: Int, val floor: Int, val hard: Int)
+
+/** How hard a hailstorm is: the stones fall at [speed] units a second, [gap] units apart in height (10 units are a metre). */
+data class HailLevel(val speed: Double, val gap: Double)
+
+/** Every level of hail there is, from level 1. A run uses some of them ([HailRules.hailSteps]) and stops at level 10; in the Hailstorm mini-game the player picks any. */
+val HAIL_LEVELS: List<HailLevel> = listOf(
+    HailLevel(230.0, 160.0), HailLevel(252.0, 150.0), HailLevel(274.0, 140.0), HailLevel(296.0, 130.0), HailLevel(318.0, 120.0),
+    HailLevel(340.0, 110.0), HailLevel(362.0, 110.0), HailLevel(380.0, 110.0), HailLevel(402.0, 100.0), HailLevel(424.0, 90.0),
+    HailLevel(446.0, 80.0), HailLevel(468.0, 70.0), HailLevel(490.0, 60.0), HailLevel(512.0, 50.0),
+)
 
 /** What a hailstone broke on: her dash, the mist round her in a thermal, a trampoline, or a meteor. */
 enum class HailBreak { Dash, Mist, Mat, Rock }
@@ -611,16 +621,21 @@ enum class HailBreak { Dash, Mist, Mat, Rock }
  * out of the shower's own cloud, over its last [hailShowerLevels] levels: all of them, so she is warned [hailWarn]
  * levels below it. (With fewer, she is warned where they begin.)
  *
- * **The stones** fall straight down at [hailSpeed], [hailGap] apart in height, each at a place across the sky that
- * is far from the last one's. Each storm of a run is quicker than the one before by [hailSpeedStep], up to
- * [hailSpeedMax], and closer by [hailGapStep], down to [hailGapMin]; on a light world they fall more slowly.
+ * **The stones** fall straight down, each at a place across the sky that is far from the last one's. Each storm of a
+ * run is at the next level (of [HAIL_LEVELS]) in [hailSteps], and stays at the last of those once it is there:
+ * the entrances of zones 2 and 3, the shower of zone 3, the entrance of zone 5, and then every one from zone 6 on.
+ * It goes by the place, so a head start meets them as hard as they are there. On a light world they fall more slowly.
  * With [hailBreaks] they shatter on the trampolines and the meteors they meet, up to [hailShelter] above her, so
  * there is shelter under those, and the hail is thickest near its cloud, where there is nothing left to stop it.
  *
- * **A hit** is a stone within [hailTouch] of her, and its own radius ([hailSmall] to [hailBig]). It never ends a run:
- * it stuns her. Her jump is cancelled where she is (she stops climbing and drifting, and drops), a safety balloon
- * bursts if she carries one, and for [hailStun] seconds her boost and her dash are frozen (neither is spent) and she is
- * slowed: she climbs, drifts and falls at [hailSlow] of her speed, along the same arcs, while the sky goes on as ever.
+ * A stone forms as it comes out of the cloud: for the first [hailForm] below the cloud's edge it is only a ghost, and
+ * goes through her.
+ *
+ * **A hit** is a stone within [hailTouch] of her, and its own radius ([hailSmall] to [hailBig]). It never ends a run.
+ * If she carries a safety balloon the stone bursts it, and that is all: her jump goes on. With none, it stuns her.
+ * Her jump is cancelled where she is (she stops climbing and drifting, and drops), and for [hailStun] seconds her boost
+ * and her dash are frozen (neither is spent) and she is slowed: she climbs, drifts and falls at [hailSlow] of her
+ * speed, along the same arcs, while the sky goes on as ever.
  * All that time she blinks white and other stones go by without harm; the blinking, the freeze, the slowing and the
  * protection end together.
  *
@@ -635,15 +650,11 @@ data class HailRules(
     val hailAt: List<HailSpan> = emptyList(),
     val hailShowerEvery: Int = 2,
     val hailShowerLevels: Int = 42,
-    val hailSpeed: Double = 230.0,
-    val hailSpeedStep: Double = 22.0,
-    val hailSpeedMax: Double = 380.0,
-    val hailGap: Double = 160.0,
-    val hailGapStep: Double = 10.0,
-    val hailGapMin: Double = 110.0,
+    val hailSteps: List<Int> = listOf(2, 4, 6, 8, 10),
     val hailBreaks: Boolean = true,
     val hailShelter: Double = 700.0,
     val hailEdge: Double = 40.0,
+    val hailForm: Double = 100.0,
     val hailSmall: Double = 11.0,
     val hailBig: Double = 16.0,
     val hailTouch: Double = 14.0,

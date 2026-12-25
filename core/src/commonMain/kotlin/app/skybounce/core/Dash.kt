@@ -50,9 +50,9 @@ object Dash {
     const val SEESAW = 3
     /**
      * The hailstorm: over the second meteor shower, out of the same cloud as the meteors and into the same cloud
-     * under them. She is warned of it on the trampolines below.
+     * under them. She is warned of it on the trampolines below. It is as hard as the first one over meteors in a run.
      */
-    val HAIL = HailSpan(from = 98, top = 120, floor = 105, hard = 1)
+    val HAIL = HailSpan(from = 98, top = 120, floor = 105, hard = 6)
     /** The balloon fields of the [COURSE] that the Keeper chases her into. */
     val KEEPER_FIELDS = listOf(3, 5)
 

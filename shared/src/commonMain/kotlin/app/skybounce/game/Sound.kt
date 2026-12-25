@@ -126,7 +126,7 @@ class Sound(private val out: AudioOut) {
                 else -> play("hail_tick", 0.4f * (1f - (e.away / 460.0).toFloat()))
             }
             is GameEvent.HailThawed -> play("hail_smash", 0.4f)
-            is GameEvent.HailHit -> { play("hail_hit", 0.9f); if (e.popped) play("pop", 0.9f) }
+            is GameEvent.HailHit -> if (e.popped) { play("pop", 0.9f); play("hail_smash", 0.5f) } else play("hail_hit", 0.9f)
             is GameEvent.ChaseStarted -> play("alarm", 0.9f)
             // his own bounces, quieter than hers, and the cough of his jetpack
             is GameEvent.ChaseBound -> if (e.jet) play("boost", 0.22f) else if (e.kind == 0) play("bounce", 0.3f) else play("balloon", 0.25f)

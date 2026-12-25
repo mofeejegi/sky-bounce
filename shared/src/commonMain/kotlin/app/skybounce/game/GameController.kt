@@ -15,6 +15,9 @@ import app.skybounce.core.DashBoard
 import app.skybounce.core.DashCatch
 import app.skybounce.core.DashTrace
 import app.skybounce.core.GameEvent
+import app.skybounce.core.HAIL_LEVELS
+import app.skybounce.core.HailRules
+import app.skybounce.core.MiniLevels
 import app.skybounce.core.Mission
 import app.skybounce.core.PickupKind
 import app.skybounce.core.Prediction
@@ -29,6 +32,7 @@ import app.skybounce.core.Stepper
 import app.skybounce.core.Tutorial
 import app.skybounce.core.TutorialStep
 import app.skybounce.core.Upgrade
+import app.skybounce.core.Worlds
 import app.skybounce.platform.Tilt
 import app.skybounce.platform.debugStart
 import app.skybounce.platform.AudioOut
@@ -58,18 +62,33 @@ fun epochSeconds(): Long = Clock.System.now().epochSeconds
 enum class Screen { Menu, Game, Shop, Journal, Scores, Minis, Settings, Dash }
 
 /**
- * A mini-game: one section of the sky played by itself, against the clock. The run starts on trampoline
- * [start] of the chosen world (with the no-boost switch as it is set) and ends when the section is beaten
- * or she is lost. Nothing in it is banked; only its best time is kept. The order here is the order of
- * the saved best times, so new ones go at the end.
+ * A mini-game: one section of the sky played by itself. The run starts on trampoline
+ * [start] of the chosen world (always with the boost) and ends when the section is beaten
+ * or she is lost. Nothing in it is banked; only the highest level beaten is kept, or the best time where there are
+ * no levels ([timed]). The order here is the order of those in the save, so new ones go at the end.
  */
 enum class MiniGame(val title: String, val blurb: String, val goal: String, val start: Int) {
     Springs("SPRINGS", "Throw the three trampolines up, then climb them before they sink.", "Reach the trampoline above the gap.", 113),
     Chase("THE CHASE", "The Keeper is coming with his net. Stay ahead of him all the way up.", "Reach the cloud before the Keeper reaches you.", 377),
     Meteors("METEOR SHOWER", "The only way up is on the backs of falling rocks.", "Climb the meteors to the cloud above them.", 125),
     Seesaw("SEESAW", "Throw the rock up, then land on your end as it lands: the double bounce.", "Be touching down on your end as the rock lands.", 287),
-    Hail("HAILSTORM", "Stones fall straight down. Dodge them, or dash to break them.", "Reach the rising air under the storm's cloud.", 168),
+    Hail("HAILSTORM", "Stones fall straight down. Dodge them, or dash to break them.", "Reach the rising air under the storm's cloud.", 168);
+
+    /** True for the one with nothing to set: it goes by the time it is beaten in. */
+    val timed: Boolean get() = this == Seesaw
+    /** A result or a best of this game, in words: a time in hundredths of a second, or a level. */
+    fun words(n: Int): String = if (timed) "${miniClock(n)} s" else "${if (this == Springs) "height" else "level"} $n"
 }
+
+/** What the player has set the mini-games to, from the list of them. (See [MiniLevels]; it lasts until the game is closed.) */
+data class MiniSettings(
+    val height: Int = 7, val chase: Int = 3, val meteors: Int = 1, val hail: Int = 2,
+    /** Hailstorm: over a meteor shower, instead of at the entrance of a zone. */
+    val hailOverMeteors: Boolean = false,
+)
+
+/** One thing to set in a mini-game, as its row shows it: the value and what it can be, its name, what it does, and how hard that is next to a run. */
+class MiniChoice(val value: Int, val range: IntRange, val name: String, val does: String, val difficulty: String)
 
 /**
  * What the HUD shows, except the fast-changing altitude, peak and star count (see [GameController.altitude]).
@@ -97,8 +116,8 @@ data class Coach(val step: TutorialStep, val progress: Int, val goal: Int, val t
 sealed interface Overlay {
     data object None : Overlay
     data class GameOver(val summary: RunSummary) : Overlay
-    /** A mini-game ended: [won] in [centis] hundredths of a second, or lost. [best] is its best time after this one (0: none yet). */
-    data class MiniOver(val game: MiniGame, val won: Boolean, val centis: Int, val best: Int, val newBest: Boolean) : Overlay
+    /** A mini-game ended, [won] or lost. [score] is the level it was played at, or the time it took (see [MiniGame.words]); [best] is the best there is after this one (0: not beaten yet). */
+    data class MiniOver(val game: MiniGame, val won: Boolean, val score: Int, val best: Int, val newBest: Boolean) : Overlay
     /** A turn of the 90-Second Dash ended: the height each player reached (one or two of them). */
     data class DashOver(val scores: List<Int>) : Overlay
 }
@@ -278,6 +297,63 @@ class GameController(
     /** The mini-game being played, or null in every other run. */
     var mini by mutableStateOf<MiniGame?>(null)
         private set
+    var miniSettings by mutableStateOf(MiniSettings())
+        private set
+    /** The level whose landing beats the Hailstorm mini-game over the meteors, or -1 at the entrance of a zone. */
+    private var miniTop = -1
+    /** What the mini-game being played was set to. */
+    private var miniAt = 0
+
+    /** What there is to set in [game], or null. */
+    fun miniChoice(game: MiniGame): MiniChoice? {
+        val s = miniSettings
+        // A run has [first] to [last], and they are easy, medium and hard by thirds. What is below them is very easy,
+        // and what is above them very hard.
+        fun difficulty(value: Int, first: Int, last: Int): String = when {
+            value < first -> "Very easy"
+            value > last -> "Very hard"
+            3 * (value - first) < last - first -> "Easy"
+            3 * (value - first) > 2 * (last - first) -> "Hard"
+            else -> "Medium"
+        }
+        fun level(value: Int, first: Int, last: Int, does: String, most: Int = MiniLevels.COUNT) =
+            MiniChoice(value, 1..most, "Level $value", does, difficulty(value, first, last))
+        fun times(x: Double): String = (x * 100).roundToInt().let { "${it / 100}.${(it % 100).toString().padStart(2, '0')}" }
+        return when (game) {
+            MiniGame.Springs -> MiniChoice(
+                s.height, MiniLevels.HEIGHTS, "Height ${s.height}", "${(s.height * run.cfg.gap / run.cfg.unitsPerMeter).roundToInt()} m to climb",
+                difficulty(s.height, 7, 8),
+            )
+            MiniGame.Chase -> level(s.chase, 3, 6, "Keeper speed ×${times(MiniLevels.pace(s.chase))}")
+            MiniGame.Meteors -> level(s.meteors, 1, 9, "Falling speed ×${times(MiniLevels.fall(s.meteors))}")
+            // (one scale for both places, so that a level is as hard in name at the one as at the other)
+            MiniGame.Hail -> HAIL_LEVELS[s.hail - 1].let { hail ->
+                val steps = HailRules().hailSteps
+                fun meters(units: Double) = (units / run.cfg.unitsPerMeter).roundToInt()
+                level(s.hail, steps.first(), steps.last(), "${meters(hail.speed * min(1.0, Worlds.all[profile.world].gravity))} m/s, ${meters(hail.gap)} m apart", HAIL_LEVELS.size)
+            }
+            MiniGame.Seesaw -> null
+        }
+    }
+
+    /** Sets [game] one step higher or lower. */
+    fun stepMini(game: MiniGame, by: Int) {
+        val choice = miniChoice(game) ?: return
+        val to = (choice.value + by).coerceIn(choice.range)
+        miniSettings = when (game) {
+            MiniGame.Springs -> miniSettings.copy(height = to)
+            MiniGame.Chase -> miniSettings.copy(chase = to)
+            MiniGame.Meteors -> miniSettings.copy(meteors = to)
+            MiniGame.Hail -> miniSettings.copy(hail = to)
+            MiniGame.Seesaw -> miniSettings
+        }
+        sound.tap()
+    }
+    fun hailOverMeteors(on: Boolean) { miniSettings = miniSettings.copy(hailOverMeteors = on); sound.tap() }
+
+    /** What beats [game], in words. */
+    fun miniGoal(game: MiniGame): String = if (game == MiniGame.Hail && miniSettings.hailOverMeteors) "Climb the meteors to the storm's cloud." else game.goal
+
     /** The result of a mini-game just beaten, held back for [miniDelay] seconds so that the last landing is seen. */
     private var miniPending: Overlay.MiniOver? = null
     private var miniDelay = 0f
@@ -587,11 +663,26 @@ class GameController(
         if (profile.tilt) Tilt.ask()
         sound.tap()
         bank() // a run that was abandoned still counts
-        val cfg = progression.configFor(Config(), profile.world, false, day, 0, profile.noBoost).copy(startLevel = game.start, bestToBeat = 0)
+        val set = miniChoice(game)?.value ?: 0
+        val cfg = progression.configFor(Config(), profile.world, false, day, 0).copy(startLevel = game.start, bestToBeat = 0).let {
+            when (game) {
+                MiniGame.Springs -> MiniLevels.springs(it, set)
+                MiniGame.Chase -> MiniLevels.chase(it, set)
+                MiniGame.Meteors -> MiniLevels.meteors(it, set)
+                MiniGame.Hail -> MiniLevels.hail(it, set)
+                MiniGame.Seesaw -> it
+            }
+        }
         daily = false
         demo = false
-        mini = game; miniPending = null
+        mini = game; miniPending = null; miniTop = -1; miniAt = set
         run.configure(cfg)
+        if (game == MiniGame.Hail && miniSettings.hailOverMeteors) {
+            // the first shower of a run that has hail, from where she is warned of it
+            val storm = (0..9).firstNotNullOf { run.hailOver(it) }
+            miniTop = storm.top
+            run.configure(cfg.copy(startLevel = storm.from))
+        }
         events.clear()
         run.start(events)
         stepper.reset()
@@ -602,8 +693,8 @@ class GameController(
         handle(events)
     }
 
-    /** The best time for [game] in the mode the switch is set to, in hundredths of a second (0: not beaten yet). */
-    fun miniBest(game: MiniGame): Int = (if (profile.noBoost) profile.miniBestNoBoost else profile.miniBest)[game.ordinal]
+    /** The highest level beaten in [game], or its best time in hundredths of a second if it is [MiniGame.timed] (0: not beaten yet). */
+    fun miniBest(game: MiniGame): Int = (if (game.timed) profile.miniBest else profile.miniLevel)[game.ordinal]
 
     /** True once the section of [game] is behind her. */
     private fun miniBeaten(game: MiniGame, events: List<GameEvent>): Boolean = when (game) {
@@ -611,8 +702,8 @@ class GameController(
         MiniGame.Springs, MiniGame.Seesaw -> run.topLevel >= game.start + run.liftGapOf(game.start)
         // the Keeper gave up at the cloud
         MiniGame.Chase -> events.any { it is GameEvent.ChaseEnded }
-        // up in the rising air
-        MiniGame.Hail -> run.inThermal(run.player.y)
+        // up in the rising air, or on the cloud that tops the shower
+        MiniGame.Hail -> if (miniTop < 0) run.inThermal(run.player.y) else run.topLevel >= miniTop
         // on the cloud that tops the shower
         MiniGame.Meteors -> run.pieceAt(game.start + 1).let { it >= 0 && run.topLevel >= run.pieceFirstLevel(it) + run.pieceLevels(it) - 1 }
     }
@@ -628,10 +719,10 @@ class GameController(
             if (run.status == RunStatus.Playing) { this.events.clear(); run.togglePause(this.events); clearInput() }
             if (run.status != RunStatus.Over) { overlay = pending; refreshHud() }
         } else if (overlay == Overlay.None && run.status == RunStatus.Playing && miniBeaten(game, events)) {
-            val centis = max(1, (run.time * 100).roundToInt())
-            val newBest = profile.miniTime(game.ordinal, centis, profile.noBoost)
+            val score = if (game.timed) max(1, (run.time * 100).roundToInt()) else miniAt
+            val newBest = if (game.timed) profile.miniTime(game.ordinal, score, false) else profile.miniBeaten(game.ordinal, score)
             if (newBest) save()
-            miniPending = Overlay.MiniOver(game, true, centis, miniBest(game), newBest)
+            miniPending = Overlay.MiniOver(game, true, score, miniBest(game), newBest)
             miniDelay = 1.1f
             scene.celebrate(run)
             sound.play("mission", 0.9f)
@@ -1159,7 +1250,7 @@ class GameController(
                         raceOut = Dash.secondsLeft(run.clock); outFor = 0f
                         continue
                     }
-                    val over: Overlay? = if (summary != null) Overlay.GameOver(summary) else mini?.let { Overlay.MiniOver(it, false, 0, miniBest(it), false) }
+                    val over: Overlay? = if (summary != null) Overlay.GameOver(summary) else mini?.let { Overlay.MiniOver(it, false, miniAt, miniBest(it), false) }
                     // caught by the fiend: the results wait a moment, so that his net is seen coming down over her
                     if (over != null && scene.fiendMode == FiendMode.Caught) { overPending = over; overDelay = CAUGHT_HOLD }
                     else if (over != null) overlay = over

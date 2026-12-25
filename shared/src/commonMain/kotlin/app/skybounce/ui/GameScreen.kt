@@ -369,7 +369,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                     // (outside the safe area: its scrim runs under the system bars)
                     RunOverlays(controller, art)
                 }
-                Screen.Menu -> MainMenu(controller, art, touchControls)
+                Screen.Menu -> MainMenu(controller, art)
                 Screen.Shop -> ShopScreen(controller, art)
                 Screen.Journal -> JournalScreen(controller, art)
                 Screen.Scores -> ScoresScreen(controller, art)

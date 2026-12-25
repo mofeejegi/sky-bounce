@@ -52,7 +52,7 @@ class HailGameTest {
         run.topLevel = 188; run.maintainWindow(); run.player.y = -189.5 * run.cfg.gap; run.player.vy = -100.0
         c.wait(5.0) { c.overlay is Overlay.MiniOver }
         assertTrue((c.overlay as Overlay.MiniOver).won)
-        assertTrue(c.miniBest(MiniGame.Hail) > 0, "its best time is kept")
+        assertEquals(2, c.miniBest(MiniGame.Hail), "the level is kept")
     }
 
     @Test fun inTheDashTheTurnGoesOnAfterAHit() {

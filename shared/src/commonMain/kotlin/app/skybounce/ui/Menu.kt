@@ -72,11 +72,11 @@ import app.skybounce.core.Upgrade
 import app.skybounce.core.grouped
 import app.skybounce.game.Catalog
 import app.skybounce.game.GameController
+import app.skybounce.game.MiniChoice
 import app.skybounce.game.MiniGame
 import app.skybounce.game.Palette
 import app.skybounce.game.Screen
 import app.skybounce.game.Sights
-import app.skybounce.game.miniClock
 import app.skybounce.render.GameArt
 import app.skybounce.platform.safeArea
 
@@ -254,7 +254,7 @@ private fun SubScreen(title: String, controller: GameController, art: GameArt, s
  * the missions; and a dock at the foot leads to the shop, the journal and the scores.
  */
 @Composable
-fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
+fun MainMenu(controller: GameController, art: GameArt) {
     val profile = controller.observedProfile()
     var viewing by remember { mutableIntStateOf(profile.world) }
     val wide = LocalWide.current
@@ -278,7 +278,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
             // (scrolls only in a window too short for all of it, and then runs off the window's own edges)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 WorldCard(controller, profile, art, viewing) { viewing = it }
-                WaysToPlay(controller, art, touch)
+                WaysToPlay(controller, art)
                 MissionsCard(profile, art)
             }
         }
@@ -301,7 +301,7 @@ fun MainMenu(controller: GameController, art: GameArt, touch: Boolean) {
                 Spacer(Modifier.height(sceneRoom))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.onGloballyPositioned { controller.previewLinePx = it.positionInRoot().y }) { WorldCard(controller, profile, art, viewing) { viewing = it } }
-                    WaysToPlay(controller, art, touch)
+                    WaysToPlay(controller, art)
                     MissionsCard(profile, art)
                 }
                 Spacer(Modifier.height(72.dp)) // clear of the dock
@@ -426,17 +426,17 @@ private fun Stepper(sign: String, label: String, enabled: Boolean, onClick: () -
 
 /** The other ways to play: the Dash, which is the one row on the menu that is not paper, and the mini-games. */
 @Composable
-private fun WaysToPlay(controller: GameController, art: GameArt, touch: Boolean) {
+private fun WaysToPlay(controller: GameController, art: GameArt) {
     controller.boardVersion // read: the Dash's row shows the top of its board
     val beaten = MiniGame.entries.count { controller.miniBest(it) > 0 }
     MenuRow(
-        "90-Second Dash", if (touch) "One sky, one clock, a board to top" else "1 or 2 players, a board for every world",
+        "90-Second Dash", "Compete for the top spot in\u00A0a\u00A0quick\u00A0run", // (on a narrow phone the last four words go to a second line together)
         icon = { Image(art.pickups.getValue(PickupKind.Dash), null, Modifier.size(50.dp)) },
         featured = true,
         pulse = controller.event, // at a stand this is what a passer-by should see first
     ) { controller.open(Screen.Dash) }
     MenuRow(
-        "Mini-games", if (beaten == 0) "One part of the sky, against the clock" else "$beaten of ${MiniGame.entries.size} beaten",
+        "Mini-games", if (beaten == 0) "One part of the sky at a time" else "$beaten of ${MiniGame.entries.size} beaten",
         icon = { Image(art.keeper.faces[0], null, Modifier.size(48.dp)) },
     ) { controller.open(Screen.Minis) }
 }
@@ -464,7 +464,7 @@ private fun MenuRow(title: String, sub: String, icon: @Composable () -> Unit, fe
         Column(Modifier.weight(1f)) {
             Heading(title, if (featured) 20.sp else 17.sp, color = if (featured) Color.White else Ink, maxLines = 1)
             Spacer(Modifier.height(1.dp))
-            Text(sub, color = if (featured) Color(0xE0FFFFFF) else Muted, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, color = if (featured) Color(0xE0FFFFFF) else Muted, fontSize = 12.5.sp, maxLines = if (featured) 2 else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
         GlyphIcon(Glyph.Go, if (featured) Color.White else Muted, 18.dp)
@@ -612,36 +612,65 @@ fun DashScreen(controller: GameController, art: GameArt, twoPlayers: Boolean) {
 // ---------------------------------------------------------------- mini-games
 
 /**
- * The mini-games: one section of the sky each, played by itself against the clock. They use the chosen
- * world and the no-boost switch as they are set on the menu, and nothing in them is banked.
+ * The mini-games: one section of the sky each, played by itself. They use the world
+ * chosen on the menu, always with the boost, and nothing in them is banked.
  */
 @Composable
 fun MiniGamesScreen(controller: GameController, art: GameArt) {
     val profile = controller.observedProfile()
     SubScreen("Mini-games", controller, art, short = true) {
-        Heading("Beat the clock", 21.sp)
+        Heading("Pick a challenge", 21.sp)
         Spacer(Modifier.height(2.dp))
-        Body("One part of the sky at a time, in the world chosen on the menu (${Catalog.worlds[profile.world].title}${if (profile.noBoost) ", no boost" else ""}).")
-        for (game in MiniGame.entries) {
+        Body("One part of the sky at a time, in the world chosen on the menu (${Catalog.worlds[profile.world].title}).")
+        for (game in listOf(MiniGame.Seesaw, MiniGame.Springs, MiniGame.Chase, MiniGame.Meteors, MiniGame.Hail)) {
             val best = controller.miniBest(game)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().well().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(54.dp).clip(CircleShape).background(Paper), contentAlignment = Alignment.Center) {
-                    Image(
-                        when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1]; MiniGame.Hail -> art.hail[0] },
-                        // (a rock is painted hanging from the middle of its picture, where its trampoline is)
-                        null, if (game == MiniGame.Meteors) Modifier.size(62.dp).offset(y = (-9).dp) else Modifier.size(42.dp),
-                    )
+            Column(Modifier.fillMaxWidth().well().padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(54.dp).clip(CircleShape).background(Paper), contentAlignment = Alignment.Center) {
+                        Image(
+                            when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1]; MiniGame.Hail -> art.hail[0] },
+                            // (a rock is painted hanging from the middle of its picture, where its trampoline is)
+                            null, if (game == MiniGame.Meteors) Modifier.size(62.dp).offset(y = (-9).dp) else Modifier.size(42.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Heading(title(game.title), 16.5.sp, maxLines = 1)
+                        Body(game.blurb, size = 12.sp)
+                        if (best > 0) Text(if (game.timed) "Best ${game.words(best)}" else "Highest beaten: $best", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    BigButton("Play", small = true) { controller.playMini(game) }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Heading(title(game.title), 16.5.sp, maxLines = 1)
-                    Body(game.blurb, size = 12.sp)
-                    if (best > 0) Text("Best ${miniClock(best)} s", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                BigButton("Play", small = true) { controller.playMini(game) }
+                controller.miniChoice(game)?.let { MiniPicker(controller, game, it) }
             }
+        }
+    }
+}
+
+/** What can be set in a mini-game, under its row: how high or how hard, and for the Hailstorm where it falls as well. */
+@Composable
+private fun MiniPicker(controller: GameController, game: MiniGame, choice: MiniChoice) {
+    if (game == MiniGame.Hail) {
+        val over = controller.miniSettings.hailOverMeteors
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(CircleShape).background(Color(0xFFE6DCC6)).padding(3.dp)) {
+            for ((name, meteors) in listOf("Zone entrance" to false, "Meteor shower" to true)) Box(
+                Modifier.weight(1f).pressable(Role.RadioButton) { controller.hailOverMeteors(meteors) }
+                    .then(if (over == meteors) Modifier.clip(CircleShape).background(Color.White) else Modifier).padding(vertical = 7.dp)
+                    .semantics { contentDescription = "$name${if (over == meteors) ", chosen" else ""}" },
+                contentAlignment = Alignment.Center,
+            ) { Text(name, color = if (over == meteors) Ink else Muted, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Stepper("−", "${title(game.title)}: lower", choice.value > choice.range.first) { controller.stepMini(game, -1) }
+        Box(Modifier.width(76.dp), contentAlignment = Alignment.Center) { Heading(choice.name, 14.5.sp, maxLines = 1) }
+        Stepper("+", "${title(game.title)}: higher", choice.value < choice.range.last) { controller.stepMini(game, 1) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(choice.difficulty, color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(choice.does, color = Muted, fontSize = 11.5.sp, maxLines = 1)
         }
     }
 }
@@ -653,7 +682,7 @@ fun ScoresScreen(controller: GameController, art: GameArt) {
     val profile = controller.observedProfile()
     val day = controller.day
     SubScreen("High scores", controller, art) {
-        Section("Best by world", first = true)
+        Section("Best by starting world", first = true)
         for (w in 0 until Profile.WORLDS) {
             val open = profile.worldUnlocked(w)
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -688,11 +717,11 @@ fun ScoresScreen(controller: GameController, art: GameArt) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Catalog.worlds[s.world].title + if (s.daily) ", daily sky" else "", color = Ink, fontSize = 14.sp)
+                        Text("Started on ${Catalog.worlds[s.world].title.replaceFirst("The ", "the ")}", color = Ink, fontSize = 14.sp)
                         // a run made in the hard mode carries its tag
                         if (s.noBoost) { Spacer(Modifier.width(7.dp)); NoBoostTag() }
                     }
-                    Text(Daily.label(s.day), color = Muted, fontSize = 11.5.sp)
+                    Text((if (s.daily) "Daily sky, " else "") + Daily.label(s.day), color = Muted, fontSize = 11.5.sp)
                 }
                 Heading("${grouped(s.score)} m", 17.sp)
             }

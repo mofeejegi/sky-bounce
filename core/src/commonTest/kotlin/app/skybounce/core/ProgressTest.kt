@@ -203,8 +203,13 @@ class ProgressTest {
         p.addScore(ScoreEntry(900, 1, 20772, true)); p.addScore(ScoreEntry(40, 0, 20770, false))
         // a mini-game's best time: the first one, then only a quicker one, kept apart for the no-boost mode
         assertEquals(listOf(true, false, true, true, false, false), listOf(p.miniTime(0, 2142, false), p.miniTime(0, 2500, false), p.miniTime(0, 1980, false), p.miniTime(0, 3100, true), p.miniTime(0, 0, false), p.miniTime(99, 500, false)))
+        // and the highest level: only a higher one counts
+        assertEquals(listOf(true, false, false, true, false), listOf(p.miniBeaten(4, 6), p.miniBeaten(4, 6), p.miniBeaten(4, 2), p.miniBeaten(4, 9), p.miniBeaten(99, 5)))
         val q = Profile.decode(p.encode())
         assertEquals(p.encode(), q.encode())
+        assertEquals(listOf(0, 0, 0, 0, 9), q.miniLevel.take(5))
+        // a save from before the levels: a mini-game that was beaten then counts as beaten at the level it was at
+        assertEquals(listOf(7, 0, 1, 0, 1), Profile.decode("miniBest=1980,0,4100,900,3200,0,0,0").miniLevel.take(5))
         assertEquals(listOf(1980, 3100, 0), listOf(q.miniBest[0], q.miniBestNoBoost[0], q.miniBest[1]))
         assertEquals(0, Profile.decode("miniBest=-5,x").miniBest[0])
         // the aim dots are a setting that is off until it is turned on, and is kept

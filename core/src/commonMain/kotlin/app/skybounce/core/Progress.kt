@@ -153,9 +153,21 @@ class Profile {
     val bestNoBoost = IntArray(WORLDS)
     /** Setting: play in the hard "no boost" mode. */
     var noBoost = false
-    /** The best time for each mini-game, in hundredths of a second (0: not beaten yet), with the boost and in the no-boost mode. */
+    /**
+     * The best time for each mini-game, in hundredths of a second (0: not beaten yet). Only the Seesaw goes by
+     * time now: the others, which have levels, by [miniLevel]. The times they had, and the ones made in the no-boost
+     * mode, stay in the save and are shown nowhere.
+     */
     val miniBest = IntArray(MINIS)
     val miniBestNoBoost = IntArray(MINIS)
+    /** The highest level beaten in each mini-game that has them (for Springs, the highest height), or 0. */
+    val miniLevel = IntArray(MINIS)
+    /** Records a mini-game beaten at [level]. True if none as high was beaten before. */
+    fun miniBeaten(game: Int, level: Int): Boolean {
+        if (game !in miniLevel.indices || level <= miniLevel[game]) return false
+        miniLevel[game] = level
+        return true
+    }
     /** Records a mini-game beaten in [centis] hundredths of a second. True if that is its best time in that mode. */
     fun miniTime(game: Int, centis: Int, hard: Boolean): Boolean {
         val best = if (hard) miniBestNoBoost else miniBest
@@ -269,6 +281,7 @@ class Profile {
         line("best", best.joinToString(",")); line("furthest", furthest.joinToString(","))
         line("bestNoBoost", bestNoBoost.joinToString(",")); line("noBoost", if (noBoost) 1 else 0)
         line("miniBest", miniBest.joinToString(",")); line("miniBestNoBoost", miniBestNoBoost.joinToString(","))
+        line("miniLevel", miniLevel.joinToString(","))
         line("missionsDone", missionsDone); line("nextMission", nextMission)
         line("slotIndex", slotIndex.joinToString(",")); line("slotProgress", slotProgress.joinToString(","))
         line("slotDone", slotDone.joinToString(",") { if (it) "1" else "0" })
@@ -319,6 +332,9 @@ class Profile {
             perWorld("bestNoBoost", p.bestNoBoost); p.noBoost = int("noBoost", 0) != 0
             ints("miniBest", p.miniBest); ints("miniBestNoBoost", p.miniBestNoBoost)
             for (i in 0 until MINIS) { p.miniBest[i] = max(0, p.miniBest[i]); p.miniBestNoBoost[i] = max(0, p.miniBestNoBoost[i]) }
+            // (a save from before the levels: what was beaten then was what each mini-game now starts at, or for the hail level 1)
+            if ("miniLevel" in map) ints("miniLevel", p.miniLevel) else for ((i, level) in listOf(0 to 7, 1 to 3, 2 to 1, 4 to 1)) if (p.miniBest[i] > 0) p.miniLevel[i] = level
+            for (i in 0 until MINIS) p.miniLevel[i] = max(0, p.miniLevel[i])
             p.missionsDone = max(0, int("missionsDone", 0)); p.nextMission = max(SLOTS, int("nextMission", SLOTS))
             ints("slotIndex", p.slotIndex); ints("slotProgress", p.slotProgress)
             map["slotDone"]?.split(',')?.forEachIndexed { i, s -> if (i < SLOTS) p.slotDone[i] = s == "1" }

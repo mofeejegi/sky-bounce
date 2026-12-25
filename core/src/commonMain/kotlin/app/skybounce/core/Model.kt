@@ -293,7 +293,7 @@ sealed interface GameEvent {
     data class HailWarned(val level: Int, val top: Int) : GameEvent
     /** A hailstone broke at ([x], [y]), on [on], [away] from her. */
     data class HailBroken(val x: Double, val y: Double, val on: HailBreak, val away: Double) : GameEvent
-    /** A hailstone at ([x], [y]) hit her and stunned her (see [HailRules]), and if [popped] it burst a safety balloon too. */
+    /** A hailstone at ([x], [y]) hit her: it stunned her (see [HailRules]) or, if [popped], burst a safety balloon and did nothing else. */
     data class HailHit(val x: Double, val y: Double, val popped: Boolean) : GameEvent
     /** She is no longer stunned by a hailstone, at ([x], [y]): the boost and the dash have thawed. */
     data class HailThawed(val x: Double, val y: Double) : GameEvent

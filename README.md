@@ -56,7 +56,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
-- **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that put one section of the sky against the clock.
+- **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that take one section of the sky at a time, with levels to beat.
 - **A one-minute practice sky** teaches all of it the first time, with a thumb on the sky, a tilted phone or a keyboard.
 
 Every rule, number and control is in **[GAME_RULES.md](GAME_RULES.md)**.

@@ -337,7 +337,7 @@ private fun noBoostShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 480, profile = {
         worlds = 0b11; stars = 320; bestNoBoost[0] = 212
         addScore(app.skybounce.core.ScoreEntry(480, 0, 20770, false)); addScore(app.skybounce.core.ScoreEntry(212, 0, 20771, false, true))
-        addScore(app.skybounce.core.ScoreEntry(350, 1, 20771, true))
+        addScore(app.skybounce.core.ScoreEntry(350, 1, 20771, true, true))
     }).apply {
         controller.toggleNoBoost()
         run(20, auto = false); save("noboost_1_menu")
@@ -512,7 +512,7 @@ private fun seesawShots(out: File) {
     }
 }
 
-/** The mini-games: the menu entry, the list, one beaten by the pilot, the list with its best time, one lost, and the chase. */
+/** The mini-games: the menu entry, the list, one beaten by the pilot, the list with what was beaten, one lost, and the chase. */
 private fun miniShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         run(10, auto = false); save("mini_0_menu")
@@ -540,7 +540,7 @@ private fun miniShots(out: File) {
 private fun menuShots(out: File) {
     val played: Profile.() -> Unit = {
         stars = 1840; lifetimeStars = 5210; missionsDone = 7; worlds = 0b00011; best[1] = 640; runs = 58; totalClimb = 48210
-        keepsakes = 0b1011; sights = 0b1101101; upgrades[0] = 1; scarves = 0b11; furthest[0] = 1; miniBest[0] = 1660
+        keepsakes = 0b1011; sights = 0b1101101; upgrades[0] = 1; scarves = 0b11; furthest[0] = 1; miniLevel[0] = 8; miniLevel[1] = 4; miniBest[3] = 1660
         dailyDay = 20772; dailyBest = 388; streak = 3; bestStreak = 5; streakDay = 20772
         for (k in 0..4) addScore(app.skybounce.core.ScoreEntry(2140 - k * 310, k % 2, 20770L - k, k == 2, k == 3))
     }
@@ -756,11 +756,12 @@ private fun hailShots(out: File, only: List<String>?) {
         })
         on(1200, until = { run.topLevel >= 176 }); on(400, until = { run.stunned == 0.0 }); run.balloon = 1
         run.dash = 1; run.rescue = true
+        under { run.balloon == 0 }; run(7, auto = false); save("hail_hit_0_balloon")
+        println("hail balloon: ${run.balloon} balloons, stunned ${run.stunned}")
         under { run.stunned > 0 }; run(8, auto = false); save("hail_hit_1_white")
-        run(30, auto = false, until = { !controller.scene.white }); run(3, auto = false); save("hail_hit_2_herself"); run(60, auto = false)
+        run(30, auto = false, until = { !controller.scene.white }); run(3, auto = false); save("hail_hit_2_herself"); run.balloon = 1; run(60, auto = false)
         run(300, auto = false, until = { run.stunned == 0.0 }); run.rescue = true; run(7, auto = false); save("hail_hit_3_back")
-        under { run.stunned > 0 }; run(8, auto = false); save("hail_hit_4_none")
-        println("hail hit: ${run.status}, ${run.balloon} balloons, stunned ${run.stunned}")
+        println("hail hit: ${run.status}, stunned ${run.stunned}")
         close()
     }
     if (want("hit")) Shot(out, 1280, 720, touch = false).apply { // the same on a keyboard's markers
@@ -791,6 +792,20 @@ private fun hailShots(out: File, only: List<String>?) {
         on(1200, until = { run.hail != null }); on(45); save("hail_dash${world}_1_warning")
         on(2400, until = { run.topLevel >= Dash.HAIL.floor }); on(110); save("hail_dash${world}_2_meteors")
         on(150); save("hail_dash${world}_3"); on(200); save("hail_dash${world}_4")
+        on(2400, until = { run.topLevel >= Dash.HAIL.top - 4 }); for (i in 1..4) { on(9); save("hail_dash${world}_5_cloud$i") }
+        close()
+    }
+    if (want("levels")) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("small", 360, 640), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name != "wide").apply { // the pickers, then the storm at some levels
+        controller.open(Screen.Minis); run(10, auto = false); save("hail_levels_${name}_1")
+        for ((i, level) in listOf(0 to 8, 1 to 6, 2 to 3, 4 to 12)) controller.profile.miniLevel[i] = level
+        controller.profile.miniBest[3] = 942
+        controller.hailOverMeteors(true); for (game in MiniGame.entries) controller.stepMini(game, 9)
+        run(10, auto = false); save("hail_levels_${name}_2")
+        if (name == "phone") for (over in listOf(false, true)) for (level in listOf(2, 6, 10)) {
+            controller.hailOverMeteors(over); controller.stepMini(MiniGame.Hail, level - controller.miniSettings.hail); controller.playMini(MiniGame.Hail)
+            val run = controller.run
+            on(2400, until = { run.topLevel >= (if (over) 477 else 180) }); save("hail_level_${if (over) "meteors_" else ""}$level")
+        }
         close()
     }
 }
