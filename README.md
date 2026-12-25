@@ -4,7 +4,7 @@ An endless trampoline climb, and a ninety-second race up the same sky for one or
 
 She bounces by herself; you only steer. Climb a sky of floating trampolines, land in the middle for a PERFECT, and keep going up, from Earth to the Moon, Mars, Jupiter and Europa.
 
-**Play it in a browser:** <https://sky-bounce-2e2bb.web.app> · **Jam page:** <https://mofeejegi.itch.io/sky-bounce>
+**Play it in a browser:** <https://skybounce.app> · **Jam page:** <https://mofeejegi.itch.io/sky-bounce>
 
 ## Why this exists
 
@@ -35,7 +35,7 @@ To start it for a stand:
 ./gradlew :desktopApp:run --args="--cloud9"     # desktop, in a wide window
 ```
 
-On the web, add `?cloud9` to the address: <https://sky-bounce-2e2bb.web.app/?cloud9>. For a second monitor, press **Open leaderboard**, drag the new window across and press **Full screen** in it, before making the game itself full screen. Use the same browser for both: another browser keeps its own boards. Without either, the Dash is one row of the main menu, the leaderboard's button is still on its start screen, and the rest of the game is as it was.
+On the web, add `?cloud9` to the address: <https://skybounce.app/?cloud9>. For a second monitor, press **Open leaderboard**, drag the new window across and press **Full screen** in it, before making the game itself full screen. Use the same browser for both: another browser keeps its own boards. Without either, the Dash is one row of the main menu, the leaderboard's button is still on its start screen, and the rest of the game is as it was.
 
 ## Built with JetBrains tools
 

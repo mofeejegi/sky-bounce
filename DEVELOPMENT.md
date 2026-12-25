@@ -4,7 +4,7 @@ Publishing the web version, the checks, how the sound is made, the frame-rate me
 
 ## Publish the web version
 
-The web version is hosted on Firebase Hosting, project `sky-bounce-2e2bb` (`.firebaserc`), at https://sky-bounce-2e2bb.web.app.
+The web version is hosted on Firebase Hosting, project `sky-bounce-2e2bb` (`.firebaserc`), at https://skybounce.app.
 
 ```sh
 ./gradlew :webApp:composeCompatibilityBrowserDistribution   # Wasm, with a JS build for browsers without it
@@ -21,7 +21,7 @@ A first visit downloads about 14 MB: 4 MB of code, 6 MB of pictures (245 WebP fi
 
 - A failure in the game's own code shows as a strip along the bottom of the page with the error and the device's details, instead of a blank or frozen page (`reportProblem` in `Platform.*.kt`, and the page's own error listener).
 
-To find out what a tester's browser is doing, send them `https://sky-bounce-2e2bb.web.app/?debug` (`debug.js`): the game plays as usual with a panel along the bottom for them to send a picture of. It lists the browser, screen and graphics card; frames per second; the canvas and its drawing buffer; whether the WebGL context was lost and any WebGL errors; the colour actually drawn at three points of the canvas; what the game says it is doing (screen, frames drawn); and anything the page logged as an error. Its switches stop the game drawing one part of the picture each (backdrop, clouds, trampolines, her, text, tint, extras, menus), to find which part a browser cannot draw.
+To find out what a tester's browser is doing, send them `https://skybounce.app/?debug` (`debug.js`): the game plays as usual with a panel along the bottom for them to send a picture of. It lists the browser, screen and graphics card; frames per second; the canvas and its drawing buffer; whether the WebGL context was lost and any WebGL errors; the colour actually drawn at three points of the canvas; what the game says it is doing (screen, frames drawn); and anything the page logged as an error. Its switches stop the game drawing one part of the picture each (backdrop, clouds, trampolines, her, text, tint, extras, menus), to find which part a browser cannot draw.
 
 When a frame fails to draw, the plain site shows the same kind of strip by itself. It names the step of the frame that failed (`RenderDebug.stage`), runs a one-off self-test of each kind of drawing (`SelfTest.kt`: paint, path, tint, gradient, bitmap, text, a picture, off screen and on) and lists which of them fail, and gives the graphics engine's memory (its size and whether the browser ever refused to let it grow) and whether the WebAssembly or the JavaScript build is running. The numbers after the message are the failing call's stack as function indices of the published `.wasm`; keep that file to decode them. Address switches help testing: `?js` runs the JavaScript build even where WebAssembly is available, `?memcap=180` refuses engine memory past 180 MB (the menu needs about 193 MB), and the debug view's last switch makes a frame fail on purpose.
 
