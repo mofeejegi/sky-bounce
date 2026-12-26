@@ -902,8 +902,9 @@ private fun dashShots(out: File) {
         var frames = 12
         while (c.frame == 0L && frames < 600) { nanos += 16_666_667L; scene.render(nanos); frames++ }
         println("loading screen: the game drew its first frame after $frames frames")
-        repeat(10) { nanos += 16_666_667L; scene.render(nanos) }
-        save("dash_load_1")
+        save("dash_load_1_covered") // (still behind the loading screen: see Opening in GameScreen.kt)
+        repeat(30) { nanos += 16_666_667L; scene.render(nanos) }
+        save("dash_load_2")
         scene.close()
     }
     Shot(out, 1280, 800, touch = false).apply {

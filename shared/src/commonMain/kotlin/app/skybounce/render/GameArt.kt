@@ -71,13 +71,13 @@ class GameArt(
     /** The seesaw puzzle: its plank (lying level, cushions at both ends) and its rock. */
     val seesaw: List<ImageBitmap>,
 ) {
-    /** Every bitmap, for the texture warm-up and for [ready]. */
+    /** Every bitmap, for [ready]. */
     val all: List<ImageBitmap> by lazy {
         poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + parts.all +
             listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + hail + mist + ice + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
     }
 
-    /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play on the web (see `Textures`). */
+    /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play (see `Textures`). */
     val run: List<ImageBitmap> by lazy {
         parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + hail + mist + ice + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
     }

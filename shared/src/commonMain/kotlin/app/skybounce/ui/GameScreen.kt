@@ -71,7 +71,8 @@ import app.skybounce.platform.safeArea
 
 /**
  * The whole game. Where pictures are downloaded (the web) it waits behind [LoadingScreen] until
- * every one has arrived and been decoded, so nobody plays a sky with pictures missing.
+ * every one has arrived and been decoded, so nobody plays a sky with pictures missing. In the apps the same
+ * screen covers the decoding and the game's first, slow frames.
  */
 @Composable
 fun GameScreen(
@@ -130,12 +131,50 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
             return
         }
     }
+    // In the apps the game begins underneath the loading screen, which goes once it runs evenly (see Opening).
+    var open by remember {
+        if (!artDownloads) { Textures.sparing = touchControls; Textures.forget(); Textures.hurry = staged }
+        mutableStateOf(artDownloads || !staged)
+    }
     Game(controller, art, touchControls, rehearsedAt)
+    if (!open) Opening { open = true }
+}
+
+/**
+ * The end of the loading screen in the apps, laid over a game that has already begun. The first frames of the game are
+ * slow ones: the menu is laid out for the first time and its pictures go to the graphics card. Shown, they are a stutter
+ * in her first bounces. So this stays until the pictures are sent and [EVEN_FRAMES] in a row have come on time, or, on
+ * a device too slow for that, for [OPENING_PATIENCE_NS].
+ */
+@Composable
+private fun Opening(onOpen: () -> Unit) {
+    LaunchedEffect(Unit) {
+        try {
+            var even = 0
+            var first = 0L
+            var last = 0L
+            while (even < EVEN_FRAMES && last - first < OPENING_PATIENCE_NS) withFrameNanos { now ->
+                if (first == 0L) first = now
+                else even = if (Textures.idle && now - last < EVEN_FRAME_NS) even + 1 else 0
+                last = now
+            }
+        } finally { Textures.hurry = false }
+        onOpen()
+    }
+    // What is underneath cannot be touched yet. The bar stands still: with VoiceOver on, an iPhone goes through the whole
+    // screen again for every change of its words, which would hold up the very frames that are being waited for.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
+        LoadingScreen(1f, failed = false) {}
+    }
 }
 
 private const val DECODE_PATIENCE_MS = 10_000L
 /** Pictures decoded per frame behind the loading screen, where they ship inside the app. */
 private const val DECODE_PER_FRAME = 6
+/** Frames in a row that must come on time before the loading screen goes, and how long after the last a frame still does (one and a half of a 60 Hz screen's). */
+private const val EVEN_FRAMES = 8
+private const val EVEN_FRAME_NS = 25_000_000L
+private const val OPENING_PATIENCE_NS = 2_000_000_000L
 
 /** The letter keys, for typing initials onto the Dash's board. */
 private val LETTER_KEYS: Map<Key, Char> = listOf(

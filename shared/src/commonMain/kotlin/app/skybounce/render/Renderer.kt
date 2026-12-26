@@ -36,7 +36,6 @@ import app.skybounce.core.Run
 import app.skybounce.core.RunStatus
 import app.skybounce.core.SetPiece
 import app.skybounce.core.TutorialStep
-import app.skybounce.platform.artDownloads
 import app.skybounce.game.Catalog
 import app.skybounce.game.Expression
 import app.skybounce.game.CHASE_FOCUS
@@ -218,10 +217,10 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     val f = Frame(c, art, text, w, h, fullW, meters, night, lerp(Palette.ink, Color(0xFFEAEFFF), pale), scene.time, focusY, reserve, bank, warm, space, pale)
 
     withTransform({ scale(k, k, Offset.Zero) }) {
-        // Not all at once on the web: there every picture is about 290 MB of textures, more than the
-        // graphics engine keeps at a time and than some phones' browsers will give a page (see Textures).
+        // Not all at once: every picture together is about 290 MB of textures, more than the graphics engine keeps at
+        // a time (an Android phone, some 100 MB) and than some phones' browsers will give a page (see Textures).
         RenderDebug.stage = "warm-up"
-        if (artDownloads) with(Textures) { ready(art, c.run, here, next) } else if (c.frame < 6L) prewarm(art)
+        with(Textures) { ready(art, c.run, here, next) }
         RenderDebug.stage = "backdrop"
         if (!RenderDebug.off(RenderDebug.BACKDROP)) drawBackdrops(f) else drawRect(Color(0xFFCFE3D6), Offset.Zero, Size(fullW, h))
         if (RenderDebug.off(RenderDebug.FAIL)) error("test failure")
@@ -287,20 +286,18 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
 // ---------------------------------------------------------------- helpers
 
 /**
- * Draws every bitmap once, tiny and almost transparent, during the first frames. The GPU uploads a
- * texture the first time it is drawn; doing that up front avoids a hitch the first time each pose,
- * trampoline or backdrop appears mid-run.
+ * Draws a picture once, tiny and almost transparent. The graphics card is sent a picture the first time it is drawn;
+ * doing that ahead avoids a hitch when it first appears mid-run. (It is drawn at the quality the sprites are, so that
+ * the smaller copies of the picture that this needs are made now too.)
  */
-private fun DrawScope.prewarm(art: GameArt) { for (img in art.all) prewarm(img) }
-
-/** (At the quality the sprites are drawn with, so that the smaller copies of the picture it needs are made now too.) */
 private fun DrawScope.prewarm(img: ImageBitmap) {
     if (img.width <= 2) return
     drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(2, 2), 0.02f, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
 }
 
 /**
- * Sends pictures to the graphics card before they are needed, where they cannot all be sent at once (the web).
+ * Sends pictures to the graphics card before they are needed. They cannot all be sent at once: that is more than it
+ * keeps, so the first would be dropped to make room for the last, and all of them sent again by the next frame.
  * What the zone she is in and the one after it use goes first, then the rest of what a run can meet. Behind the
  * loading screen ([hurry]) many go in a frame; later, one. Without this each picture was sent in the frame that first
  * showed it, and the bigger ones held that frame up.
@@ -308,7 +305,7 @@ private fun DrawScope.prewarm(img: ImageBitmap) {
 internal object Textures {
     /** Set while nothing is being played: send as much in a frame as is sensible. */
     var hurry = false
-    /** A phone's browser gives a page less memory: only what is wanted soon is sent ahead there. */
+    /** A phone has less memory for pictures, in its browser and in an app: only what is wanted soon is sent ahead there. */
     var sparing = false
     /** Nothing is waiting to be sent for the zone that was drawn last. */
     var idle = false
