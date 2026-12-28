@@ -152,10 +152,10 @@ export const CONFIG = Object.freeze({
   // A world's rules are multipliers on the base (Earth, v0.2) physics. See WorldSpec in Model.kt.
   worlds: Object.freeze([
     world('earth', 'EARTH', ['THE LOWLANDS', 'THE UPPER CANOPY', 'DRIFT GARDENS', 'THE WILD BLUE', 'AURORA VEIL', 'MOONWARD', 'THE STARLIT DEEP']),
-    world('moon', 'THE MOON', ['SEA OF QUIET', 'CRATER RIM', 'THE FAR SIDE'], { gravity: 0.55, launch: 0.8 }),
-    world('mars', 'MARS', ['THE RED PLAINS', 'OLYMPUS RISE', 'BLUE SUNSET'], { gravity: 0.75, launch: 0.9, wind: 12, gust: 46 }),
+    world('moon', 'THE MOON', ['SEA OF QUIET', 'CRATER RIM', 'THE FAR SIDE'], { gravity: 0.73, launch: 0.92 }),
+    world('mars', 'MARS', ['THE RED PLAINS', 'OLYMPUS RISE', 'BLUE SUNSET'], { gravity: 0.85, launch: 0.96, wind: 12, gust: 46 }),
     world('jupiter', 'JUPITER', ['AMBER CLOUDTOPS', 'THE GREAT RED SPOT', 'LIGHTNING REACH'], { gravity: 1.4, launch: 1.19, wind: 70, gust: 34, driftEvery: 2, driftAmp: 1.35 }),
-    world('europa', 'EUROPA', ['GLACIER SHELF', 'CRYSTAL SPIRES', 'POLAR CROWN'], { gravity: 0.5, launch: 0.76, grip: 0.95, slide: 0.8 }),
+    world('europa', 'EUROPA', ['GLACIER SHELF', 'CRYSTAL SPIRES', 'POLAR CROWN'], { gravity: 0.7, launch: 0.9, grip: 0.95, slide: 0.8 }),
   ]),
   startWorld: 0,
   startLevel: 0, // head start: begin on this trampoline level

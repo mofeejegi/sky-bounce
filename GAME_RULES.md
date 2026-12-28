@@ -68,12 +68,14 @@ Rules are v0.2's unless listed here.
     | World | Gravity | Launch | Bounce height | Time in the air | Also |
     | --- | --- | --- | --- | --- | --- |
     | Earth | ×1 | ×1 | ×1 | ×1 | wind builds with height |
-    | The Moon | ×0.55 | ×0.8 | ×1.16 | ×1.45 | |
-    | Mars | ×0.75 | ×0.9 | ×1.08 | ×1.2 | a light wind with quick gusts (12 and 46, against Jupiter's 70 and 34) |
+    | The Moon | ×0.73 | ×0.92 | ×1.16 | ×1.26 | |
+    | Mars | ×0.85 | ×0.96 | ×1.08 | ×1.13 | a light wind with quick gusts (12 and 46, against Jupiter's 70 and 34) |
     | Jupiter | ×1.4 | ×1.19 | ×1.01 | ×0.85 | always-on gusting wind; every second mat drifts, further |
-    | Europa | ×0.5 | ×0.76 | ×1.16 | ×1.52 | bounces keep 95% of sideways speed, mats slide |
+    | Europa | ×0.7 | ×0.9 | ×1.16 | ×1.29 | bounces keep 95% of sideways speed, mats slide |
 
-    These were chosen after flying the scripted test pilot through each candidate (12 skies, 90 seconds, from the first, second and third zone). Against the worlds they replace, Jupiter is about as hard as Tempest was low down and harder higher up (the pilot climbed 14 levels in the third zone where it used to climb 28), and Europa is much easier than Frostfall was (61 levels where it used to climb 24): the last world is now gentler than the one before it. Mars sits between the Moon and Earth. None of this has been played by a person yet.
+    On 28 December 2026 the owner found Europa's pace much too slow, and the three light worlds were brought nearer to Earth: gravity was ×0.55 on the Moon, ×0.75 on Mars and ×0.5 on Europa, with 1.45, 1.2 and 1.52 times Earth's time in the air. The height of a bounce was kept. In 120 skies each, the pilot now climbs 9% more metres a minute on Europa in a run's first zone, 8% more on the Moon and 3% more on Mars. Higher up they are harder than they were: after a minute in the third zone it is still up in 45 of 120 on Europa (72 before), 52 on the Moon (71) and 20 on Mars (30), against 8 on Earth.
+
+    The first numbers were chosen after flying the scripted test pilot through each candidate (12 skies, 90 seconds, from the first, second and third zone). Against the worlds they replace, Jupiter is about as hard as Tempest was low down and harder higher up (the pilot climbed 14 levels in the third zone where it used to climb 28), and Europa is much easier than Frostfall was (61 levels where it used to climb 24): the last world is now gentler than the one before it. Mars sits between the Moon and Earth.
 
     Until November 2026 there were four worlds, called Home Skies, the Moon, Tempest and Frostfall. Jupiter's and Europa's art files and code still carry the old names (`storm`, `frost`). Mars was inserted between the Moon and Jupiter, so a save from before it (version 1) is read with its per-world and per-zone values moved along (`Profile.decode`).
 13. **Stars, keepsakes, gates and the best ribbon are new.** Stars hang only inside set pieces. Their layout comes from a hash of the seed and level, never the layout generator, so they cannot move a trampoline. They do not affect score, which is still peak altitude.

@@ -46,27 +46,28 @@ class RulesTest {
         return top to steps
     }
 
-    @Test fun moonBouncesAreHigherAndMuchLonger() {
+    @Test fun moonBouncesAreHigherAndLonger() {
         val (earthTop, earthSteps) = hop(0)
         val (moonTop, moonSteps) = hop(1)
         assertTrue(moonTop > earthTop * 1.08 && moonTop < earthTop * 1.3, "apex $earthTop -> $moonTop")
-        assertTrue(moonSteps > earthSteps * 1.35, "air time $earthSteps -> $moonSteps steps")
+        assertTrue(moonSteps > earthSteps * 1.2 && moonSteps < earthSteps * 1.35, "air time $earthSteps -> $moonSteps steps")
     }
 
     @Test fun gravityChangesTheTempoNotTheReach() {
         // launch is set against gravity so a plain bounce reaches about as high in every world (never
         // lower than on Earth by more than a hair), and what changes is the time in the air
         val (earthTop, earthSteps) = hop(0)
+        val (_, moonSteps) = hop(1)
         val (marsTop, marsSteps) = hop(2)
         val (jupiterTop, jupiterSteps) = hop(3)
         val (europaTop, europaSteps) = hop(4)
-        assertEquals(listOf(0.75, 1.4, 0.5), listOf(Worlds.mars.gravity, Worlds.jupiter.gravity, Worlds.europa.gravity))
+        assertEquals(listOf(0.73, 0.85, 1.4, 0.7), listOf(Worlds.moon.gravity, Worlds.mars.gravity, Worlds.jupiter.gravity, Worlds.europa.gravity))
         assertTrue(marsTop > earthTop * 1.02 && marsTop < earthTop * 1.15, "Mars apex $earthTop -> $marsTop")
-        assertTrue(marsSteps > earthSteps * 1.12 && marsSteps < earthSteps * 1.3, "Mars air time $earthSteps -> $marsSteps steps")
+        assertTrue(marsSteps > earthSteps * 1.08 && marsSteps < earthSteps * 1.2, "Mars air time $earthSteps -> $marsSteps steps")
         assertTrue(jupiterTop > earthTop * 0.98 && jupiterTop < earthTop * 1.08, "Jupiter apex $earthTop -> $jupiterTop")
         assertTrue(jupiterSteps < earthSteps * 0.9 && jupiterSteps > earthSteps * 0.78, "Jupiter air time $earthSteps -> $jupiterSteps steps")
         assertTrue(europaTop > earthTop * 1.08 && europaTop < earthTop * 1.3, "Europa apex $earthTop -> $europaTop")
-        assertTrue(europaSteps > earthSteps * 1.4, "Europa air time $earthSteps -> $europaSteps steps")
+        assertTrue(europaSteps > moonSteps && europaSteps < earthSteps * 1.35, "Europa air time $earthSteps -> $europaSteps steps")
     }
 
     @Test fun marsIsStillThenGusty() {

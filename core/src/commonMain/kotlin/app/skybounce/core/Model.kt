@@ -196,16 +196,16 @@ object Worlds {
         listOf("THE LOWLANDS", "THE UPPER CANOPY", "DRIFT GARDENS", "THE WILD BLUE", "AURORA VEIL", "MOONWARD", "THE STARLIT DEEP"),
     )
     /** Low gravity and no air: long, floaty bounces that carry a little higher. */
-    val moon = WorldSpec("moon", "THE MOON", listOf("SEA OF QUIET", "CRATER RIM", "THE FAR SIDE"), gravity = 0.55, launch = 0.8)
+    val moon = WorldSpec("moon", "THE MOON", listOf("SEA OF QUIET", "CRATER RIM", "THE FAR SIDE"), gravity = 0.73, launch = 0.92)
     /** Lighter than Earth, with thin air that is mostly still and then gusts: a quick, changeable crosswind. */
-    val mars = WorldSpec("mars", "MARS", listOf("THE RED PLAINS", "OLYMPUS RISE", "BLUE SUNSET"), gravity = 0.75, launch = 0.9, wind = 12.0, gust = 46.0)
+    val mars = WorldSpec("mars", "MARS", listOf("THE RED PLAINS", "OLYMPUS RISE", "BLUE SUNSET"), gravity = 0.85, launch = 0.96, wind = 12.0, gust = 46.0)
     /** Heavy: quick, snappy bounces. A strong gusting crosswind from the first bounce, and every second mat drifts further. */
     val jupiter = WorldSpec(
         "jupiter", "JUPITER", listOf("AMBER CLOUDTOPS", "THE GREAT RED SPOT", "LIGHTNING REACH"),
         gravity = 1.4, launch = 1.19, wind = 70.0, gust = 34.0, driftEvery = 2, driftAmp = 1.35,
     )
     /** Jupiter's ice moon. Low gravity on ice: bounces keep nearly all their sideways speed, and mats slide when you land on them. */
-    val europa = WorldSpec("europa", "EUROPA", listOf("GLACIER SHELF", "CRYSTAL SPIRES", "POLAR CROWN"), gravity = 0.5, launch = 0.76, grip = 0.95, slide = 0.8)
+    val europa = WorldSpec("europa", "EUROPA", listOf("GLACIER SHELF", "CRYSTAL SPIRES", "POLAR CROWN"), gravity = 0.7, launch = 0.9, grip = 0.95, slide = 0.8)
     val all = listOf(earth, moon, mars, jupiter, europa)
 }
 
