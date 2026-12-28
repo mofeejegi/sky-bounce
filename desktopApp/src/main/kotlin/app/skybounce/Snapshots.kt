@@ -392,13 +392,6 @@ private fun lifeShots(out: File) {
         run(30, auto = false); save("menu_title_mars")
         close()
     }
-    // the wind you can see, where it blows hardest
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 3 }).apply {
-        controller.play(false)
-        run(400, until = { kotlin.math.abs(controller.run.wind) > 80.0 && controller.run.topLevel > 2 }); save("wind_jupiter")
-        println("wind in the shot: ${controller.run.wind.toInt()}")
-        close()
-    }
 }
 
 /** The meteor shower, background life in three zones, and the journal's list of sights. (The slingshot run is switched off for now.) */
@@ -716,7 +709,30 @@ private fun holdCheck(out: File) {
     }
 }
 
-/** The Keeper in the Dash: arriving over the launchers, close behind her, his net, and the card, for one player and for two; then the cloud where he gives up, and its seesaw. */
+/** The wind outside a gale (-Ponly=wind): in every world, faint and strong, on a phone and in a window, and as it turns round. */
+private fun windShots(out: File) {
+    class Case(val name: String, val world: Int, val level: Int, val wind: Double, val wide: Boolean = false)
+    val cases = listOf(
+        Case("earth", 0, 30, 30.0), Case("earth_window", 0, 30, 30.0, wide = true), Case("earth_high", 0, 700, 85.0), Case("earth_stars", 0, 1075, 85.0),
+        Case("moon", 1, 30, 30.0), Case("mars", 2, 6, 45.0), Case("jupiter", 3, 6, 85.0), Case("jupiter_window", 3, 6, 85.0, wide = true), Case("europa", 4, 30, 30.0),
+    )
+    for (c in cases) Shot(out, if (c.wide) 1280 else 390, if (c.wide) 720 else 844, touch = !c.wide, best = 212, profile = { worlds = 0b11111; world = c.world }).apply {
+        controller.play(false)
+        val run = controller.run
+        run.configure(run.cfg.copy(startLevel = c.level)); run.start()
+        skip(1500, until = { run.balloon = 1; kotlin.math.abs(controller.scene.breeze) > c.wind && run.topLevel > c.level + 2 && run.player.vy < 0 }); save("wind_${c.name}")
+        println("wind ${c.name}: ${run.wind.toInt()} at level ${run.topLevel}")
+        close()
+    }
+    // twelve moments a third of a second apart, as the wind dies down and turns round
+    Shot(out, 390, 844, touch = true, profile = { worlds = 0b11111; world = 3 }).apply {
+        controller.play(false)
+        skip(1500, until = { controller.run.balloon = 1; controller.scene.breeze > 60f && controller.run.topLevel > 3 })
+        strip("wind_turns", count = 12, every = 20, cropW = 360, cropH = 620)
+        close()
+    }
+}
+
 /**
  * The Gale (-Ponly=gale; galeplay, galewide, galestrips and galeworlds are its parts): the calm before it, a gust as it arrives, a
  * full throw, a sail tearing, and the cloud on top; then a gust in every world, and high above Earth.
@@ -869,6 +885,7 @@ private fun hailShots(out: File, only: List<String>?) {
     }
 }
 
+/** The Keeper in the Dash: arriving over the launchers, close behind her, his net, and the card, for one player and for two; then the cloud where he gives up, and its seesaw. */
 private fun huntShots(out: File) {
     for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply {
         controller.open(Screen.Dash); controller.playRace(1)
@@ -1612,6 +1629,7 @@ fun main(args: Array<String>) {
     if (only != null && "sizes" in only) sizeShots(out)
     if (only != null && "keys" in only) keyCheck(out)
     if (only != null && "board" in only) boardCheck(out)
+    if (only == null || "wind" in only) windShots(out)
     if (only == null || "dash" in only) dashShots(out)
     if (only == null || only.any { it.startsWith("oops") }) oopsShots(out, only)
     if (only == null || "dash" in only || "hold" in only) holdCheck(out)

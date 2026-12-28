@@ -213,6 +213,11 @@ class Scene {
 
     /** What a gale does to the sky and the air. */
     val air = GaleAir()
+    /** The wind on her outside a gale, eased where one world's wind gives way to another's, and how far the air has gone with it: both plus to the right. */
+    var breeze = 0f
+        private set
+    var breezeWay = 0f
+        private set
 
     // The fiend of the chase. Where he is and what he is doing come from the rules (Run.chase...); this
     // is how it is shown: his joints ([keeper]), how he leans and squashes, his jetpack's flame.
@@ -391,7 +396,7 @@ class Scene {
         flash = 0f; shake = 0f; squash = 0f; squashAmp = 0f; squashT = 99f
         flip = 0f; flipDir = 0f; flipT = 0f; landT = 99f; dashT = 99f; bestT = 99f
         scarfNeedsReset = true; lean = 0f; rig.reset()
-        sights.clear(); sightWait = 2.5f; sightSpotted = -1; air.reset()
+        sights.clear(); sightWait = 2.5f; sightSpotted = -1; air.reset(); breeze = 0f; breezeWay = 0f
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
         chaseFrame = 0f; puzzleFrame = 0f; crushed = false; knock = 0f; knockT = 9f; stunT = 99f; white = false; mist = 0f; hailT = 99f
         fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendFlame = 0f; settleFiend(); keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
@@ -1227,6 +1232,10 @@ class Scene {
         val motion = if (reducedMotion) 0f else 1f
         shake = max(0f, shake - dt * 18) * motion
         if (run.status != RunStatus.Paused) air.update(run, sdt, run.time - (1f - stepAlpha) * run.cfg.fixedStep, px, py, camX, viewW, cam - focusY, cam - focusY + viewH)
+        if (run.status != RunStatus.Paused) {
+            if (run.galeAt(py.toDouble()) == null) breeze += (run.wind.toFloat() - breeze) * min(1f, sdt * 3f)
+            breezeWay += breeze * BREEZE_PACE * sdt
+        }
         if (playing) shake = max(shake, air.blow * 2.6f * motion)
         flash = max(0f, flash - dt * 1.6f) * motion
         bannerT += dt
@@ -1553,6 +1562,8 @@ private const val HOP = 40f
 private const val HOP_RATE = 3.2f
 /** How long the trail behind her is, in seconds. */
 const val TRAIL_SECONDS = 0.42f
+/** How fast the air is seen to go, in world units a second for each unit of the wind that pushes her. */
+private const val BREEZE_PACE = 6f
 
 /** Scraps of a popped balloon. */
 private val POP_COLORS = listOf(Color(0xFFE9A23B), Color(0xFFD9604C), Color(0xFF3FA79A), Color(0xFFF2D9A0))

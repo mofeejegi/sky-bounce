@@ -234,8 +234,6 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         withTransform({ translate(ox + shakeX, shakeY) }) {
             RenderDebug.stage = "side walls"
             if (fullW != w && !c.demo) drawSideWalls(f) // (behind a menu there is no playfield to edge)
-            RenderDebug.stage = "wind"
-            drawWind(f)
             RenderDebug.stage = "gates, ribbon"
             if (live) { drawGates(f); drawBestRibbon(f) }
             RenderDebug.stage = "set pieces"
@@ -254,6 +252,8 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
                 if (c.showPath && c.run.status == RunStatus.Playing) drawPrediction(f)
                 drawTrail(f)
             }
+            RenderDebug.stage = "wind"
+            drawBreeze(f)
             if (live) drawGaleNear(f)
             RenderDebug.stage = "afterimages"
             drawGhosts(f)
@@ -771,52 +771,6 @@ private fun DrawScope.drawCloudBank(f: Frame) {
             val x = wrap(n * spacing + f.t * speed + drift * (row + 1) + row * spacing * 0.5f, span) - width
             val y = centre + sin(f.t * 0.35f + n * 1.7f + row) * band * 0.02f
             sprite(f.art.clouds[if ((n + row) % 2 == 0) 1 else 3], x, y, width, alpha = 0.96f, colorFilter = filter)
-        }
-    }
-}
-
-/**
- * A gust, drawn once in a box one unit long and one high: a ribbon that snakes through one slow wave,
- * widest in the middle and coming to a point at both ends. Stretched to length and flattened when used.
- */
-private val GUST = Path().apply {
-    val n = 28
-    for (k in 0..n) {
-        val u = k / n.toFloat()
-        val mid = sin(u * 2f * PI.toFloat()) * 0.5f
-        val half = sin(u * PI.toFloat()) * 0.14f
-        if (k == 0) moveTo(u, mid - half) else lineTo(u, mid - half)
-    }
-    for (k in n downTo 0) {
-        val u = k / n.toFloat()
-        lineTo(u, sin(u * 2f * PI.toFloat()) * 0.5f + sin(u * PI.toFloat()) * 0.14f)
-    }
-    close()
-}
-/** A gust fades in from its tail and out again at its head. */
-private val GUST_FADE = Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.White, 0.72f to Color.White, 1f to Color.Transparent, startX = 0f, endX = 1f)
-
-/**
- * The wind you can see: a few faint ribbons of air drifting the way it blows, each bending slowly as
- * it goes. They are a hint, not a display: quiet enough to ignore, there if you look for which way the
- * air is moving. A stronger wind makes them a little longer and clearer; in a lull they fade away.
- */
-private fun DrawScope.drawWind(f: Frame) {
-    val wind = f.c.run.wind.toFloat()
-    val calm = 1f - f.c.scene.air.dark // (a gale has a wind of its own)
-    if (abs(wind) < 2f || calm <= 0.02f) return
-    val strength = min(1.4f, abs(wind) / 38f)
-    val way = sign(wind)
-    for (i in 0 until 9) {
-        val pace = 0.7f + (i % 4) * 0.15f
-        val len = (90f + (i * 37) % 90) * (0.75f + 0.25f * strength)
-        // they drift at an easy pace however hard it blows: a gale shows in how many are clear, not in speed
-        val head = wrap(i * 131f + f.t * way * (60f + 50f * min(1f, strength)) * pace, f.w + 320f) - 160f
-        val y = wrap(i * 211.5f + sin(f.t * 0.2f + i) * 10f, f.h)
-        val swell = (5f + (i % 3) * 2f) * (0.8f + 0.2f * sin(f.t * 0.5f + i * 1.3f)) * (if (i % 2 == 0) 1f else -1f)
-        val a = calm * min(1f, strength) * 0.24f * (0.6f + 0.4f * sin(f.t * 0.6f + i * 1.7f))
-        withTransform({ translate(head - way * len, y); scale(way * len, swell, Offset.Zero) }) {
-            fillRough(GUST, GUST_FADE, a)
         }
     }
 }

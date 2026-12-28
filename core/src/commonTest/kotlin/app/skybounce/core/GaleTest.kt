@@ -205,22 +205,18 @@ class GaleTest {
 
     // ---- the gust on her
 
-    @Test fun aGustBlowsHerOffTheEdgeHoweverSheHoldsOn() {
-        // (in the first gale of a run she can just hold on; in each one after it she is blown further)
-        val blown = steps.drop(1).map { hard ->
+    @Test fun sheCanMakeHeadwayAgainstAGustAndLessInEachGale() {
+        val made = steps.map { hard ->
             val run = atFoot(hard = hard); val g = run.gales.single(); run.hover(0.1)
-            // at the edge the first gust comes in from, steering for it as hard as she can
-            val d = g.dir(0); val edge = if (d > 0) 14.0 else 746.0
-            run.player.x = edge
-            var far = 0.0
-            while (run.time < g.enters(0, 0) + g.blows) {
-                run.player.y = g.foot - 60.0; run.player.vy = 0.0
-                run.step(StepInput(steer = -d.toDouble()), h)
-                if (run.time < g.enters(0, 0)) assertTrue(abs(run.player.x - edge) < 1, "it is calm") else far = max(far, abs(run.player.x - edge))
-            }
-            far
+            // from standing still in the middle of the sky, steering straight into the first gust while it is at its strongest
+            val d = g.dir(0)
+            fun hold(until: Double, steer: Double) { while (run.time < until) { run.player.y = g.foot - 60.0; run.player.vy = 0.0; run.step(StepInput(steer = steer), h) } }
+            val met = g.enters(0, 0) + g.cross / 2 + 0.2
+            hold(met, 0.0); run.player.x = 380.0; run.player.vx = 0.0
+            hold(met + 1.0, -d.toDouble())
+            -d * (run.player.x - 380.0)
         }
-        assertTrue(blown[0] > 15 && blown.zipWithNext().all { (a, b) -> b > a + 10 }, "$blown")
+        assertTrue(made.last() > 20 && made.zipWithNext().all { (a, b) -> b < a - 5 }, "$made")
     }
 
     @Test fun withoutSteeringSheIsCarriedAlongWithTheSails() {
@@ -228,7 +224,7 @@ class GaleTest {
         val d = g.dir(0); run.player.x = if (d > 0) 60.0 else 700.0
         val from = run.player.x
         while (run.time < g.enters(0, 0) + g.blows - 0.6) { run.player.y = g.foot - 60.0; run.player.vy = 0.0; run.step(StepInput(), h) }
-        assertTrue(d * (run.player.x - from) > 200, "from $from to ${run.player.x}")
+        assertTrue(d * (run.player.x - from) > 140, "from $from to ${run.player.x}")
     }
 
     @Test fun nobodyGetsUpByLeaningOnOneEdge() {
@@ -278,7 +274,7 @@ class GaleTest {
     }
     @Test fun theHardestOfARunCanStillBeClimbedAndIsHard() {
         for (world in 0..4) assertTrue(climbs(world, steps.last(), 5.0, 20) >= 5, "a steady hand gets up in world $world")
-        assertTrue(climbs(0, steps.last(), 35.0, 40) < climbs(0, steps.first(), 35.0, 40) - 8, "and a less steady one far less often than in the first")
+        assertTrue(climbs(0, steps.last(), 50.0, 40) < climbs(0, steps.first(), 50.0, 40) - 8, "and a poor one far less often than in the first")
     }
     @Test fun evenTheLastLevelCanBeClimbedInEveryWorld() {
         for (world in 0..4) assertTrue(climbs(world, GALE_LEVELS.size, 5.0, 30) >= 1, "world $world")

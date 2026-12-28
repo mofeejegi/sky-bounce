@@ -15,8 +15,8 @@ import kotlin.math.sqrt
  * A slack sail gives a plain bounce. One the gust has filled throws her three rows up. Either way it then tears,
  * so every sail gives one bounce.
  *
- * There are one or two sails to a row. From level 3 the gust is stronger than her steering, so she cannot quite hold
- * on to one edge of the sky and wait there for the sails to come by; at level 2 she just can.
+ * There are one or two sails to a row. A gust carries her along too, but her steering is stronger at every level, so
+ * she can make her way against it: more slowly the harder the gale.
  *
  * Where they are: in the last balloon field before each new world (never the Keeper's, see [ChaseRules]), and in
  * a long world, which is Earth, in the second balloon field of two earlier zones as well ([galeEarly]).
@@ -32,9 +32,9 @@ data class GaleRules(
     val galeDrift: Double = 22.0,
     /**
      * A gust carries her as it carries the sails: it speeds her up until she goes as fast as it does, by this share of
-     * the difference a second, so standing against it takes nearly all she has, and from level 3 a little more.
+     * the difference a second. Standing against it takes about three fifths of her steering at level 2 and four at level 8.
      */
-    val galePush: Double = 2.5,
+    val galePush: Double = 1.5,
     /** The launch off a full sail, and how much wind there has to be in it for it to be one (0..1). */
     val galeFull: Double = 790.0,
     val galeFill: Double = 0.35,

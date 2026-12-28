@@ -23,11 +23,13 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /*
  * The Gale: its dark sky, the gust as it climbs, and the sails it fills. Where the gust and the sails are comes from
  * the rules (core/Gale.kt); how dark it is and what flies about in the air from the scene (game/GaleAir.kt).
+ * The wind of the rest of the sky is drawn with the same streamers (drawBreeze).
  */
 
 /**
@@ -175,6 +177,52 @@ private fun DrawScope.drawStreams(f: Frame, g: Gale, tint: ColorFilter?, t: Doub
     }
 }
 private const val STREAM_LOOP = 1900f
+
+/**
+ * The wind everywhere else: the gale's nearest streamers, in front of the trampolines and behind her, going the way the
+ * air goes. They hang in the sky she climbs through, slow and faint in a breeze, quicker and clearer the harder it blows,
+ * and gone in the lull before it turns round.
+ */
+internal fun DrawScope.drawBreeze(f: Frame) {
+    val scene = f.c.scene
+    val run = f.c.run
+    // (a gale has a wind of its own; pale streamers show up well at night and need more body by day)
+    val seen = (1f - scene.air.dark) * (0.9f - 0.4f * f.pale) * min(1f, (abs(scene.breeze) / BREEZE_FULL).pow(0.6f))
+    if (seen < 0.015f) return
+    val right = scene.breeze > 0f
+    val world = run.worldAt() % GALES.size
+    val tint = if (f.night > 0.5f) GALES[world].dusk else null
+    val shade = 0.42f * (1f - f.pale)
+    val gap = run.cfg.gap.toFloat()
+    val ground = f.sy(0f)
+    for (row in max(1, ceil((ground - f.h - 110f) / gap).toInt())..floor((ground + 110f) / gap).toInt()) {
+        if (run.gales.any { it.holds(-row * run.cfg.gap) }) continue
+        // (a row goes along together, without end, whatever the view shows of it: the view zooms in and out)
+        val gone = scene.breezeWay * (0.8f + part(row, 1) * 0.5f)
+        val from = floor((f.cam0X - f.fullW / 2 - BREEZE_HALF - gone) / BREEZE_APART).toInt() - 1
+        val to = floor((f.cam0X + f.fullW / 2 + BREEZE_HALF - gone) / BREEZE_APART).toInt()
+        for (k in from..to) {
+            val i = row * 11 + k * 5
+            val x = gone + (k + part(i, 0)) * BREEZE_APART
+            val len = 860f * (0.7f + part(i, 2) * 0.6f)
+            val img = f.art.galeStreams[abs(i) % 4]
+            val squeeze = 100f * (0.7f + part(i, 4) * 0.7f) / (len * img.height / img.width)
+            val y = ground - row * gap + part(i, 5) * 110f - 55f + sin(f.t * 0.8f + i) * 6f
+            val tall = if (part(i, 6) > 0.5f) squeeze else -squeeze
+            val a = seen * (0.6f + 0.4f * part(i, 3))
+            // (its own shade a little below it, or white air could not be seen on a white sky)
+            if (shade > 0.05f) sprite(img, x, y + 7f, len, flipX = !right, scaleY = tall, alpha = a * shade, colorFilter = SHADES[world])
+            sprite(img, x, y, len, flipX = !right, scaleY = tall, alpha = a, colorFilter = tint)
+        }
+    }
+}
+/** How strong a wind has to be for its streamers to be at their clearest. */
+private const val BREEZE_FULL = 60f
+/** How far apart the streamers of a row are, and half the length of the longest. */
+private const val BREEZE_APART = 1050f
+private const val BREEZE_HALF = 560f
+/** The shade under a streamer by day, in each world. */
+private val SHADES = listOf(Color(0xFF4E7C86), Color(0xFF39435C), Color(0xFF8E3E22), Color(0xFF8A4A3C), Color(0xFF4C8DA6)).map { ColorFilter.tint(it, BlendMode.Modulate) }
 
 /** One sail: sagging, or round with wind; pressed in under her feet; then torn, and blown away. */
 private fun DrawScope.drawSail(f: Frame, g: Gale, s: Sail, dir: Int, look: GaleLook, t: Double, w: Float) {
