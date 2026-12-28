@@ -13,6 +13,7 @@ import app.skybounce.core.Daily
 import app.skybounce.core.Dash
 import app.skybounce.core.DashBoard
 import app.skybounce.core.DashCatch
+import app.skybounce.core.DashPlace
 import app.skybounce.core.DashTrace
 import app.skybounce.core.GameEvent
 import app.skybounce.core.HAIL_LEVELS
@@ -789,8 +790,16 @@ class GameController(
     /** Whole seconds that were left when this player's turn ended early, in the Keeper's net or under the seesaw's rock, or -1. */
     var raceOut = -1
         private set
+    /** Where on the course this player's turn ended: what the result card shows them failing at. */
+    var racePlace = DashPlace.Trampolines
+        private set
+    /** ... and the zone, for the sky behind it. */
+    var raceZone = 0
+        private set
     /** Seconds since then: what happened is seen before the result card appears. */
     private var outFor = 0f
+    /** Her turn ended early and there is nothing more of it to see: at once under the seesaw's rock, which the card's own scene shows, and a moment later in the Keeper's net. */
+    private val outSeen: Boolean get() = raceOut >= 0 && (scene.crushed || outFor > CAUGHT_HOLD)
     /** True while the game is paused. (With one of two players caught, only the other's run can be.) */
     private val halted: Boolean get() = run.status == RunStatus.Paused || rival?.run?.status == RunStatus.Paused
     private val trace = DashTrace()
@@ -823,6 +832,8 @@ class GameController(
         private set
     var entryName by mutableStateOf("")
         private set
+    /** True once enough letters have been typed to go on the board. */
+    val entryReady: Boolean get() = entryName.length >= DashBoard.NAME_SHORTEST
     val places = IntArray(2) { -1 }
     private val entryQueue = ArrayDeque<Int>()
 
@@ -862,11 +873,11 @@ class GameController(
 
     /**
      * Leaves the Dash: called wherever another kind of run starts or a menu opens. A turn whose initials were
-     * begun goes on the board; one nobody put a letter to was walked away from, and is left off it.
+     * typed goes on the board; one with fewer than two letters was walked away from, and is left off it.
      */
     private fun endRace() {
         if (race == null) return
-        while (entryPlayer >= 0) if (entryName.isEmpty()) nextEntry() else confirmInitials()
+        while (entryPlayer >= 0) if (!entryReady) nextEntry() else confirmInitials()
         race = null; rival = null; raceDone = false; raceOut = -1; raceWait = 0f; raceCount = 0; ghost = null; falls.reset()
     }
 
@@ -894,8 +905,8 @@ class GameController(
             // two players: a turn lasts as long as either is still climbing, on the clock of whoever that is
             val clock = max(run.clock, other.run.clock)
             tellTime(clock)
-            if (clock >= Dash.SECONDS || (outFor > CAUGHT_HOLD && other.outFor > CAUGHT_HOLD)) { finishRace(); return }
-        } else if (outFor > CAUGHT_HOLD && !guest) { finishRace(); return }
+            if (clock >= Dash.SECONDS || (outSeen && other.outSeen)) { finishRace(); return }
+        } else if (outSeen && !guest) { finishRace(); return }
         if (run.status != RunStatus.Playing) return
         trace.record(run.clock, run.player.x, run.player.y)
         ghost = if (r.players == 1 && !guest) champion.at(run.clock) else null
@@ -940,6 +951,8 @@ class GameController(
         raceDone = true
         // (with nobody left climbing the clock stays where it stopped)
         if (max(run.clock, rival?.run?.clock ?: 0.0) >= Dash.SECONDS) raceSeconds = 0
+        raceZone = run.zoneId(run.levelAt(run.player.y))
+        racePlace = if (raceOut < 0) Dash.placeOf(run) else if (scene.crushed) DashPlace.Seesaw else DashPlace.Keeper
         if (run.status == RunStatus.Playing) { run.togglePause(); stepper.reset() }
         clearInput()
         if (guest) return
@@ -988,14 +1001,14 @@ class GameController(
 
     /**
      * Puts the turn on the board under the initials typed, and moves on to the next player's, if any. It
-     * takes at least one letter (the missing ones are A), so that nobody's turn goes up as AAA by itself.
+     * takes two letters or three, kept as they were typed.
      */
     fun confirmInitials() {
         raceIdle = 0f
         val who = entryPlayer
         val over = overlay as? Overlay.DashOver
         if (who < 0 || over == null) { entryPlayer = -1; return }
-        if (entryName.isEmpty()) return
+        if (!entryReady) return
         syncBoard()
         val place = board.add(entryName, over.scores[who])
         places[who] = place

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import app.skybounce.game.GameController
+import app.skybounce.game.Overlay
 import app.skybounce.platform.MemoryStore
 import app.skybounce.render.GameArt
 import app.skybounce.render.SkyLettering
@@ -94,12 +95,19 @@ internal fun RehearsalStage(rehearsal: Rehearsal, art: GameArt) {
         if (rehearsal.tick > 0) drawRehearsal(rehearsal, art, text)
     }
     // and what stands over the game: its buttons, the clock, and the count before a turn of the Dash
-    if (rehearsal.tick > 0) Box(Modifier.fillMaxSize()) { Hud(rehearsal.controller, art, touchControls = rehearsal.sparing) }
+    if (rehearsal.tick > 0) Box(Modifier.fillMaxSize()) {
+        Hud(rehearsal.controller, art, touchControls = rehearsal.sparing)
+        // and the card a turn of it ends with, half way in, and then all there
+        DashCard(CARD, rehearsal.controller, art, held = if (rehearsal.progress < 0.5f) 0.5f else 1f)
+    }
 }
+
+/** (a height that has confetti thrown for it) */
+private val CARD = Overlay.DashOver(listOf(1063))
 
 private fun DrawScope.drawRehearsal(rehearsal: Rehearsal, art: GameArt, text: TextMeasurer) {
     try {
         drawGame(rehearsal.controller, art, text)
-        drawOddments(text, art)
+        drawOddments(text, art, rehearsal.tick)
     } catch (e: Throwable) { rehearsal.stopped(e) }
 }

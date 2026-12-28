@@ -311,10 +311,10 @@ class DashTest {
         assertEquals(-1, board.placeOf(0), "a turn that never left the ground is not on the board")
         assertEquals(0, board.add("abc", 300))
         assertEquals(0, board.add("ZED", 400))
-        assertEquals(2, board.add("q", 100))
+        assertEquals(2, board.add("mo", 100))
         assertEquals("ZED", board.entries[0].name)
         assertEquals("ABC", board.entries[1].name)
-        assertEquals("QAA", board.entries[2].name, "missing letters are A")
+        assertEquals("MO", board.entries[2].name, "two letters stay two")
         assertEquals(400, board.best)
         // an equal height goes under the one that was there first
         assertEquals(2, board.add("NEW", 300))
@@ -325,16 +325,50 @@ class DashTest {
         assertTrue(board.entries.zipWithNext().all { (a, b) -> a.score >= b.score })
     }
 
+    @Test fun whereATurnEndsIsTheThingInFrontOfHer() {
+        val run = Run(Dash.config(0)); run.start()
+        fun at(level: Int): DashPlace { run.player.y = -(level + 0.5) * run.cfg.gap; return Dash.placeOf(run) }
+        val spec = Dash.COURSE
+        assertEquals(DashPlace.Trampolines, at(0))
+        assertEquals(DashPlace.Balloons, at(spec[0].offset))
+        assertEquals(DashPlace.Trampolines, at(spec[0].offset + spec[0].levels))
+        assertEquals(DashPlace.Meteors, at(spec[1].offset + 3))
+        assertEquals(DashPlace.Hoops, at(spec[2].offset + 2))
+        // a puzzle is its cloud and the empty levels above it, up to the trampoline it throws her to
+        for ((piece, place) in listOf(Dash.LAUNCHERS to DashPlace.Launchers, Dash.SEESAW to DashPlace.Seesaw)) {
+            val cloud = spec[piece].let { it.offset + it.levels - 1 }
+            assertEquals(place, at(cloud)); assertEquals(place, at(cloud + 3))
+            assertEquals(DashPlace.Trampolines, at(cloud + run.liftGapOf(cloud)))
+        }
+        // (the second shower is the one with hail, which is what she failed at only if it hit her: see HailTest)
+        assertEquals(DashPlace.Meteors, at(spec[4].offset + 3))
+        run.hailStruck = Dash.HAIL.top
+        assertEquals(DashPlace.Hail, at(spec[4].offset + 3))
+        assertEquals(DashPlace.Meteors, at(spec[6].offset + 3))
+        // every part of the sky a turn can end in is somewhere on the course (the Keeper ends one by himself)
+        assertEquals(DashPlace.entries.toSet() - DashPlace.Keeper, (0..175).map { at(it) }.toSet())
+    }
+
+    @Test fun theNextThingOnTheCourseIsTheNearestAboveHer() {
+        assertEquals(DashPlace.Balloons to 81, Dash.next(0))
+        assertEquals(DashPlace.Keeper to 759 - 700, Dash.next(700))
+        assertEquals(DashPlace.Seesaw, Dash.next(1000)?.first)
+        assertEquals(DashPlace.Hail, Dash.next(1100)?.first)
+        assertNull(Dash.next(1978), "nothing new above the last shower")
+        assertEquals(1978, Dash.TOP)
+        assertTrue(Dash.SIGHTS.zipWithNext().all { (a, b) -> a.second < b.second })
+    }
+
     @Test fun theBoardIsSavedAndReadBack() {
         val board = DashBoard()
         board.add("AAA", 120); board.add("BOB", 480); board.add("x1!y", 250)
         val back = DashBoard.decode(board.encode())
-        assertEquals(listOf("BOB", "XYA", "AAA"), back.entries.map { it.name })
+        assertEquals(listOf("BOB", "XY", "AAA"), back.entries.map { it.name })
         assertEquals(listOf(480, 250, 120), back.entries.map { it.score })
         // rubbish is left out, never thrown on
         assertEquals(0, DashBoard.decode(null).entries.size)
         assertEquals(0, DashBoard.decode("").entries.size)
-        assertEquals(1, DashBoard.decode("AAA:x,BBB:50,:70,CCC").entries.size)
+        assertEquals(1, DashBoard.decode("AAA:x,BBB:50,:70,CCC,Q:90").entries.size)
     }
 
     @Test fun aTurnIsTracedAndShownAgain() {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import app.skybounce.core.BedType
+import app.skybounce.core.DashPlace
 import app.skybounce.core.PickupKind
 import app.skybounce.game.Pose
 import org.jetbrains.compose.resources.imageResource
@@ -70,16 +71,18 @@ class GameArt(
     val chargeArcs: List<ImageBitmap>,
     /** The seesaw puzzle: its plank (lying level, cushions at both ends) and its rock. */
     val seesaw: List<ImageBitmap>,
+    /** The comic scenes of the Dash's result card (see DashOops.kt). */
+    val oops: OopsArt,
 ) {
     /** Every bitmap, for [ready]. */
     val all: List<ImageBitmap> by lazy {
         poses.values + beds.flatMap { it.values } + brokenBeds + pickups.values + clouds + backgrounds + parts.all +
-            listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + hail + mist + ice + keeper.all + chargeArcs + seesaw + launcher + birds.flatten()
+            listOf(star, bigStar, gate, rankIcon, journalIcon, thumb, tiltPhone) + planets + keepsakes + hotAir + hoop + sights + slings + meteors + hail + mist + ice + keeper.all + chargeArcs + seesaw + launcher + oops.all + birds.flatten()
     }
 
     /** What any run can show, whichever world it is in: the pictures sent to the graphics card ahead of play (see `Textures`). */
     val run: List<ImageBitmap> by lazy {
-        parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + hail + mist + ice + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten()
+        parts.all + listOf(star, bigStar, gate, hoop) + pickups.values + clouds + hotAir + meteors + hail + mist + ice + slings + seesaw + launcher + chargeArcs + keeper.all + birds.flatten() + oops.all
     }
 
     /**
@@ -292,8 +295,22 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.charge_arc_0), imageResource(Res.drawable.charge_arc_1), imageResource(Res.drawable.charge_arc_2), imageResource(Res.drawable.charge_arc_3),
         imageResource(Res.drawable.charge_arc_4), imageResource(Res.drawable.charge_arc_5), imageResource(Res.drawable.charge_arc_6), imageResource(Res.drawable.charge_arc_7),
     )
+    val oops = OopsArt(
+        mapOf(
+            DashPlace.Seesaw to OopsPose(imageResource(Res.drawable.oops_squashed), imageResource(Res.drawable.oops_squashed_scarf), imageResource(Res.drawable.oops_squashed_jacket)),
+            DashPlace.Balloons to OopsPose(imageResource(Res.drawable.oops_dragged), imageResource(Res.drawable.oops_dragged_scarf), imageResource(Res.drawable.oops_dragged_jacket)),
+            DashPlace.Meteors to OopsPose(imageResource(Res.drawable.oops_bored), imageResource(Res.drawable.oops_bored_scarf), imageResource(Res.drawable.oops_bored_jacket)),
+            DashPlace.Hail to OopsPose(imageResource(Res.drawable.oops_frozen), imageResource(Res.drawable.oops_frozen_scarf), null),
+            DashPlace.Hoops to OopsPose(imageResource(Res.drawable.oops_stuck), imageResource(Res.drawable.oops_stuck_scarf), imageResource(Res.drawable.oops_stuck_jacket)),
+            DashPlace.Launchers to OopsPose(imageResource(Res.drawable.oops_headfirst), imageResource(Res.drawable.oops_headfirst_scarf), imageResource(Res.drawable.oops_headfirst_jacket)),
+            DashPlace.Keeper to OopsPose(imageResource(Res.drawable.oops_sulk), imageResource(Res.drawable.oops_sulk_scarf), imageResource(Res.drawable.oops_sulk_jacket)),
+            DashPlace.Trampolines to OopsPose(imageResource(Res.drawable.oops_worn), imageResource(Res.drawable.oops_worn_scarf), imageResource(Res.drawable.oops_worn_jacket)),
+        ),
+        hat = imageResource(Res.drawable.oops_hat), keeper = imageResource(Res.drawable.oops_keeper), popped = imageResource(Res.drawable.oops_popped),
+        flag = imageResource(Res.drawable.oops_flag), flagJacket = imageResource(Res.drawable.oops_flag_jacket),
+    )
     // imageResource returns the same bitmap once loaded, so the art is built once and then reused
-    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, hail, mist, ice, keeper.all, launcher, chargeArcs, seesaw) {
-        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, hail, mist, ice, keeper, launcher, chargeArcs, seesaw)
+    return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, hail, mist, ice, keeper.all, launcher, chargeArcs, seesaw, oops.all) {
+        GameArt(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds, slings, meteors, hail, mist, ice, keeper, launcher, chargeArcs, seesaw, oops)
     }
 }

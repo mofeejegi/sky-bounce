@@ -238,6 +238,23 @@ class HailTest {
         assertTrue(run.hailSolid(run.player.y))
     }
 
+    @Test fun aTurnOfTheDashEndsInTheHailOnlyIfAStoneHitHer() {
+        val run = storm(Dash.config(0).copy(startLevel = Dash.HAIL.from)); run.balloon = 0
+        val level = (Dash.HAIL.floor + Dash.HAIL.top) / 2
+        fun at(level: Int): DashPlace { run.player.y = -(level + 0.5) * run.cfg.gap; return Dash.placeOf(run) }
+        assertEquals(DashPlace.Meteors, at(level), "in the storm, and nothing has hit her")
+        run.under(run.stone())
+        run.stepN(60, until = { run.stunned > 0 })
+        assertTrue(run.stunned > 0)
+        assertEquals(DashPlace.Hail, Dash.placeOf(run))
+        run.stepN(600, until = { run.stunned == 0.0 })
+        assertEquals(DashPlace.Hail, at(level), "it cost her the time, also once she has thawed")
+        assertEquals(DashPlace.Trampolines, at(Dash.HAIL.floor - 3), "but not anywhere else")
+        assertEquals(DashPlace.Meteors, at(Dash.COURSE[6].offset + 3))
+        run.start()
+        assertEquals(DashPlace.Meteors, at(level), "and the next turn starts clean")
+    }
+
     @Test fun aDashBreaksTheStonesItMeets() {
         val run = storm()
         val n = run.stone()

@@ -138,6 +138,8 @@ class Run(cfg: Config = Config()) {
     private var hailSafe = -1.0
     /** World time at which she comes round after a hailstone hit her. */
     private var stunUntil = -1.0
+    /** The top of the last storm that a stone stunned her in, or -1 if none has in this run. */
+    var hailStruck = -1
     /** How much of the time a hailstone stuns her for is left: 1 as it hits, 0 when she is free (see [HailRules]). */
     val stunned: Double get() = if (time >= stunUntil) 0.0 else min(1.0, (stunUntil - time) / (cfg.hail.hailStun * cfg.tempo))
     /** World time until which her dash breaks what hail it meets. */
@@ -255,7 +257,7 @@ class Run(cfg: Config = Config()) {
         chaseSlot = -1; chaseSeen = -1; chaseX = 0.0; chaseY = 0.0; chasePrevX = 0.0; chasePrevY = 0.0; chaseVy = 0.0
         chaseFrom = 0; chaseTo = 0; chaseT = 0.0; chaseDur = 0.0; chaseJet = false; chaseLunge = false; chaseDazed = false; chaseKind = 0; chaseBalloon = null; perchBalloon = null
         support = 0; held = false
-        hail = null; hailSince = 0.0; hailPassed = false; hailBroken.clear(); hailMissed.clear(); hailSeen = -1; hailLooked = -1; hailSafe = -1.0; stunUntil = -1.0; dashUntil = -1.0
+        hail = null; hailSince = 0.0; hailPassed = false; hailBroken.clear(); hailMissed.clear(); hailSeen = -1; hailLooked = -1; hailSafe = -1.0; stunUntil = -1.0; hailStruck = -1; dashUntil = -1.0
         // A head start still generates every bed from the ground up, so the layout is the same one.
         for (i in 0 until max(cfg.initialBeds, cfg.startLevel + cfg.bedsAhead + 1)) generateBed(i)
         player.vy = cfg.spawnVy * cfg.worlds[worldAt(0)].launch
@@ -1694,7 +1696,7 @@ class Run(cfg: Config = Config()) {
                 // (a safety balloon takes it for her: it bursts, and she goes on as she was)
                 val pops = balloon > 0
                 if (pops) balloon-- else {
-                    stunUntil = time + r.hailStun * cfg.tempo
+                    stunUntil = time + r.hailStun * cfg.tempo; hailStruck = span.top
                     if (orbitSling == null) { p.vx = 0.0; p.vy = max(0.0, p.vy) }
                 }
                 events += GameEvent.HailHit(x, y, pops)

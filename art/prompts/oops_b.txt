@@ -1,0 +1,13 @@
+A game sprite sheet, landscape 1536x1024, showing ONE and the same character in exactly 4 different comic poses, in a grid of 2 columns and 2 rows of equal cells, each pose centred in its cell with wide empty space around it so that no pose touches another or the edge of its cell. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no ground, and no props except where a pose says so.
+
+The character is EXACTLY the woman in the reference images, painted in the same style: a young woman with a grey knit beanie, short curly brown hair, a loose orange knit cowl at her neck, a fitted sage-green jacket with cream trim and a brown belt, loose brown trousers gathered at the calf, and soft cream ankle boots. The cowl has no hanging tails. She is the SAME size in every cell: her head is exactly the same height in all 4 poses. Whole body visible unless said otherwise, seen from the side in a slight three-quarter view, facing right.
+
+These are for the "game over" picture of a cheerful game: physical comedy, like a good animated film. Exaggerated, very readable poses and faces. She is never hurt: no blood, no bruises, no tears. She looks silly, surprised or fed up, and it should make people laugh with her.
+
+The 4 poses, in reading order:
+1. Top left - STUCK AT THE WAIST: upright, jammed at the waist in a tight ring that is NOT shown (do not paint any ring). Both hands press straight down beside her hips as if pushing on the ring's edge to get free, elbows locked, shoulders up at her ears, cheeks puffed out with effort, eyes squeezed shut. Her legs dangle below, bent and kicking in different directions.
+2. Top right - HEAD FIRST: exactly upside down, straight as a post, as if she has dived into something soft and got stuck in it: head at the BOTTOM, arms tight against her sides, legs sticking straight up in the air and spread in a wide V, boots at the top with toes pointing in different directions. Her jacket hem has flopped down a little.
+3. Bottom left - SULKING IN A BAG: curled up small and round like a ball, sitting with her knees drawn up to her chest, arms crossed tightly over them, cheeks puffed, eyebrows down, glaring sideways to the right. A compact round shape about as wide as it is high.
+4. Bottom right - HUNG OUT TO DRY: folded over a thin horizontal bar that is NOT shown, at the level of her belly, like a wet towel on a washing line: her upper body and both arms hang straight down on the right side, limp, her legs hang straight down on the left side, limp. Her head hangs upside down, tongue poking out a little, eyes dazed.
+
+Do not use magenta or hot pink anywhere on the character. No text, no stars, no motion lines, no symbols.

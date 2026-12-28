@@ -1,6 +1,7 @@
 package app.skybounce
 
 import app.skybounce.core.Dash
+import app.skybounce.core.DashPlace
 import app.skybounce.core.RunStatus
 import app.skybounce.game.GameController
 import app.skybounce.game.Overlay
@@ -49,6 +50,7 @@ class DashKeeperTest {
         assertTrue(shown > 1.5, "the card came after $shown s")
         assertEquals(listOf(height), (c.overlay as Overlay.DashOver).scores, "she keeps her height")
         assertEquals(c.raceOut, c.raceSeconds, "the clock stays where it stopped")
+        assertEquals(DashPlace.Keeper, c.racePlace, "and the card shows him with her")
         c.playRace(1)
         assertEquals(-1, c.raceOut, "the next turn starts clean")
     }
@@ -69,7 +71,10 @@ class DashKeeperTest {
         assertTrue(c.overlay is Overlay.DashOver && c.entryPlayer == 0 && c.entryName == "S", "and with a letter typed")
         assertEquals(0, c.board.entries.size, "nothing goes on the board by itself")
         c.confirmInitials()
-        assertEquals("SAA", c.board.entries.single().name)
+        assertTrue(c.entryPlayer == 0 && c.board.entries.isEmpty(), "one letter is not enough")
+        c.typeInitial('K')
+        c.confirmInitials()
+        assertEquals("SK", c.board.entries.single().name, "two are, and none is added")
         // with nothing left to ask, the stand is made ready for the next visitor
         leave(20)
         assertTrue(c.overlay is Overlay.DashOver, "time to see the board")
@@ -109,9 +114,10 @@ class DashKeeperTest {
         c.run.player.x = s.x + s.rockSide * c.run.cfg.seesawRockAt * c.run.cfg.seesawHalf
         c.run.player.y = -s.level * c.run.cfg.gap - 80.0; c.run.player.vx = 0.0; c.run.player.vy = 0.0
         c.wait(3.0) { c.run.status == RunStatus.Over }
-        assertTrue(c.scene.crushed && c.raceOut > 0 && c.overlay == Overlay.None)
-        c.wait(5.0) { c.overlay is Overlay.DashOver }
-        assertTrue(c.scene.crushed, "and the card can say so")
+        assertTrue(c.scene.crushed && c.raceOut > 0)
+        val shown = c.wait(5.0) { c.overlay is Overlay.DashOver }
+        assertTrue(shown < 0.05, "the card came $shown s after the rock")
+        assertTrue(c.scene.crushed && c.racePlace == DashPlace.Seesaw, "and the card can say so")
     }
 
     @Test fun aTurnEndsWhenBothAreCaught() {

@@ -979,21 +979,21 @@ private fun DrawScope.drawSetPieces(f: Frame) {
  * A meteor's tail, drawn once in a box one unit wide and one long, hanging up from its head at the
  * origin: full width where it leaves the rock, drawn in to a point. Turned and stretched when used.
  */
-private val TAIL = Path().apply {
+internal val TAIL = Path().apply {
     moveTo(-0.5f, 0f)
     cubicTo(-0.44f, -0.34f, -0.13f, -0.78f, 0f, -1f)
     cubicTo(0.13f, -0.78f, 0.44f, -0.34f, 0.5f, 0f)
     close()
 }
 /** A tail is brightest at the rock and thins to nothing at its tip. */
-private val TAIL_FADE = Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x99FFFFFF), 1f to Color.White, startY = -1f, endY = 0f)
+internal val TAIL_FADE = Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x99FFFFFF), 1f to Color.White, startY = -1f, endY = 0f)
 /** The colour of the tail of each meteor picture: pale stone, ember, rust, ice. */
-private val TAIL_TINT = listOf(Color(0xFFFFF3DC), Color(0xFFFFC27A), Color(0xFFFFB78C), Color(0xFFCFEFFF)).map { ColorFilter.tint(it, BlendMode.Modulate) }
+internal val TAIL_TINT = listOf(Color(0xFFFFF3DC), Color(0xFFFFC27A), Color(0xFFFFB78C), Color(0xFFCFEFFF)).map { ColorFilter.tint(it, BlendMode.Modulate) }
 private val TAIL_SPARK = listOf(Color(0xFFFFF3DC), Color(0xFFFFD08A), Color(0xFFFFC7A0), Color(0xFFE2F6FF))
 
 /** The share of a meteor picture's width that is its trampoline (art/build.mjs), and which picture each world uses. */
 private const val METEOR_MAT_SHARE = 0.71f
-private val METEOR_ART = intArrayOf(1, 0, 2, 0, 3)
+internal val METEOR_ART = intArrayOf(1, 0, 2, 0, 3)
 
 // ---------------------------------------------------------------- hail
 

@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -284,7 +282,7 @@ fun RunOverlays(controller: GameController, art: GameArt) {
         }
     } else if (overlay is Overlay.DashOver) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
-            Box(safe, contentAlignment = Alignment.Center) { DashCard(overlay, controller) }
+            Box(safe, contentAlignment = Alignment.Center) { DashCard(overlay, controller, art) }
         }
     } else if (overlay is Overlay.MiniOver) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620))))) {
@@ -325,7 +323,7 @@ private fun OverlayCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** What a card is about, on a small tab over its number. */
 @Composable
-private fun KickerPill(text: String) {
+internal fun KickerPill(text: String) {
     Text(
         text, color = Gold, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         modifier = Modifier.clip(PillShape).background(Color(0x33F2A541)).padding(horizontal = 14.dp, vertical = 6.dp),
@@ -334,7 +332,7 @@ private fun KickerPill(text: String) {
 
 /** The heading of a group inside a card. */
 @Composable
-private fun CardLabel(text: String) = Heading(text, 16.sp, Modifier.fillMaxWidth().padding(bottom = 2.dp))
+internal fun CardLabel(text: String) = Heading(text, 16.sp, Modifier.fillMaxWidth().padding(bottom = 2.dp))
 
 /** The number a card is about. */
 @Composable
@@ -342,7 +340,7 @@ private fun BigNumber(text: String) = Heading(text, 52.sp, spacing = (-1).sp, ma
 
 // ---------------------------------------------------------------- the 90-Second Dash
 
-private val Coral = Color(0xFFD9604C)
+internal val Coral = Color(0xFFD9604C)
 
 /**
  * What the Dash adds to a run's HUD: the clock at the top, the count of three before it starts and,
@@ -399,88 +397,8 @@ private fun BoxScope.RaceHud(controller: GameController, two: Boolean) {
     }
 }
 
-/**
- * How a turn of the Dash ended: the height (or both heights and who won), initials for a turn that made
- * the board, and the board itself with the new turn marked on it.
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DashCard(o: Overlay.DashOver, controller: GameController) {
-    controller.boardVersion // read: recompose when a turn goes on the board
-    val board = controller.board
-    val entering = controller.entryPlayer
-    val two = o.scores.size == 2
-    OverlayCard {
-        val where = Catalog.worlds[controller.dashWorld].title
-        KickerPill("90-Second Dash, $where")
-        Spacer(Modifier.height(8.dp))
-        if (two) {
-            val lead = if (o.scores[0] == o.scores[1]) -1 else if (o.scores[0] > o.scores[1]) 0 else 1
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (i in 0..1) Column(
-                    Modifier.weight(1f).clip(WellShape).background(if (lead == i) Color(0x40F2A541) else PaperWell).padding(vertical = 11.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(if (lead == i) "Player ${i + 1} wins" else if (lead < 0) "Player ${i + 1}, a draw" else "Player ${i + 1}", color = if (lead == i) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Heading("${grouped(o.scores[i])} m", 32.sp, maxLines = 1)
-                    val half = if (i == 0) controller else controller.rival
-                    val left = half?.raceOut ?: -1
-                    Text(if (left >= 0) "${if (half?.scene?.crushed == true) "Squashed" else "Caught"} with $left s left" else "Climbed to the end", color = if (left >= 0) Coral else Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                }
-            }
-        } else {
-            BigNumber("${grouped(o.scores[0])} m")
-            if (controller.raceOut >= 0) Text("${if (controller.scene.crushed) "The rock landed on you" else "The Keeper caught you"} with ${controller.raceOut} s left.", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            val place = controller.places[0]
-            Text(
-                when {
-                    entering == 0 -> "That makes the board."
-                    place == 0 -> "Top of the board. Your run is the ghost now."
-                    place > 0 -> "Number ${place + 1} on the board."
-                    board.placeOf(o.scores[0]) >= 0 -> "Left off the board."
-                    board.entries.size >= app.skybounce.core.DashBoard.SIZE -> "The board starts at ${grouped(board.entries.last().score)} m."
-                    else -> "Land a trampoline to get on the board."
-                },
-                color = if (place >= 0 || entering == 0) Gold else Muted, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            )
-        }
-        if (entering >= 0) {
-            Spacer(Modifier.height(12.dp))
-            CardLabel(if (two) "Player ${entering + 1}, your initials" else "Your initials")
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (i in 0 until app.skybounce.core.DashBoard.NAME_LENGTH) Box(
-                    Modifier.size(width = 54.dp, height = 60.dp).well()
-                        .border(2.5.dp, if (i == controller.entryName.length) Palette.amber else Color.Transparent, WellShape),
-                    contentAlignment = Alignment.Center,
-                ) { Heading(controller.entryName.getOrNull(i)?.toString() ?: "", 32.sp) }
-            }
-            Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                for (c in 'A'..'Z') LetterKey(c.toString()) { controller.typeInitial(c) }
-                LetterKey("Delete", wide = true) { controller.eraseInitial() }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton("Add to board", Modifier.weight(1f), enabled = controller.entryName.isNotEmpty()) { controller.confirmInitials() }
-                BigButton("Skip", Modifier.weight(0.42f), kind = ButtonKind.Quiet) { controller.skipInitials() }
-            }
-        } else {
-            Spacer(Modifier.height(12.dp))
-            CardLabel("$where board")
-            Spacer(Modifier.height(4.dp))
-            DashBoardList(controller, marked = controller.places.filter { it >= 0 }, rows = 5)
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigButton(if (two) "Rematch" else "Play again", Modifier.weight(1f)) { controller.restart() }
-                BigButton("Done", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Dash) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LetterKey(text: String, wide: Boolean = false, onClick: () -> Unit) {
+internal fun LetterKey(text: String, wide: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier.pressable(onClick = onClick).size(width = if (wide) 72.dp else 36.dp, height = 38.dp).clip(RoundedCornerShape(10.dp)).background(PaperWell)
             .border(1.dp, Color(0xFFE2D5B8), RoundedCornerShape(10.dp)).semantics { contentDescription = if (wide) "Delete" else text },

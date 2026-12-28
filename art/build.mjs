@@ -16,6 +16,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { readPng, writePng, keyMagenta, crop, bounds, findRuns, largestShapes, resize, flatten } from './tools/png.mjs';
+import { putHandsRight } from './tools/hands.mjs';
 
 const ART = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.join(ART, 'raw');
@@ -725,6 +726,58 @@ if (want('launcher') && have('launcher_parts')) {
     console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
   });
 }
+// The Dash's result card (oops_a, oops_b, oops_c, oops_props): her in eight comic poses, one for each part of the course
+// a turn can end in, and what goes with them. Each piece is found as the largest shape round a point on its sheet,
+// because the poses are painted closer together than a grid would allow (her hat has blown off in one of them, and
+// is a piece of its own). `h` is the height it is cut to; `scarf` is a point on her cowl and `cowl` the box it is in (left, top, right, bottom), for the colour masks below.
+// `hat` is the box round a hat that was painted a little mauve, to be made the plain warm grey of her others.
+const OOPS = [
+  { sheet: 'oops_a', name: 'oops_squashed', at: [430, 300], h: 170, scarf: [425, 347], cowl: [398, 334, 446, 364] },
+  { sheet: 'oops_a', name: 'oops_dragged', at: [1180, 270], h: 400, scarf: [1232, 187], cowl: [1206, 164, 1292, 234] },
+  { sheet: 'oops_a', name: 'oops_hat', at: [1190, 88], h: 86 },
+  { sheet: 'oops_a', name: 'oops_bored', at: [390, 740], h: 440, scarf: [405, 640], cowl: [392, 622, 422, 668] },
+  { sheet: 'oops_a', name: 'oops_frozen', at: [1120, 800], h: 480, scarf: [1130, 578], cowl: [1084, 566, 1186, 594] },
+  { sheet: 'oops_b', name: 'oops_stuck', at: [400, 230], h: 420, scarf: [405, 125], cowl: [366, 96, 438, 148] },
+  { sheet: 'oops_b', name: 'oops_headfirst', at: [1125, 300], h: 440, scarf: [1122, 385], cowl: [1084, 354, 1162, 412] },
+  { sheet: 'oops_b', name: 'oops_sulk', at: [380, 780], h: 340, scarf: [385, 705], cowl: [362, 684, 424, 732] },
+  { sheet: 'oops_c', name: 'oops_worn', at: [760, 520], h: 260, scarf: [1060, 480], cowl: [982, 402, 1150, 574], hat: [1200, 300, 1362, 506] },
+  { sheet: 'oops_props', name: 'oops_keeper', at: [300, 560], h: 480, glass: true },
+  { sheet: 'oops_props', name: 'oops_popped', at: [830, 540], h: 280 },
+  { sheet: 'oops_props', name: 'oops_flag', at: [1245, 650], h: 400 },
+];
+/** Where each of her cowls is on its cut sprite, filled in by the cut and kept for the masks. */
+const oopsScarf = {};
+if ((want('oops') || want('masks')) && OOPS.every((o) => have(o.sheet))) {
+  console.log('oops');
+  const sheets = {};
+  for (const o of OOPS) {
+    const id = o.sheet + (o.glass ? '+glass' : '');
+    if (!sheets[id]) {
+      const raw = readPng(path.join(RAW, `${o.sheet}.png`));
+      const img = o.glass ? cleanGlass(keyMagenta(raw, { soft: true })) : keyMagenta(raw);
+      if (o.sheet === 'oops_c') putHandsRight(img);
+      sheets[id] = { img, shapes: largestShapes(img, 8) };
+    }
+    const { img, shapes } = sheets[id];
+    const sh = shapes.find((q) => q.mask[o.at[1] * img.width + o.at[0]]);
+    if (!sh) { console.log(`  WARNING nothing at ${o.at} on ${o.sheet} for ${o.name}`); continue; }
+    const cut = cutMasked(img, sh);
+    if (o.hat) for (let y = o.hat[1]; y < o.hat[3]; y++) for (let x = o.hat[0]; x < o.hat[2]; x++) {
+      const i = ((y - sh.y + 2) * cut.width + x - sh.x + 2) * 4, d = cut.data;
+      // wool is nearly without colour; her hair, her skin and her sleeve are not
+      const wool = Math.max(0, Math.min(1, (d[i + 2] / Math.max(1, d[i]) - 0.68) / 0.1)) * (d[i] >= d[i + 1] - 2 ? 1 : 0);
+      const v = 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2];
+      [1.04, 1, 0.95].forEach((k, n) => { d[i + n] = Math.round(d[i + n] * (1 - wool) + v * k * wool); });
+    }
+    const scale = o.h / cut.height;
+    if (o.scarf) {
+      const on = (x, y) => [(x - sh.x + 2) * scale, (y - sh.y + 2) * scale];
+      oopsScarf[o.name] = { seed: on(...o.scarf), box: [...on(o.cowl[0], o.cowl[1]), ...on(o.cowl[2], o.cowl[3])] };
+    }
+    save(o.name, resize(cut, Math.round(cut.width * scale), o.h));
+    console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+  }
+}
 // The lightning of a charged bounce (charge_arcs): eight electric arcs painted as light on black, in a
 // grid of 2 rows of 4. Black is turned into transparency: a pixel's opacity is its brightness, and its
 // colour is what is left when that is divided out, so the glow fades into nothing over any sky. The dim
@@ -906,18 +959,23 @@ function ramp(a, b, x) { return Math.max(0, Math.min(1, (x - a) / (b - a))); }
 // 0..1 membership. The scarf is a strong orange; skin is a paler, redder orange and the belt a darker one.
 // (There is no skin on the torso pieces, so the cowl can be matched loosely, its pale inner rim too.)
 const isCowl = (h, s, v) => ramp(23, 28, h) * ramp(62, 54, h) * ramp(0.46, 0.56, s) * ramp(0.4, 0.52, v);
+// On the result card's poses it is a redder, deeper orange. Only its saturation tells it from skin and hair there, and its place from the belt.
+const isOopsCowl = (h, s, v) => ramp(11, 15, h) * ramp(44, 38, h) * ramp(0.62, 0.7, s) * ramp(0.24, 0.36, v);
+// ... and her jacket there is a cooler green.
+const isOopsJacket = (h, s, v) => ramp(42, 54, h) * ramp(190, 178, h) * ramp(0.05, 0.1, s);
 // The jacket is a muted sage green; nothing else on her is green.
 const isJacket = (h, s, v) => ramp(47, 53, h) * ramp(150, 140, h) * ramp(0.14, 0.2, s);
 
 /**
  * Builds a grey mask of the pixels `test` accepts. With `seed` ([x, y] in pixels) only the connected
- * patch nearest the seed is kept (the scarf at her neck, not the belt). `maxY` (0..1) limits the region.
+ * patch nearest the seed is kept (the scarf at her neck, not the belt). `maxY` (0..1) limits the region, and so does `box` (left, top, right, bottom in pixels).
  */
-function recolourMask(img, test, { seed = null, maxY = 1 } = {}) {
+function recolourMask(img, test, { seed = null, maxY = 1, box = null } = {}) {
   const { width: W, height: H, data } = img;
   const m = new Float32Array(W * H), val = new Float32Array(W * H);
   for (let p = 0; p < W * H; p++) {
     if (data[p * 4 + 3] < 8 || Math.floor(p / W) > H * maxY) continue;
+    if (box && (p % W < box[0] || p % W > box[2] || Math.floor(p / W) < box[1] || Math.floor(p / W) > box[3])) continue;
     const [h, s, v] = hsv(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
     m[p] = test(h, s, v); val[p] = v;
   }
@@ -977,7 +1035,7 @@ function recoloured(img, mask, [r, g, b]) {
   return out;
 }
 
-if (want('masks') || !only.length) {
+if (want('masks') || want('oops') || !only.length) {
   console.log('masks');
   const JOBS = [
     ['part_torso', 'scarf', isCowl, { seed: [80, 30], maxY: 0.4 }],
@@ -986,6 +1044,9 @@ if (want('masks') || !only.length) {
     ['part_forearm', 'jacket', isJacket, {}],
     ['part_torso_front', 'scarf', isCowl, { seed: [90, 40], maxY: 0.4 }],
     ['part_torso_front', 'jacket', isJacket, {}],
+    // (inside the ice her jacket is blue, and stays as it was painted)
+    ...Object.entries(oopsScarf).flatMap(([name, where]) => [[name, 'scarf', isOopsCowl, where], ...(name === 'oops_frozen' ? [] : [[name, 'jacket', isOopsJacket, {}]])]),
+    ...(oopsScarf.oops_squashed ? [['oops_flag', 'jacket', isOopsJacket, {}]] : []),
   ];
   const tests = { scarf: [196, 48, 62], jacket: [126, 74, 146] };
   const reviewed = {};

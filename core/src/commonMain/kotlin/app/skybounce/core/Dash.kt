@@ -97,9 +97,47 @@ object Dash {
         keepsakesOwned = -1,
     )
 
+    /**
+     * The part of the sky she is in: what the result card shows her failing at when the clock runs out. A puzzle
+     * has its cloud and the empty levels above it. The shower it hails over is the hail's only if a stone hit her there:
+     * otherwise it is a meteor shower like the others. Being caught, or crushed, says where a turn ended by itself.
+     */
+    fun placeOf(run: Run): DashPlace {
+        val level = run.levelAt(run.player.y)
+        val cloud = (level downTo max(0, level - run.cfg.liftGapMax + 1)).firstOrNull { run.liftCloud(it) }
+        if (cloud != null && (cloud == level || run.liftGapAt(level))) return if (run.seesawCloud(cloud)) DashPlace.Seesaw else DashPlace.Launchers
+        val piece = run.pieceAt(level)
+        val place = if (piece < 0) DashPlace.Trampolines else placeOf(run.pieceKind(piece), level)
+        return if (place == DashPlace.Hail && run.hailStruck != HAIL.top) DashPlace.Meteors else place
+    }
+
+    private fun placeOf(kind: SetPiece, level: Int): DashPlace = when (kind) {
+        SetPiece.Balloons -> DashPlace.Balloons
+        SetPiece.Meteors -> if (level in HAIL.floor..HAIL.top) DashPlace.Hail else DashPlace.Meteors
+        SetPiece.Hoops, SetPiece.Slings -> DashPlace.Hoops
+        SetPiece.Thermal -> DashPlace.Trampolines
+    }
+
+    /** What there is to reach on the [COURSE] and the height it begins at, in metres, from the ground up. */
+    val SIGHTS: List<Pair<DashPlace, Int>> by lazy {
+        val c = Config()
+        val at = COURSE.map { placeOf(it.kind, it.offset) to it.offset } +
+            KEEPER_FIELDS.map { DashPlace.Keeper to COURSE[it].offset - KEEPER_RUN_UP } +
+            listOf(LAUNCHERS to DashPlace.Launchers, SEESAW to DashPlace.Seesaw).map { (k, place) -> place to COURSE[k].let { it.offset + it.levels - 1 } }
+        at.sortedBy { it.second }.map { (place, level) -> place to jsRound(level * c.gap / c.unitsPerMeter) }
+    }
+    /** Where the last section of the [COURSE] ends, in metres. */
+    val TOP: Int by lazy { Config().let { c -> jsRound(COURSE.last().let { it.offset + it.levels } * c.gap / c.unitsPerMeter) } }
+
+    /** The next thing on the course above [score] metres and how much further up it is, or null above the last. */
+    fun next(score: Int): Pair<DashPlace, Int>? = SIGHTS.firstOrNull { it.second > score }?.let { it.first to it.second - score }
+
     /** Whole seconds left on the clock, as it is shown: 90 at the start, 0 when the turn is over. */
     fun secondsLeft(time: Double): Int = kotlin.math.ceil(max(0.0, SECONDS - time) - 1e-9).toInt()
 }
+
+/** The parts of the Dash's course a turn can end in: the plain [Trampolines] are everything between the others. */
+enum class DashPlace { Trampolines, Balloons, Meteors, Hail, Hoops, Launchers, Keeper, Seesaw }
 
 /**
  * What she hangs over after a fall in the Dash: a trampoline, or a balloon, hoop, body or rock where
@@ -157,7 +195,7 @@ class DashCatch {
     }
 }
 
-/** One line of the Dash's leaderboard: three initials and a height in metres. */
+/** One line of the Dash's leaderboard: two or three initials and a height in metres. */
 class DashEntry(val name: String, val score: Int)
 
 /**
@@ -191,11 +229,12 @@ class DashBoard {
 
     companion object {
         const val SIZE = 10
+        /** Initials are this many letters: two or three. */
+        const val NAME_SHORTEST = 2
         const val NAME_LENGTH = 3
 
-        /** Initials as they are kept: exactly three of A to Z, padded with A. */
-        fun cleanName(name: String): String =
-            name.uppercase().filter { it in 'A'..'Z' }.take(NAME_LENGTH).padEnd(NAME_LENGTH, 'A')
+        /** Initials as they are kept: the first three of A to Z in [name], and nothing added to a shorter one. */
+        fun cleanName(name: String): String = name.uppercase().filter { it in 'A'..'Z' }.take(NAME_LENGTH)
 
         /** Never throws: anything unreadable is left out. */
         fun decode(text: String?): DashBoard {
@@ -204,8 +243,9 @@ class DashBoard {
             for (part in text.split(',')) {
                 val f = part.split(':')
                 val score = f.getOrNull(1)?.toIntOrNull() ?: continue
-                if (f[0].isEmpty() || score <= 0) continue
-                board.entries += DashEntry(cleanName(f[0]), score)
+                val name = cleanName(f[0])
+                if (name.length < NAME_SHORTEST || score <= 0) continue
+                board.entries += DashEntry(name, score)
             }
             board.entries.sortByDescending { it.score } // (stable: equal heights keep their order)
             while (board.entries.size > SIZE) board.entries.removeAt(board.entries.size - 1)

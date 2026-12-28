@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Density
 import app.skybounce.core.PickupKind
 import app.skybounce.core.BedType
 import app.skybounce.core.Dash
+import app.skybounce.core.DashPlace
 import app.skybounce.core.RunStatus
 import app.skybounce.core.SetPiece
 import app.skybounce.core.TutorialStep
@@ -608,7 +609,7 @@ private fun boardCheck(out: File) {
         // letters begun are somebody's: that turn is kept
         turn(); controller.typeInitial('M'); controller.typeInitial('O')
         controller.back()
-        check(controller.board.entries.map { it.name } == listOf("MOA")) { "after two letters and going back: ${controller.board.encode()}" }
+        check(controller.board.entries.map { it.name } == listOf("MO")) { "after two letters and going back: ${controller.board.encode()}" }
         // and a turn can be left off on purpose
         turn(); controller.skipInitials(); run(10, auto = false); save("board_1_skipped")
         check(controller.board.entries.size == 1 && controller.entryPlayer < 0) { "a skipped turn is on the board: ${controller.board.encode()}" }
@@ -853,6 +854,90 @@ private fun huntShots(out: File) {
 }
 
 /** The 90-Second Dash: its start screen, the count, a turn, the result and initials, the ghost, two players, and a stand's start. */
+/**
+ * The Dash's result card for a turn that ended in each part of the course: its comic scene at eight moments of its
+ * loop, one row to a scene (`oops_scenes`), and whole cards on the screens that have the least and the most room.
+ */
+private fun oopsShots(out: File, only: List<String>?) {
+    fun level(k: Int, up: Int) = Dash.COURSE[k].offset + up
+    val ends = listOf(
+        DashPlace.Trampolines to 22, DashPlace.Balloons to level(0, 3), DashPlace.Meteors to level(1, 4), DashPlace.Launchers to level(Dash.LAUNCHERS, 9),
+        DashPlace.Seesaw to level(Dash.SEESAW, 12), DashPlace.Keeper to level(3, 2), DashPlace.Hail to level(4, 5), DashPlace.Hoops to level(2, 3),
+    )
+    /** Puts [c] on [level], with the clock about to run out, or the Keeper or the seesaw's rock about to have her. */
+    fun put(c: GameController, place: DashPlace, level: Int) = c.run.run {
+        val his = Dash.COURSE[Dash.KEEPER_FIELDS[0]].offset - Dash.KEEPER_RUN_UP
+        configure(Dash.config(c.dashWorld).copy(startLevel = if (place == DashPlace.Keeper) his else level)); start()
+        peak = (cfg.startLevel + 0.4) * cfg.gap / cfg.unitsPerMeter
+        if (place == DashPlace.Seesaw) seesaws.single().let {
+            it.rockFly = true; it.rockV = -200.0; it.rockH = 120.0
+            player.x = it.x + it.rockSide * cfg.seesawRockAt * cfg.seesawHalf; player.y = -it.level * cfg.gap - 80.0; player.vx = 0.0; player.vy = 0.0
+        } else if (place != DashPlace.Keeper) time = (Dash.SECONDS - 0.03) * cfg.tempo
+        if (place == DashPlace.Hail) hailStruck = Dash.HAIL.top
+    }
+    fun Shot.finish(vararg at: Pair<DashPlace, Int>) {
+        controller.playRace(at.size); skip(240, auto = false)
+        val halves = listOfNotNull(controller, controller.rival)
+        for ((half, e) in halves.zip(at.toList())) put(half, e.first, e.second)
+        var frames = 0
+        while (controller.overlay !is Overlay.DashOver) {
+            // (she stays over the trampoline she is on until he comes)
+            for ((half, e) in halves.zip(at.toList())) if (e.first == DashPlace.Keeper) half.run.let { r -> r.platforms.firstOrNull { it.i == r.cfg.startLevel }?.let { bed -> if (!r.held && r.status == RunStatus.Playing) r.player.x = bed.x } }
+            controller.frame(1.0 / 60)
+            check(frames++ < 60 * 30) { "a turn at ${at.toList()} did not end: ${controller.run.status}" }
+        }
+    }
+    fun full(c: GameController) = repeat(10) { c.board.add("TOP", 1900 - it) }
+    fun want(card: String) = only == null || "oops" in only || "oopscards" in only || "oops$card" in only
+    if (only == null || "oops" in only || "oopsscenes" in only) {
+        val cols = 8; val w = 372; val h = 210
+        val sheet = Surface.makeRasterN32Premul(cols * w, ends.size * h)
+        for ((row, e) in ends.withIndex()) Shot(out, 390, 844, touch = true, density = 1f, profile = { if (row % 2 == 1) { jackets = 0b111111; scarves = 0b11111111; jacket = 3; scarf = 2 } }).apply {
+            full(controller); finish(e); run(6, auto = false)
+            repeat(cols) { col -> run(if (col == 0) 24 else 34, auto = false); frame(auto = false).let { sheet.canvas.drawImageRect(it, Rect.makeXYWH(9f, SCENE_TOP, w.toFloat(), h.toFloat()), Rect.makeXYWH(col * w.toFloat(), row * h.toFloat(), w.toFloat(), h.toFloat())) } }
+            println("${e.first}: ended at ${controller.racePlace}, ${controller.run.score} m, zone ${controller.raceZone}")
+            check(controller.racePlace == e.first) { "a turn that ended at ${e.first} shows ${controller.racePlace}" }
+            close()
+        }
+        File(out, "oops_scenes.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+    // one scene alone, closely, in colours of its own: the seesaw from where the rock rolls off, or the trampoline
+    for ((name, e, from) in listOf(Triple("splat", ends[4], 136), Triple("worn", ends[0], 6))) if (only != null && "oops$name" in only) {
+        val cols = 6; val rows = 5; val w = 372; val h = 210
+        val sheet = Surface.makeRasterN32Premul(cols * w, rows * h)
+        Shot(out, 390, 844, touch = true, density = 1f, profile = { jackets = 0b111111; scarves = 0b11111111; jacket = 3; scarf = 2 }).apply {
+            full(controller); finish(e); run(from, auto = false)
+            repeat(cols * rows) { k -> run(6, auto = false); frame(auto = false).let { sheet.canvas.drawImageRect(it, Rect.makeXYWH(9f, SCENE_TOP, w.toFloat(), h.toFloat()), Rect.makeXYWH(k % cols * w.toFloat(), k / cols * h.toFloat(), w.toFloat(), h.toFloat())) } }
+            close()
+        }
+        File(out, "oops_$name.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+    if (want("plain")) Shot(out, 1280, 800, touch = false).apply { finish(ends[0]); run(150, auto = false); save("oops_plain"); close() }
+    // the shower it hails over, hit by a stone in it and not: two endings
+    if (only == null || "oops" in only || "oopshail" in only) for (hit in listOf(true, false)) Shot(out, 390, 844, touch = true).apply {
+        full(controller); controller.playRace(1); skip(240, auto = false)
+        put(controller, DashPlace.Hail, ends[6].second); if (!hit) controller.run.hailStruck = -1
+        skip(60 * 5, auto = false, until = { controller.overlay is Overlay.DashOver }); run(130, auto = false); save("oops_hail_${if (hit) "hit" else "missed"}")
+        check(controller.racePlace == if (hit) DashPlace.Hail else DashPlace.Meteors) { "hit $hit, and the card shows ${controller.racePlace}" }
+        close()
+    }
+    run {
+        for ((name, size) in listOf("phone" to (390 to 844), "small" to (340 to 640), "wide" to (1280 to 800), "land" to (844 to 390), "tablet" to (820 to 1180))) if (want(name)) Shot(out, size.first, size.second, touch = name != "wide").apply {
+            finish(ends[4]); run(130, auto = false); save("oops_${name}_initials")
+            controller.typeInitial('M'); controller.typeInitial('O'); run(5, auto = false)
+            controller.confirmInitials(); run(20, auto = false); save("oops_${name}_board")
+            close()
+        }
+        if (want("two")) Shot(out, 1280, 800, touch = false).apply {
+            finish(ends[1], ends[7]); run(130, auto = false); save("oops_two_initials")
+            while (controller.entryPlayer >= 0) { "PL".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
+            run(20, auto = false); save("oops_two_board"); close()
+        }
+    }
+}
+/** Where the scene is on the card of a 390 x 844 phone, for the sheet of all of them. */
+private const val SCENE_TOP = 128f
+
 private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
         run(10, auto = false); save("dash_0_menu")
@@ -860,7 +945,7 @@ private fun dashShots(out: File) {
         controller.open(Screen.Dash); run(10, auto = false); save("dash_1_start_touch")
         controller.playRace(1); run(60, auto = false); save("dash_2_count")
         skip(60 * 30); save("dash_3_turn")
-        skip(60 * 90, until = { controller.overlay is Overlay.DashOver }); run(10, auto = false); save("dash_4_initials")
+        skip(60 * 90, until = { controller.overlay is Overlay.DashOver }); run(130, auto = false); save("dash_4_initials")
         println("dash 1p: ${controller.overlay}, entry ${controller.entryPlayer}, time ${controller.run.time}")
         "MOF".forEach { controller.typeInitial(it) }; run(5, auto = false); save("dash_5_typed")
         controller.confirmInitials(); run(10, auto = false); save("dash_6_board")
@@ -920,7 +1005,7 @@ private fun dashShots(out: File) {
             input(); controller.frame(1.0 / 60)
         }
         both(60 * 25); run(8); save("dash2_2_turn")
-        both(60 * 90); run(10, auto = false); save("dash2_3_result")
+        both(60 * 90); run(130, auto = false); save("dash2_3_result")
         println("dash 2p: ${controller.overlay}, entry ${controller.entryPlayer}, queue places ${controller.places.toList()}")
         while (controller.entryPlayer >= 0) { "PL".forEach { controller.typeInitial(it) }; controller.confirmInitials() }
         run(10, auto = false); save("dash2_4_board")
@@ -1457,6 +1542,7 @@ fun main(args: Array<String>) {
     if (only != null && "keys" in only) keyCheck(out)
     if (only != null && "board" in only) boardCheck(out)
     if (only == null || "dash" in only) dashShots(out)
+    if (only == null || only.any { it.startsWith("oops") }) oopsShots(out, only)
     if (only == null || "dash" in only || "hold" in only) holdCheck(out)
     if (only == null || "dash" in only || "hunt" in only) huntShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
