@@ -116,6 +116,7 @@
             }
         }
         lines.push(window.__skyBuild + ", " + window.__skyMemory());
+        lines.push("offline play: " + window.__skyOffline);
         lines.push("game: " + (window.__skyStat || "has not reported"));
         if (logs.length) lines.push(logs.join("\n"));
         text.textContent = lines.join("\n");

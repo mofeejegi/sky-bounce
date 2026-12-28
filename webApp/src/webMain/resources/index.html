@@ -264,5 +264,42 @@
             document.body.appendChild(script);
         })();
     </script>
+    <script>
+        // Has the browser keep the whole game, so that it opens and plays with no network from the next load on (sw.js).
+        // It waits until the game is up and nothing has arrived for a while: by then the browser has nearly every file
+        // already, and keeping them asks for next to nothing more. Not for a development build, whose files have no
+        // versions on their addresses, nor for a game inside another site's page.
+        (function () {
+            var workers = navigator.serviceWorker;
+            window.__skyOffline = workers && workers.controller ? "ready" : "not kept";
+            if (!window.__skyArt || !workers || window.top !== window) return;
+            var last = Date.now(), tries = 0;
+            try { new PerformanceObserver(function () { last = Date.now(); }).observe({ type: "resource" }); } catch (e) {}
+            var wait = setInterval(function () {
+                if (document.querySelector(".boot") || Date.now() - last < 4000) return;
+                clearInterval(wait);
+                keep();
+            }, 1000);
+            function keep() {
+                workers.register("sw.js").then(function (reg) {
+                    // what is there already may be an older version's; with no network to ask, it is what there is
+                    return (reg.installing ? Promise.resolve() : reg.update().catch(function () {})).then(function () { follow(reg.installing); });
+                }).catch(function (e) { again(e.message); });
+            }
+            function follow(worker) {
+                if (!worker) { window.__skyOffline = "ready"; return; }
+                window.__skyOffline = "keeping";
+                worker.onstatechange = function () {
+                    if (worker.state === "activated") { window.__skyOffline = "ready"; worker.onstatechange = null; }
+                    // some of the files did not arrive: those that did are kept, and the rest are asked for again
+                    else if (worker.state === "redundant") again("some files did not arrive");
+                };
+            }
+            function again(why) {
+                window.__skyOffline = "not kept: " + why;
+                if (++tries < 5) setTimeout(keep, 20000 * tries);
+            }
+        })();
+    </script>
 </body>
 </html>

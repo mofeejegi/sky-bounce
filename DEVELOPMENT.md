@@ -27,6 +27,20 @@ When a frame fails to draw, the plain site shows the same kind of strip by itsel
 
 The decoded pictures take about 190 MB of memory. On the web they are not all sent to the graphics card in the first frames, as they are elsewhere: with their smaller copies they come to about 290 MB, more than the graphics engine keeps. `Textures` (`Renderer.kt`) sends what the zone she is in and the next one use, ahead of time. Memory use is untested on a low-memory phone's browser, where it sends less (`sparing`).
 
+### Playing with no network
+
+After one visit online the game opens, plays and shows its leaderboard window with no network, for a stand without Wi-Fi. `sw.js` (a service worker) does it: once the game is up and nothing has arrived for four seconds, `index.html` has it keep every file of the build. By then the browser has nearly all of them, so this adds about 25 KB to a first visit. A browser that needs the JavaScript build keeps that one instead of the WebAssembly one. Nothing is kept in a development build, or inside another site's page (itch.io).
+
+A kept game must not turn into an old one or a mix of two:
+
+- **The page is asked of the network first, every time.** The kept page is only for when there is no answer within four seconds, or an error, so a new deploy shows on the next load.
+- **Every other file has its contents' version on its address**, written by the last step of the web build. A page can only name the files of its own build.
+- **Each file is checked against the build's list (SHA-256) before it is kept**, and the kept copy is used only when it is complete. A visit in the middle of a deploy keeps nothing and tries again.
+
+To set up a stand: open <https://skybounce.app/?cloud9&debug> online, wait until the panel says `offline play: ready`, then open the game without `&debug`. Do it again after a deploy. The browser must not be a private window, and clearing its site data removes the game and its boards. Reloading with Shift held steps over the kept copy: with no network Chrome then shows its error page for about a second, tries again by itself and finds the game. Other browsers may stay on the error page until an ordinary reload.
+
+Checked on 28 December 2026 against a local copy of the site with its server switched off: in Chrome a reload, a whole 90-second turn, its initials, the leaderboard window following it, and the same board after Chrome was quit and started again; the JavaScript build; and one build replaced by the next, with every file loaded compared with its own build. In Safari on a simulated iPhone (iOS 26.5), only that the Dash's start screen opens. With the kept copy a normal load took as long as without it (2.0 s both, middle of six). Published the same day, and checked on the live site in Chrome: a visitor from before the change got the new version on the next load and kept their board, and the game then opened with the site out of reach. Not tried: a real phone, Firefox, desktop Safari.
+
 ### Smooth from the first second
 
 Three things used to hold up a frame in a browser, and none of them shows in an average of frames per second:
