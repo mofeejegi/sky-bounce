@@ -304,6 +304,8 @@ class DashTest {
         assertEquals(1, Dash.secondsLeft(89.5))
         assertEquals(0, Dash.secondsLeft(90.0))
         assertEquals(0, Dash.secondsLeft(105.0))
+        assertEquals(10, Dash.secondsLeft(0.0, Dash.TRY_SECONDS))
+        assertEquals(0, Dash.secondsLeft(10.0, Dash.TRY_SECONDS))
     }
 
     @Test fun theBoardKeepsTheTenBestInOrder() {
@@ -347,16 +349,6 @@ class DashTest {
         assertEquals(DashPlace.Meteors, at(spec[6].offset + 3))
         // every part of the sky a turn can end in is somewhere on the course (the Keeper ends one by himself)
         assertEquals(DashPlace.entries.toSet() - DashPlace.Keeper, (0..175).map { at(it) }.toSet())
-    }
-
-    @Test fun theNextThingOnTheCourseIsTheNearestAboveHer() {
-        assertEquals(DashPlace.Balloons to 81, Dash.next(0))
-        assertEquals(DashPlace.Keeper to 759 - 700, Dash.next(700))
-        assertEquals(DashPlace.Seesaw, Dash.next(1000)?.first)
-        assertEquals(DashPlace.Hail, Dash.next(1100)?.first)
-        assertNull(Dash.next(1978), "nothing new above the last shower")
-        assertEquals(1978, Dash.TOP)
-        assertTrue(Dash.SIGHTS.zipWithNext().all { (a, b) -> a.second < b.second })
     }
 
     @Test fun theBoardIsSavedAndReadBack() {

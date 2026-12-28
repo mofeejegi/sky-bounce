@@ -1,6 +1,5 @@
 package app.skybounce.ui
 
-import app.skybounce.core.Dash
 import app.skybounce.core.DashPlace
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,13 +24,5 @@ class DashWordsTest {
         assertEquals("Time ran out at the seesaw.", DashWords.ended(DashPlace.Seesaw, -1))
         assertEquals("Time ran out after the hail hit you.", DashWords.ended(DashPlace.Hail, -1))
         assertEquals("Caught by the Keeper with 0 s left.", DashWords.ended(DashPlace.Keeper, 0))
-    }
-
-    @Test fun thereIsAlwaysSomethingToTryFor() {
-        val (place, at) = Dash.SIGHTS.first { it.first == DashPlace.Seesaw }
-        assertEquals(DashPlace.Seesaw, place)
-        assertEquals("So close! Only 20 m to the seesaw.", DashWords.ahead(at - 20))
-        assertEquals("You climbed the whole course!", DashWords.ahead(Dash.TOP))
-        for (score in 0..2500) DashWords.ahead(score).let { assertTrue(it.isNotBlank() && " 0 m" !in it && "-" !in it, "$score m: $it") }
     }
 }

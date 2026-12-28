@@ -1,0 +1,12 @@
+A sheet of five separate pieces for skeletal 2D animation of the woman in the FIRST reference image, painted in exactly the same style, colours and lighting. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024. Each piece stands alone with generous empty magenta space all round it; nothing touches anything else.
+
+TOP ROW, three pieces, evenly spaced: three different poses of HER RIGHT HAND, the hand at the end of the forearm in the first reference: the same slim natural hand, the same warm skin colour, the same soft painting. Paint only the bare hand and a short piece of wrist: no sleeve, no cuff. In all three the WRIST IS AT THE TOP, cut off cleanly and level, and the hand points down. All three are the same size as each other and large: each about 300 pixels high. Correct anatomy: four fingers and one thumb, the thumb on the RIGHT-hand side.
+1. FIST: closed firmly as if gripping a thin rope or rail: four fingers curled in, knuckles showing, the thumb folded across them.
+2. SPLAYED: wide open in surprise, all five fingers stretched stiffly and spread far apart.
+3. PRESSING DOWN: bent back at the wrist, the palm lying flat on a level surface (not shown), seen from the side: the wrist comes straight down from the top, and the flat hand points horizontally to the RIGHT with its fingers together.
+
+BOTTOM ROW, two pieces:
+4. LEFT HALF - A TINY PARASOL, open, seen exactly from the side and standing upright: a small shallow scalloped canopy in broad cream and amber-gold panels with a little patch sewn on it, a thin straight wooden stick below it and a small curved handle at the bottom. Charming, a little battered, and obviously far too small to be of any use. About 330 pixels high.
+5. RIGHT HALF - AN EMPTY BALLOON: the burst green and cream striped hot-air balloon cloth of the SECOND reference image (the piece in the middle of it), the same stripes, the same amber scalloped trim, now with all its air gone: a limp, empty, wrinkled length of cloth hanging straight down like a wet towel, gathered into a small bunch at the very TOP where it is being held (do not paint a hand), wider and ragged at the bottom. About 420 pixels high and 200 wide.
+
+No text, labels, numbers, arrows, motion lines or guide lines. Do not use magenta or hot pink anywhere on the pieces.

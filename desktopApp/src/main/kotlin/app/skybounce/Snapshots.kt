@@ -901,16 +901,29 @@ private fun oopsShots(out: File, only: List<String>?) {
         }
         File(out, "oops_scenes.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
     }
-    // one scene alone, closely, in colours of its own: the seesaw from where the rock rolls off, or the trampoline
-    for ((name, e, from) in listOf(Triple("splat", ends[4], 136), Triple("worn", ends[0], 6))) if (only != null && "oops$name" in only) {
-        val cols = 6; val rows = 5; val w = 372; val h = 210
-        val sheet = Surface.makeRasterN32Premul(cols * w, rows * h)
-        Shot(out, 390, 844, touch = true, density = 1f, profile = { jackets = 0b111111; scarves = 0b11111111; jacket = 3; scarf = 2 }).apply {
-            full(controller); finish(e); run(from, auto = false)
-            repeat(cols * rows) { k -> run(6, auto = false); frame(auto = false).let { sheet.canvas.drawImageRect(it, Rect.makeXYWH(9f, SCENE_TOP, w.toFloat(), h.toFloat()), Rect.makeXYWH(k % cols * w.toFloat(), k / cols * h.toFloat(), w.toFloat(), h.toFloat())) } }
+    // one scene alone, closely and all the way round, twelve moments to a sheet: `only=oops:Seesaw`, or `oops:Seesaw:3:200` for every third sixtieth of a second from the 200th
+    for ((place, level) in ends) for (ask in only.orEmpty()) if (ask.startsWith("oops:$place")) {
+        val (every, from) = ask.split(":").drop(2).map { it.toInt() }.let { (it.getOrNull(0) ?: 12) to (it.getOrNull(1) ?: 0) }
+        val cols = 3; val rows = 4; val w = 372 * 2; val h = 210 * 2
+        Shot(out, 390, 844, touch = true, density = 2f, profile = { if (place.ordinal % 2 == 0) { jackets = 0b111111; scarves = 0b11111111; jacket = 3; scarf = 2 } }).apply {
+            full(controller); finish(place to level); run(from, auto = false)
+            for (part in 1..(60 * 9 / (every * cols * rows)).coerceIn(1, if (from > 0) 1 else 4)) {
+                val sheet = Surface.makeRasterN32Premul(cols * w, rows * h)
+                repeat(cols * rows) { k -> frame(auto = false).let { sheet.canvas.drawImageRect(it, Rect.makeXYWH(18f, SCENE_TOP * 2f, w.toFloat(), h.toFloat()), Rect.makeXYWH(k % cols * w.toFloat(), k / cols * h.toFloat(), w.toFloat(), h.toFloat())) }; run(every - 1, auto = false) }
+                File(out, "oops_${place}_${if (from > 0) "from$from" else part}.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+            }
             close()
         }
-        File(out, "oops_$name.png").writeBytes(sheet.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+    // the same as a film, thirty pictures a second for nine seconds: `only=oopsfilm:Seesaw`
+    for ((place, level) in ends) if (only != null && "oopsfilm:$place" in only) Shot(out, 390, 844, touch = true, density = 2f, profile = { if (place.ordinal % 2 == 0) { jackets = 0b111111; scarves = 0b11111111; jacket = 3; scarf = 2 } }).apply {
+        val to = File(out, "oopsfilm_$place").apply { deleteRecursively(); mkdirs() }; val one = Surface.makeRasterN32Premul(744, 420)
+        full(controller); finish(place to level); run(12, auto = false)
+        repeat(270) { k ->
+            one.canvas.drawImageRect(frame(auto = false), Rect.makeXYWH(18f, SCENE_TOP * 2f, 744f, 420f), Rect.makeXYWH(0f, 0f, 744f, 420f)); run(1, auto = false)
+            File(to, "${k.toString().padStart(3, '0')}.png").writeBytes(one.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        }
+        close()
     }
     if (want("plain")) Shot(out, 1280, 800, touch = false).apply { finish(ends[0]); run(150, auto = false); save("oops_plain"); close() }
     // the shower it hails over, hit by a stone in it and not: two endings
@@ -936,7 +949,7 @@ private fun oopsShots(out: File, only: List<String>?) {
     }
 }
 /** Where the scene is on the card of a 390 x 844 phone, for the sheet of all of them. */
-private const val SCENE_TOP = 128f
+private const val SCENE_TOP = 137f
 
 private fun dashShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {

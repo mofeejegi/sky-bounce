@@ -297,17 +297,22 @@ fun rememberGameArt(): GameArt {
     )
     val oops = OopsArt(
         mapOf(
-            DashPlace.Seesaw to OopsPose(imageResource(Res.drawable.oops_squashed), imageResource(Res.drawable.oops_squashed_scarf), imageResource(Res.drawable.oops_squashed_jacket)),
-            DashPlace.Balloons to OopsPose(imageResource(Res.drawable.oops_dragged), imageResource(Res.drawable.oops_dragged_scarf), imageResource(Res.drawable.oops_dragged_jacket)),
             DashPlace.Meteors to OopsPose(imageResource(Res.drawable.oops_bored), imageResource(Res.drawable.oops_bored_scarf), imageResource(Res.drawable.oops_bored_jacket)),
             DashPlace.Hail to OopsPose(imageResource(Res.drawable.oops_frozen), imageResource(Res.drawable.oops_frozen_scarf), null),
-            DashPlace.Hoops to OopsPose(imageResource(Res.drawable.oops_stuck), imageResource(Res.drawable.oops_stuck_scarf), imageResource(Res.drawable.oops_stuck_jacket)),
-            DashPlace.Launchers to OopsPose(imageResource(Res.drawable.oops_headfirst), imageResource(Res.drawable.oops_headfirst_scarf), imageResource(Res.drawable.oops_headfirst_jacket)),
             DashPlace.Keeper to OopsPose(imageResource(Res.drawable.oops_sulk), imageResource(Res.drawable.oops_sulk_scarf), imageResource(Res.drawable.oops_sulk_jacket)),
             DashPlace.Trampolines to OopsPose(imageResource(Res.drawable.oops_worn), imageResource(Res.drawable.oops_worn_scarf), imageResource(Res.drawable.oops_worn_jacket)),
         ),
-        hat = imageResource(Res.drawable.oops_hat), keeper = imageResource(Res.drawable.oops_keeper), popped = imageResource(Res.drawable.oops_popped),
-        flag = imageResource(Res.drawable.oops_flag), flagJacket = imageResource(Res.drawable.oops_flag_jacket),
+        keeper = imageResource(Res.drawable.oops_keeper), popped = imageResource(Res.drawable.oops_popped),
+        heads = listOf(
+            imageResource(Res.drawable.oops_head_yell), imageResource(Res.drawable.oops_head_strain), imageResource(Res.drawable.oops_head_dazed),
+            imageResource(Res.drawable.oops_head_uhoh), imageResource(Res.drawable.oops_head_wince), imageResource(Res.drawable.oops_head_fedup),
+        ),
+        // (how tall each is follows from its wrist, which is as thick as the end of her forearm; art/build.mjs prints it and the joint)
+        hands = listOf(
+            Piece(imageResource(Res.drawable.oops_fist), 5.4f, 0.568f, 0.195f), Piece(imageResource(Res.drawable.oops_splayed), 6.9f, 0.494f, 0.153f),
+            Piece(imageResource(Res.drawable.oops_flat), 5.1f, 0.139f, 0.209f),
+        ),
+        blink = imageResource(Res.drawable.oops_blink), parasol = imageResource(Res.drawable.oops_parasol), limp = imageResource(Res.drawable.oops_limp),
     )
     // imageResource returns the same bitmap once loaded, so the art is built once and then reused
     return remember(poses, beds, brokenBeds, pickups, clouds, backgrounds, parts.all, star, bigStar, rankIcon, journalIcon, planets, keepsakes, gate, hotAir, hoop, thumb, tiltPhone, sights, birds[0], birds[1], birds[2], slings, meteors, hail, mist, ice, keeper.all, launcher, chargeArcs, seesaw, oops.all) {

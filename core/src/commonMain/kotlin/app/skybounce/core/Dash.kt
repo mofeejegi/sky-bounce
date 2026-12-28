@@ -14,6 +14,8 @@ import kotlin.math.roundToInt
  */
 object Dash {
     const val SECONDS = 90.0
+    /** How long a try-out turn lasts (the web's `?try=` link), so that the end of each part of the course is soon seen. */
+    const val TRY_SECONDS = 10.0
     /** The count before a turn starts, in seconds: time to find the keys. */
     const val COUNTDOWN = 3.0
     /** How many levels she may fall before she is carried back up. */
@@ -118,22 +120,8 @@ object Dash {
         SetPiece.Thermal -> DashPlace.Trampolines
     }
 
-    /** What there is to reach on the [COURSE] and the height it begins at, in metres, from the ground up. */
-    val SIGHTS: List<Pair<DashPlace, Int>> by lazy {
-        val c = Config()
-        val at = COURSE.map { placeOf(it.kind, it.offset) to it.offset } +
-            KEEPER_FIELDS.map { DashPlace.Keeper to COURSE[it].offset - KEEPER_RUN_UP } +
-            listOf(LAUNCHERS to DashPlace.Launchers, SEESAW to DashPlace.Seesaw).map { (k, place) -> place to COURSE[k].let { it.offset + it.levels - 1 } }
-        at.sortedBy { it.second }.map { (place, level) -> place to jsRound(level * c.gap / c.unitsPerMeter) }
-    }
-    /** Where the last section of the [COURSE] ends, in metres. */
-    val TOP: Int by lazy { Config().let { c -> jsRound(COURSE.last().let { it.offset + it.levels } * c.gap / c.unitsPerMeter) } }
-
-    /** The next thing on the course above [score] metres and how much further up it is, or null above the last. */
-    fun next(score: Int): Pair<DashPlace, Int>? = SIGHTS.firstOrNull { it.second > score }?.let { it.first to it.second - score }
-
-    /** Whole seconds left on the clock, as it is shown: 90 at the start, 0 when the turn is over. */
-    fun secondsLeft(time: Double): Int = kotlin.math.ceil(max(0.0, SECONDS - time) - 1e-9).toInt()
+    /** Whole seconds left on the clock of a turn that lasts [length], as it is shown: 90 at the start, 0 when the turn is over. */
+    fun secondsLeft(time: Double, length: Double = SECONDS): Int = kotlin.math.ceil(max(0.0, length - time) - 1e-9).toInt()
 }
 
 /** The parts of the Dash's course a turn can end in: the plain [Trampolines] are everything between the others. */

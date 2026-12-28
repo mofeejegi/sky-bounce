@@ -777,6 +777,8 @@ class GameController(
     /** The count before a turn starts (3, 2, 1), or 0 once it is under way. */
     var raceCount by mutableIntStateOf(0)
         private set
+    /** How long a turn lasts, in seconds: ninety, or ten for a try-out (the web's `?try=` link). */
+    private val raceLength: Double get() = if (debugStart() >= 0) Dash.TRY_SECONDS else Dash.SECONDS
     /** Whole seconds left on the clock. */
     var raceSeconds by mutableIntStateOf(Dash.SECONDS.toInt())
         private set
@@ -847,7 +849,7 @@ class GameController(
         daily = false
         demo = false
         race = Race(players)
-        raceDone = false; raceOut = -1; outFor = 0f; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = Dash.SECONDS.toInt()
+        raceDone = false; raceOut = -1; outFor = 0f; raceWait = Dash.COUNTDOWN.toFloat(); raceCount = ceil(raceWait).toInt(); raceSeconds = raceLength.toInt()
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
         falls.reset()
         trace.clear()
@@ -905,7 +907,7 @@ class GameController(
             // two players: a turn lasts as long as either is still climbing, on the clock of whoever that is
             val clock = max(run.clock, other.run.clock)
             tellTime(clock)
-            if (clock >= Dash.SECONDS || (outSeen && other.outSeen)) { finishRace(); return }
+            if (clock >= raceLength || (outSeen && other.outSeen)) { finishRace(); return }
         } else if (outSeen && !guest) { finishRace(); return }
         if (run.status != RunStatus.Playing) return
         trace.record(run.clock, run.player.x, run.player.y)
@@ -918,13 +920,13 @@ class GameController(
         }
         if (other == null) {
             tellTime(run.clock)
-            if (run.clock >= Dash.SECONDS) finishRace()
+            if (run.clock >= raceLength) finishRace()
         }
     }
 
     /** Shows how long is left at [clock] seconds into a turn, with a tick for each of the last five. */
     private fun tellTime(clock: Double) {
-        val left = Dash.secondsLeft(clock)
+        val left = Dash.secondsLeft(clock, raceLength)
         if (left != raceSeconds) { raceSeconds = left; if (!guest && left in 1..5) sound.tap() }
     }
 
@@ -950,7 +952,7 @@ class GameController(
         if (raceDone) return
         raceDone = true
         // (with nobody left climbing the clock stays where it stopped)
-        if (max(run.clock, rival?.run?.clock ?: 0.0) >= Dash.SECONDS) raceSeconds = 0
+        if (max(run.clock, rival?.run?.clock ?: 0.0) >= raceLength) raceSeconds = 0
         raceZone = run.zoneId(run.levelAt(run.player.y))
         racePlace = if (raceOut < 0) Dash.placeOf(run) else if (scene.crushed) DashPlace.Seesaw else DashPlace.Keeper
         if (run.status == RunStatus.Playing) { run.togglePause(); stepper.reset() }
@@ -1260,7 +1262,7 @@ class GameController(
                     // (a mini-game is not banked, so it has no summary: it has a card of its own)
                     if (race != null) {
                         // the Keeper has her, or the rock came down on her: she keeps her height and loses the time that was left (see followRace)
-                        raceOut = Dash.secondsLeft(run.clock); outFor = 0f
+                        raceOut = Dash.secondsLeft(run.clock, raceLength); outFor = 0f
                         continue
                     }
                     val over: Overlay? = if (summary != null) Overlay.GameOver(summary) else mini?.let { Overlay.MiniOver(it, false, miniAt, miniBest(it), false) }

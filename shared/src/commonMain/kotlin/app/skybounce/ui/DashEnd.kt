@@ -78,7 +78,7 @@ import kotlin.math.sin
 
 private val Cheer = Color(0xFF27735A)
 
-/** What the Dash's result card says: how good the height is, how the turn ended, and what comes next. */
+/** What the Dash's result card says: how good the height is and how the turn ended. */
 internal object DashWords {
     /** From this height a turn is celebrated with confetti, wherever it comes on the board. */
     const val GREAT = 1000
@@ -109,23 +109,6 @@ internal object DashWords {
             DashPlace.Seesaw -> "at the seesaw."
             DashPlace.Keeper -> "with the Keeper behind you."
         }
-    }
-
-    private fun name(place: DashPlace): String = when (place) {
-        DashPlace.Trampolines -> "the next trampoline"
-        DashPlace.Balloons -> "the balloons"
-        DashPlace.Meteors -> "the meteors"
-        DashPlace.Hail -> "the hailstorm"
-        DashPlace.Hoops -> "the hoops"
-        DashPlace.Launchers -> "the launchers"
-        DashPlace.Seesaw -> "the seesaw"
-        DashPlace.Keeper -> "the Keeper"
-    }
-
-    /** Something to try for: the next part of the course above [score] metres. */
-    fun ahead(score: Int): String {
-        val (place, more) = Dash.next(score) ?: return if (score >= Dash.TOP) "You climbed the whole course!" else "Only ${Dash.TOP - score} m to the end of the course!"
-        return if (more <= 60) "So close! Only $more m to ${name(place)}." else "Next up: ${name(place)}, $more m higher."
     }
 
     /** The word stuck on the scene. */
@@ -169,7 +152,7 @@ private class Ending(val half: GameController, val player: Int, val score: Int, 
 
 /**
  * How a turn of the Dash ended: a comic scene of the part of the course it ended in, the height counting up, a word
- * for it and something to try for; initials for a turn that made the board, and the board with the new turn marked on
+ * for it; initials for a turn that made the board, and the board with the new turn marked on
  * it. In a wide window the ending is on the left (one for each player) and the board on the right.
  * With [held] it does not play: it stands still that far (0..1) into its entrance, for the rehearsal (`Rehearsal`).
  */
@@ -190,7 +173,7 @@ internal fun DashCard(o: Overlay.DashOver, controller: GameController, art: Game
         // (two players' scenes make one sound: the first one's)
         DashWords.sound(endings[0].look.place)?.let { (name, at) -> delay(at.toLong()); controller.sound.play(name, 0.55f) }
     }
-    val party = (set == null || held != null) && (o.scores.max() >= DashWords.GREAT || controller.places.any { it == 0 })
+    val party = (set == null || held != null) && o.scores.max() >= DashWords.GREAT
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val room = maxHeight
         // (a phone on its side has the width for both halves too, and not the height for one over the other)
@@ -269,14 +252,13 @@ private fun Both(endings: List<Ending>, art: GameArt, scene: Dp) {
     }
 }
 
-/** One player's height, a word for it, how the turn ended, what is next, and where it comes on the board. */
+/** One player's height, a word for it, how the turn ended, and where it comes on the board. */
 @Composable
 private fun ColumnScope.Result(e: Ending, controller: GameController, small: Boolean = false) {
     Praise(e, if (small) 17.sp else 25.sp)
     Counting(e, if (small) 32.sp else 52.sp)
     Line(DashWords.ended(e.look.place, e.half.raceOut), if (e.half.raceOut >= 0) Coral else Muted, small)
     if (small) return
-    Line(DashWords.ahead(e.score), Cheer)
     val place = controller.places[0]
     val board = controller.board
     val made = controller.entryPlayer == 0

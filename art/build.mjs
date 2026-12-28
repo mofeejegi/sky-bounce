@@ -207,6 +207,33 @@ if (want('parts') && have('parts_a')) {
 }
 
 // Her head and torso seen from straight in front, for the middle of a turn: two pieces in a row.
+const FRONT_EYES = { cx: [82, 142], half: 16.5, top: 117, bottom: 141, corner: 132, sag: 4.6 };
+/**
+ * The same head with its eyes closed, for the blink in a turn of the Dash's result card: the skin above and below each
+ * eye is drawn together over it, and a lash line laid along its lower lid.
+ */
+function closeEyes(img) {
+  const out = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  const { cx, half, top, bottom, corner, sag } = FRONT_EYES;
+  const at = (x, y, c) => img.data[(y * img.width + x) * 4 + c];
+  for (const mid of cx) for (let x = Math.ceil(mid - half); x <= mid + half; x++) {
+    const across = (x - mid) / half;
+    const edge = Math.min(1, (1 - Math.abs(across)) * 5); // (into the skin round it at the corners)
+    const lash = corner + sag * (1 - across * across);
+    const thick = 0.5 + 1.1 * (1 - across * across);
+    for (let y = top; y <= bottom; y++) {
+      const u = (y - top) / (bottom - top); const lid = y < lash ? 1 - 0.07 * (1 - Math.abs(across)) * Math.max(0, 1 - (lash - y) / 8) : 1;
+      const line = Math.max(0, Math.min(1, thick + 0.5 - Math.abs(y - lash))) * 0.92;
+      for (let c = 0; c < 3; c++) {
+        const skin = (at(x, top - 2, c) * (1 - u) + at(x, bottom + 1, c) * u) * lid;
+        const closed = skin * (1 - line) + [52, 31, 20][c] * line;
+        const i = (y * img.width + x) * 4 + c;
+        out.data[i] = img.data[i] * (1 - edge) + closed * edge;
+      }
+    }
+  }
+  return out;
+}
 const FRONT_PARTS = [{ name: 'part_head_front', h: 236 }, { name: 'part_torso_front', h: 320 }];
 if (want('parts') && have('parts_front')) {
   const sheet = keyMagenta(readPng(path.join(RAW, 'parts_front.png')));
@@ -216,6 +243,7 @@ if (want('parts') && have('parts_front')) {
     const cut = crop(one, sh.x - 2, sh.y - 2, sh.w + 4, sh.h + 4);
     const piece = resize(cut, Math.round(cut.width * FRONT_PARTS[i].h / cut.height), FRONT_PARTS[i].h);
     if (FRONT_PARTS[i].name === 'part_torso_front') saveTorso(FRONT_PARTS[i].name, piece); else save(FRONT_PARTS[i].name, piece);
+    if (FRONT_PARTS[i].name === 'part_head_front') save('oops_blink', closeEyes(piece));
   });
 }
 
@@ -227,7 +255,8 @@ if (want('parts') && have('parts_front')) {
 // The game uses three of them, for brief reactions; her everyday head is still `part_head` from the
 // parts sheet, because that is the head in the turn-around paintings. The calm and blink heads are
 // written to art/review only (`use: false`).
-const HEADS = { h: 240, pad: 14, search: 120, names: ['part_head_joy', 'part_head_worried', 'part_head_grit', 'part_head_blink'], unused: ['part_head_blink'] };
+const HEADS = { h: 240, pad: 14, search: 120, names: ['part_head_joy', 'part_head_worried', 'part_head_grit', 'part_head_blink'], unused: ['part_head_blink'],
+  comic: ['oops_head_yell', 'oops_head_strain', 'oops_head_dazed', 'oops_head_uhoh', 'oops_head_wince', 'oops_head_fedup'] };
 const headImgs = {};
 const saveHead = (name, img) => {
   headImgs[name] = img;
@@ -271,10 +300,9 @@ if (want('heads') && have('heads') && have('head_calm')) {
   const k = HEADS.search / HEADS.h;
   const refSmall = maskOf(resize(calmCut, Math.round(calmW * k), HEADS.search));
   let refCount = 0; for (const v of refSmall.m) refCount += v;
-  const sheet = keyMagenta(readPng(path.join(RAW, 'heads.png')));
-  const shapes = largestShapes(sheet, HEADS.names.length);
-  HEADS.names.forEach((name, i) => {
-    const cut = cutShape(sheet, shapes[i]);
+  /** Cuts one head out of [sheet] onto the calm head's canvas, where the two overlap best. */
+  const matchHead = (name, sheet, shape) => {
+    const cut = cutShape(sheet, shape);
     let best = { iou: -1 };
     for (let sc = 0.8; sc <= 1.2001; sc += 0.02) {
       const h = Math.round(HEADS.search * sc), w = Math.round(cut.width * h / cut.height);
@@ -295,9 +323,18 @@ if (want('heads') && have('heads') && have('head_calm')) {
     const big = resize(cut, Math.round(best.w / k), Math.round(best.h / k));
     saveHead(name, place(big, canvasW, canvasH, Math.round(best.ox / k) + HEADS.pad, Math.round(best.oy / k) + HEADS.pad));
     console.log(`    overlap ${(best.iou * 100).toFixed(1)}% at ${(best.h / HEADS.search).toFixed(2)}x the calm head's height`);
-  });
-  // review: the five heads in a row, and all five laid over one another (they should read as one head)
-  const names = ['part_head_calm', ...HEADS.names];
+  };
+  const sheet = keyMagenta(readPng(path.join(RAW, 'heads.png')));
+  const shapes = largestShapes(sheet, HEADS.names.length);
+  HEADS.names.forEach((name, i) => matchHead(name, sheet, shapes[i]));
+  // the comic faces of the Dash's result card (oops_heads): two rows of three, on the same canvas and pivot
+  if (have('oops_heads')) {
+    const more = keyMagenta(readPng(path.join(RAW, 'oops_heads.png')));
+    const found = largestShapes(more, HEADS.comic.length).sort((a, b) => Math.round((a.y - b.y) / 200) || a.x - b.x);
+    HEADS.comic.forEach((name, i) => matchHead(name, more, found[i]));
+  }
+  // review: the heads in a row, and all of them laid over one another (they should read as one head)
+  const names = ['part_head_calm', ...HEADS.names, ...HEADS.comic].filter((n) => headImgs[n]);
   const row = { width: canvasW * (names.length + 1), height: canvasH, data: new Uint8ClampedArray(canvasW * (names.length + 1) * canvasH * 4) };
   names.forEach((n, i) => {
     const img = headImgs[n];
@@ -726,24 +763,18 @@ if (want('launcher') && have('launcher_parts')) {
     console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
   });
 }
-// The Dash's result card (oops_a, oops_b, oops_c, oops_props): her in eight comic poses, one for each part of the course
-// a turn can end in, and what goes with them. Each piece is found as the largest shape round a point on its sheet,
-// because the poses are painted closer together than a grid would allow (her hat has blown off in one of them, and
-// is a piece of its own). `h` is the height it is cut to; `scarf` is a point on her cowl and `cowl` the box it is in (left, top, right, bottom), for the colour masks below.
+// The Dash's result card (oops_a, oops_b, oops_c, oops_props): her in the four comic poses that are one painting each, and
+// what goes with them. (In the other four scenes she is jointed: see oops_heads and oops_hands, and Doll.kt. Five more
+// pieces on these sheets are no longer used.) Each piece is found as the largest shape round a point on its sheet, because
+// they are painted closer together than a grid would allow. `h` is the height it is cut to; `scarf` is a point on her cowl and `cowl` the box it is in (left, top, right, bottom), for the colour masks below.
 // `hat` is the box round a hat that was painted a little mauve, to be made the plain warm grey of her others.
 const OOPS = [
-  { sheet: 'oops_a', name: 'oops_squashed', at: [430, 300], h: 170, scarf: [425, 347], cowl: [398, 334, 446, 364] },
-  { sheet: 'oops_a', name: 'oops_dragged', at: [1180, 270], h: 400, scarf: [1232, 187], cowl: [1206, 164, 1292, 234] },
-  { sheet: 'oops_a', name: 'oops_hat', at: [1190, 88], h: 86 },
   { sheet: 'oops_a', name: 'oops_bored', at: [390, 740], h: 440, scarf: [405, 640], cowl: [392, 622, 422, 668] },
   { sheet: 'oops_a', name: 'oops_frozen', at: [1120, 800], h: 480, scarf: [1130, 578], cowl: [1084, 566, 1186, 594] },
-  { sheet: 'oops_b', name: 'oops_stuck', at: [400, 230], h: 420, scarf: [405, 125], cowl: [366, 96, 438, 148] },
-  { sheet: 'oops_b', name: 'oops_headfirst', at: [1125, 300], h: 440, scarf: [1122, 385], cowl: [1084, 354, 1162, 412] },
   { sheet: 'oops_b', name: 'oops_sulk', at: [380, 780], h: 340, scarf: [385, 705], cowl: [362, 684, 424, 732] },
   { sheet: 'oops_c', name: 'oops_worn', at: [760, 520], h: 260, scarf: [1060, 480], cowl: [982, 402, 1150, 574], hat: [1200, 300, 1362, 506] },
   { sheet: 'oops_props', name: 'oops_keeper', at: [300, 560], h: 480, glass: true },
   { sheet: 'oops_props', name: 'oops_popped', at: [830, 540], h: 280 },
-  { sheet: 'oops_props', name: 'oops_flag', at: [1245, 650], h: 400 },
 ];
 /** Where each of her cowls is on its cut sprite, filled in by the cut and kept for the masks. */
 const oopsScarf = {};
@@ -776,6 +807,35 @@ if ((want('oops') || want('masks')) && OOPS.every((o) => have(o.sheet))) {
     }
     save(o.name, resize(cut, Math.round(cut.width * scale), o.h));
     console.log(`    from ${sh.w}x${sh.h} at (${sh.x}, ${sh.y}): width ${(sh.w / sh.h).toFixed(3)} of its height`);
+  }
+}
+// What her hands do on the result card (oops_hands), and two things she holds. The hands are painted with a short piece
+// of wrist at the top, cut level: it is rounded off here to a disc about the joint, as her own hand is (see splitAtJoint),
+// so that it can bend at any angle. (x, y) is the joint and r half the wrist, in pixels of the sheet. The build prints
+// where the joint is in each picture (OopsArt in GameArt.kt).
+const HANDS = [
+  { name: 'oops_fist', at: [290, 220], joint: [296.5, 134], r: 45, scale: 0.5 },
+  { name: 'oops_splayed', at: [735, 200], joint: [736.5, 122], r: 46, scale: 0.5 },
+  { name: 'oops_flat', at: [1140, 240], joint: [1136, 124], r: 43.5, scale: 0.5 },
+  { name: 'oops_parasol', at: [478, 700], scale: 0.62 },
+  { name: 'oops_limp', at: [1020, 700], scale: 0.62 },
+];
+if (want('oops') && have('oops_hands')) {
+  console.log('oops_hands');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'oops_hands.png')));
+  const shapes = largestShapes(sheet, HANDS.length);
+  for (const o of HANDS) {
+    const sh = shapes.find((q) => q.mask[o.at[1] * sheet.width + o.at[0]]);
+    if (!sh) { console.log(`  WARNING nothing at ${o.at} on oops_hands for ${o.name}`); continue; }
+    const cut = cutMasked(sheet, sh);
+    const jx = o.joint ? o.joint[0] - sh.x + 2 : 0, jy = o.joint ? o.joint[1] - sh.y + 2 : 0;
+    if (o.joint) for (let y = 0; y < jy; y++) for (let x = 0; x < cut.width; x++) {
+      cut.data[(y * cut.width + x) * 4 + 3] *= Math.min(1, Math.max(0, o.r + 0.5 - Math.hypot(x + 0.5 - jx, y + 0.5 - jy)));
+    }
+    const top = o.joint ? Math.max(0, Math.floor(jy - o.r - 2)) : 0;
+    const piece = crop(cut, 0, top, cut.width, cut.height - top);
+    save(o.name, resize(piece, Math.round(piece.width * o.scale), Math.round(piece.height * o.scale)));
+    if (o.joint) console.log(`    joint at (${(jx / piece.width).toFixed(3)}, ${((jy - top) / piece.height).toFixed(3)}), ${(piece.height / (2 * o.r)).toFixed(3)} wrists tall`);
   }
 }
 // The lightning of a charged bounce (charge_arcs): eight electric arcs painted as light on black, in a
@@ -1046,7 +1106,6 @@ if (want('masks') || want('oops') || !only.length) {
     ['part_torso_front', 'jacket', isJacket, {}],
     // (inside the ice her jacket is blue, and stays as it was painted)
     ...Object.entries(oopsScarf).flatMap(([name, where]) => [[name, 'scarf', isOopsCowl, where], ...(name === 'oops_frozen' ? [] : [[name, 'jacket', isOopsJacket, {}]])]),
-    ...(oopsScarf.oops_squashed ? [['oops_flag', 'jacket', isOopsJacket, {}]] : []),
   ];
   const tests = { scarf: [196, 48, 62], jacket: [126, 74, 146] };
   const reviewed = {};

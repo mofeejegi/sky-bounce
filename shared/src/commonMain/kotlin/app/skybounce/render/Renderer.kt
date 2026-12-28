@@ -1934,7 +1934,7 @@ private var tapeY = FloatArray(128)
  * the last and fuller by [belly] in between. One smooth outline, filled once, so it has no joins and does not
  * darken where it crosses itself.
  */
-private fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, belly: Float): Path {
+internal fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, belly: Float): Path {
     if (edgeX.size < count * 2) { edgeX = FloatArray(count * 2); edgeY = FloatArray(count * 2) }
     // the left edge from first to last, then the right edge back again
     for (i in 0 until count) {
@@ -2063,18 +2063,18 @@ private fun DrawScope.drawPlayer(f: Frame) {
 private val WHITE_OUT = ColorFilter.tint(Color.White, BlendMode.SrcIn)
 
 // Scarf and jacket colours: a grey mask of the garment is drawn over the painting, multiplied by the colour.
-private val COWL_TINT = Catalog.scarves.map { ColorFilter.tint(it.tint, BlendMode.Modulate) }
-private val JACKET_TINT = Catalog.jackets.map { ColorFilter.tint(it, BlendMode.Modulate) }
+internal val COWL_TINT = Catalog.scarves.map { ColorFilter.tint(it.tint, BlendMode.Modulate) }
+internal val JACKET_TINT = Catalog.jackets.map { ColorFilter.tint(it, BlendMode.Modulate) }
 
 /** The far arm and leg are drawn slightly darker so the near ones read in front of them. */
-private val FAR_SHADE = Color(0xFFC9CCD6)
-private val FAR_LIMB = ColorFilter.tint(FAR_SHADE, BlendMode.Modulate)
+internal val FAR_SHADE = Color(0xFFC9CCD6)
+internal val FAR_LIMB = ColorFilter.tint(FAR_SHADE, BlendMode.Modulate)
 
 /**
  * Draws one body piece with its pivot at the current origin. [height] is the piece's height in world
  * units; (pivotX, pivotY) is the joint inside the image as fractions of its size.
  */
-private fun DrawScope.part(img: ImageBitmap, height: Float, pivotX: Float, pivotY: Float, filter: ColorFilter? = null, alpha: Float = 1f) {
+internal fun DrawScope.part(img: ImageBitmap, height: Float, pivotX: Float, pivotY: Float, filter: ColorFilter? = null, alpha: Float = 1f) {
     if (img.width <= 2) return
     val s = height / img.height
     withTransform({ scale(s, s, Offset.Zero); translate(-pivotX * img.width, -pivotY * img.height) }) {
@@ -2118,7 +2118,7 @@ private inline fun DrawScope.bone(x: Float, y: Float, deg: Float, sideOn: Float,
 }
 
 /** A leg: thigh from the hip, lower leg from the knee (which bends backwards), and the boot from the ankle. In the frame of her body, upright: [lean] is her torso's. */
-private fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float, sideOn: Float, filter: ColorFilter?) {
+internal fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float, sideOn: Float, filter: ColorFilter?) {
     val first = if (near) Rig.HIP_F else Rig.HIP_B
     val thigh = a[first] - lean
     val shin = thigh - a[first + 1]

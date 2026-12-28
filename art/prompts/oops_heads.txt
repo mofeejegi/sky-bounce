@@ -1,0 +1,17 @@
+Use the attached image as the exact character reference. It is a row of four paintings of ONE head: the same young woman, the same grey knit beanie, the same curly brown hair, the same three-quarter side view facing right, the same outline. Only the face differs between them.
+
+Create six MORE heads for the same sheet: a "facial expression sheet" for skeletal 2D animation, exactly 6 copies of her HEAD only, in a tidy grid of 3 columns and 2 rows, each head in the middle of its cell with generous empty magenta space all round it, so that no head touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024.
+
+Every head is painted at exactly the same size as the others and at exactly the angle of the reference, with the same neutral warm-grey beanie, the same hair shape with the curls blowing back to the left, the same single loose curl in front of the face, the same head outline and the same short cut-off neck. No scarf, no shoulders, no hands. It must look as if only her face had been repainted on the reference head: the same soft round cheeks, the same small rounded nose, the same large brown eyes and thick soft eyebrows, the same painting style and the same colours.
+
+The faces are for physical comedy in a warm, cheerful animated film: bold, appealing, easy to read when the head is small, and always clean and correct - two eyes that belong together, one nose, one mouth, everything in its natural place. She is never hurt and never ugly: no tears, no bruises, no tongue.
+
+Reading order:
+1. Top left - YELL: a huge open-mouthed shout of fright, upper teeth and a dark red-brown mouth showing, eyes very wide with small pupils, eyebrows shot up high.
+2. Top middle - STRAIN: pushing with all her strength - both eyes squeezed tightly shut, eyebrows pulled down hard, cheeks puffed out round and a little flushed, lips pressed tightly together.
+3. Top right - DAZED: dizzy after a bump - eyelids half down, the two pupils drifting in slightly different directions, one eyebrow higher than the other, a small lopsided wavy smile.
+4. Bottom left - UH-OH: looking UP with dread - eyes wide open with the pupils at the top of the eyes, eyebrows raised and pinched in the middle, teeth clenched in a wide nervous grimace.
+5. Bottom middle - WINCE: bracing for a bump - both eyes shut tight with little creases at the corners, eyebrows pinched up in the middle, teeth clenched, head outline unchanged.
+6. Bottom right - FED UP: completely unimpressed - eyelids lowered half way over the eyes, pupils looking straight at the viewer, eyebrows flat and low, mouth a short flat line pulled down at one corner.
+
+No text, labels, numbers, arrows, stars, sweat drops, motion lines or guide lines. Do not use magenta or pink anywhere on the heads.
