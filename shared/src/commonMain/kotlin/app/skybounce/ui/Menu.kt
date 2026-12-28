@@ -622,14 +622,14 @@ fun MiniGamesScreen(controller: GameController, art: GameArt) {
         Heading("Pick a challenge", 21.sp)
         Spacer(Modifier.height(2.dp))
         Body("One part of the sky at a time, in the world chosen on the menu (${Catalog.worlds[profile.world].title}).")
-        for (game in listOf(MiniGame.Seesaw, MiniGame.Springs, MiniGame.Chase, MiniGame.Meteors, MiniGame.Hail)) {
+        for (game in listOf(MiniGame.Seesaw, MiniGame.Springs, MiniGame.Chase, MiniGame.Meteors, MiniGame.Hail, MiniGame.Gale)) {
             val best = controller.miniBest(game)
             Spacer(Modifier.height(10.dp))
             Column(Modifier.fillMaxWidth().well().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(54.dp).clip(CircleShape).background(Paper), contentAlignment = Alignment.Center) {
                         Image(
-                            when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1]; MiniGame.Hail -> art.hail[0] },
+                            when (game) { MiniGame.Springs -> art.launcher[0]; MiniGame.Chase -> art.keeper.faces[0]; MiniGame.Meteors -> art.meteors[0]; MiniGame.Seesaw -> art.seesaw[1]; MiniGame.Hail -> art.hail[0]; MiniGame.Gale -> art.sails[0] },
                             // (a rock is painted hanging from the middle of its picture, where its trampoline is)
                             null, if (game == MiniGame.Meteors) Modifier.size(62.dp).offset(y = (-9).dp) else Modifier.size(42.dp),
                         )

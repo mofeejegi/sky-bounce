@@ -18,9 +18,9 @@ enum class RunStatus { Ready, Playing, Paused, Over }
  * A stretch without trampolines. Thermal: rising air carries her. Balloons: bounce off their tops.
  * Hoops: fly through each hoop to be flung on to the next. Slings: swing round each small body, wind
  * up by holding and let go to fly to the next. Meteors: rocks with a trampoline on top fall past; climb
- * them before they carry her down.
+ * them before they carry her down. Gale: bounce off sails adrift on the wind (see [GaleRules]).
  */
-enum class SetPiece { Thermal, Balloons, Hoops, Slings, Meteors }
+enum class SetPiece { Thermal, Balloons, Hoops, Slings, Meteors, Gale }
 
 /**
  * A set piece of [levels] levels starting [offset] levels into every zone. It is of [kind] in the
@@ -253,6 +253,11 @@ sealed interface GameEvent {
     data class Caught(val x: Double, val y: Double, val level: Int) : GameEvent
     /** Let go of a slingshot from ([x], [y]), wound up by [wind] (0..1). [slipped]: her grip gave out. */
     data class Slung(val x: Double, val y: Double, val level: Int, val wind: Double, val slipped: Boolean) : GameEvent
+    /**
+     * Bounced off a gale's sail at ([x], [y]), which tore. [full]: the gust had filled it, and it threw her three rows
+     * up; [ride] is how many full ones that makes in a row.
+     */
+    data class SailBounce(val x: Double, val y: Double, val level: Int, val full: Boolean, val ride: Int, val speed: Double) : GameEvent
     /** Bounced on a meteor's trampoline at ([x], [y]). */
     data class RockBounce(val x: Double, val y: Double, val level: Int, val speed: Double) : GameEvent
     /** The fiend has come after her: she is on [level], and the chase ends at the cloud on [last]. */

@@ -121,10 +121,10 @@ internal fun smooth(a: Float, b: Float, x: Float): Float {
     return t * t * (3 - 2 * t)
 }
 
-private fun wrap(v: Float, period: Float): Float = ((v % period) + period) % period
+internal fun wrap(v: Float, period: Float): Float = ((v % period) + period) % period
 
 /** Everything the per-frame draw functions share. All coordinates are world units (760 wide). */
-private class Frame(
+internal class Frame(
     val c: GameController, val art: GameArt, val text: TextMeasurer,
     /** Playfield width (760), view height, and the full view width (wider than w when pillarboxed). */
     val w: Float, val h: Float, val fullW: Float, val meters: Float, val night: Float, val ink: Color, val t: Float,
@@ -211,9 +211,9 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     val warm = ZONE_WARM[here] + (ZONE_WARM[next] - ZONE_WARM[here]) * blend
     val space = ZONE_SPACE[here] + (ZONE_SPACE[next] - ZONE_SPACE[here]) * blend
     val live = c.run.status != RunStatus.Ready && !c.demo // behind the menus only the scenery and her trampoline show
-    // text written on the sky is pale wherever the painting is dark: at night, and under Jupiter's deep teal sky
+    // text written on the sky is pale wherever it is dark: at night, and under Jupiter's deep teal sky
     val deep = ZONE_DEEP[here] + (ZONE_DEEP[next] - ZONE_DEEP[here]) * blend
-    val pale = max(night, deep)
+    val pale = max(max(night, deep), if (live) c.scene.air.dark else 0f) // (and in a gale)
     val f = Frame(c, art, text, w, h, fullW, meters, night, lerp(Palette.ink, Color(0xFFEAEFFF), pale), scene.time, focusY, reserve, bank, warm, space, pale)
 
     withTransform({ scale(k, k, Offset.Zero) }) {
@@ -228,6 +228,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         if (!RenderDebug.off(RenderDebug.CLOUDS)) drawClouds(f, front = false)
         RenderDebug.stage = "sights"
         drawSights(f)
+        if (live) drawGaleSky(f)
         val shakeX = if (scene.shake > 0) (scene.rand() - 0.5f) * scene.shake else 0f
         val shakeY = if (scene.shake > 0) (scene.rand() - 0.5f) * scene.shake else 0f
         withTransform({ translate(ox + shakeX, shakeY) }) {
@@ -240,6 +241,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             RenderDebug.stage = "set pieces"
             drawSetPieces(f)
             drawSlingsAndMeteors(f)
+            if (live) drawGale(f)
             if (live) drawHail(f)
             RenderDebug.stage = "trampolines"
             if (!RenderDebug.off(RenderDebug.BEDS)) for (b in c.run.platforms) if (!b.ghost) { if (b.type == BedType.Cushion) drawCushion(f, b) else drawBed(f, b) }
@@ -252,6 +254,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
                 if (c.showPath && c.run.status == RunStatus.Playing) drawPrediction(f)
                 drawTrail(f)
             }
+            if (live) drawGaleNear(f)
             RenderDebug.stage = "afterimages"
             drawGhosts(f)
             // The fiend is in the sky with her, behind her; once his net is over her, in front.
@@ -404,7 +407,7 @@ private fun glowBrush(color: Color): Brush {
     return brush
 }
 
-private fun DrawScope.glow(x: Float, y: Float, r: Float, color: Color, alpha: Float) {
+internal fun DrawScope.glow(x: Float, y: Float, r: Float, color: Color, alpha: Float) {
     if (alpha <= 0f || r <= 0f) return
     withTransform({ translate(x, y); scale(r, r, Offset.Zero) }) { drawCircle(glowBrush(color), 1f, Offset.Zero, alpha = alpha.coerceAtMost(1f)) }
 }
@@ -438,7 +441,7 @@ private fun DrawScope.layout(f: Frame, text: String, sizeWorld: Float, weight: F
  * changing scale, because both bypass the glyph cache and caused dropped frames. An "outline" is
  * four offset copies of the same cached glyphs.
  */
-private fun DrawScope.label(
+internal fun DrawScope.label(
     f: Frame, text: String, x: Float, y: Float, sizeWorld: Float, color: Color, align: Int = 0,
     weight: FontWeight = FontWeight.Bold, spacing: Float = 0f, outline: Color? = null, alpha: Float = 1f,
 ) {
@@ -532,7 +535,7 @@ private fun DrawScope.drawClouds(f: Frame, front: Boolean) {
         val y = wrap(cl.y - f.cam * cl.factor, period) - 250f
         if (y < -200f || y > f.h + 200f) continue
         val x = wrap(cl.x + f.t * cl.speed, f.fullW + 500f) - 250f
-        sprite(img, x, y, cl.width, alpha = cl.alpha * (1f - f.night * 0.35f) * (1f - f.space), colorFilter = filter)
+        sprite(img, x, y, cl.width, alpha = cl.alpha * (1f - f.night * 0.35f) * (1f - f.space) * (if (front) 1f - 0.7f * f.c.scene.air.dark else 1f), colorFilter = filter)
     }
 }
 
@@ -745,10 +748,12 @@ private fun DrawScope.drawSideWalls(f: Frame) {
  */
 private fun DrawScope.drawCloudBank(f: Frame) {
     val band = f.bank
-    val tint = lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF6A62A8), f.space)
-    val filter = if (f.warm > 0.02f || f.night > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
+    val storm = f.c.scene.air.dark // (it is dimmer under a gale)
+    fun lit(c: Color) = Color(c.red * (1f - 0.3f * storm), c.green * (1f - 0.27f * storm), c.blue * (1f - 0.22f * storm))
+    val tint = lit(lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF6A62A8), f.space))
+    val filter = if (f.warm > 0.02f || f.night > 0.02f || storm > 0f) ColorFilter.tint(tint, BlendMode.Modulate) else null
     // soft haze so nothing shows through between the clouds
-    val haze = lerp(lerp(lerp(Color(0xFFFDF8EE), Color(0xFFFFE9D6), f.warm), Color(0xFF8E9AD0), f.night), Color(0xFF6E66B0), f.space)
+    val haze = lit(lerp(lerp(lerp(Color(0xFFFDF8EE), Color(0xFFFFE9D6), f.warm), Color(0xFF8E9AD0), f.night), Color(0xFF6E66B0), f.space))
     drawRect(
         Brush.verticalGradient(0f to haze.copy(alpha = 0f), 0.55f to haze.copy(alpha = 0.7f), 1f to haze.copy(alpha = 0.95f), startY = f.h - band * 1.2f, endY = f.h),
         Offset(0f, f.h - band * 1.2f), Size(f.fullW, band * 1.2f),
@@ -798,7 +803,8 @@ private val GUST_FADE = Brush.horizontalGradient(0f to Color.Transparent, 0.3f t
  */
 private fun DrawScope.drawWind(f: Frame) {
     val wind = f.c.run.wind.toFloat()
-    if (abs(wind) < 2f) return
+    val calm = 1f - f.c.scene.air.dark // (a gale has a wind of its own)
+    if (abs(wind) < 2f || calm <= 0.02f) return
     val strength = min(1.4f, abs(wind) / 38f)
     val way = sign(wind)
     for (i in 0 until 9) {
@@ -808,7 +814,7 @@ private fun DrawScope.drawWind(f: Frame) {
         val head = wrap(i * 131f + f.t * way * (60f + 50f * min(1f, strength)) * pace, f.w + 320f) - 160f
         val y = wrap(i * 211.5f + sin(f.t * 0.2f + i) * 10f, f.h)
         val swell = (5f + (i % 3) * 2f) * (0.8f + 0.2f * sin(f.t * 0.5f + i * 1.3f)) * (if (i % 2 == 0) 1f else -1f)
-        val a = min(1f, strength) * 0.24f * (0.6f + 0.4f * sin(f.t * 0.6f + i * 1.7f))
+        val a = calm * min(1f, strength) * 0.24f * (0.6f + 0.4f * sin(f.t * 0.6f + i * 1.7f))
         withTransform({ translate(head - way * len, y); scale(way * len, swell, Offset.Zero) }) {
             fillRough(GUST, GUST_FADE, a)
         }
@@ -2292,6 +2298,7 @@ private fun DrawScope.drawScreenTint(f: Frame) {
         vignetteW = f.fullW; vignetteH = f.h; vignetteNight = nightStep
     }
     drawRect(vignette!!, Offset.Zero, full)
+    drawGaleEdges(f)
     val depth = run.fallDepth
     if (depth >= 3 && run.status == RunStatus.Playing) {
         val a = (depth - 2) * 0.2f * (0.6f + 0.4f * sin(f.t * 8f))
@@ -2309,12 +2316,15 @@ private fun DrawScope.drawAltimeter(f: Frame, x: Float) {
     val topWorld = -f.focusY + f.cam
     val first = max(0, floor(-bottomWorld / gap).toInt())
     val last = floor(-topWorld / gap).toInt()
-    for (i in first..last) {
-        val y = f.sy(-i * gap)
-        if (y < 22f || y > f.h - 22f) continue
+    fun level(at: Float) {
+        val y = f.sy(at)
+        if (y < 22f || y > f.h - 22f) return
         drawLine(f.ink.copy(alpha = 0.45f), Offset(x - 4f, y), Offset(x + 6f, y), 1f)
-        label(f, "${floor(i * gap / 10 + 0.5f).toInt()}", x - 8f, y, 8f, f.ink.copy(alpha = 0.6f), align = 1, weight = FontWeight.SemiBold)
+        label(f, "${floor(-at / 10 + 0.5f).toInt()}", x - 8f, y, 8f, f.ink.copy(alpha = 0.6f), align = 1, weight = FontWeight.SemiBold)
     }
+    // (in a gale the levels are its rows of sails, which are further apart in a light world)
+    for (i in first..last) if (run.galeAt(-i * run.cfg.gap) == null) level(-i * gap)
+    for (g in run.gales) for (row in 1..g.rows) level(g.heightOf(row).toFloat())
     fun mark(yy: Float, color: Color, text: String?) {
         if (yy < 22f || yy > f.h - 22f) return
         drawPath(Path().apply { moveTo(x + 8f, yy); lineTo(x + 14f, yy - 4f); lineTo(x + 14f, yy + 4f); close() }, color)

@@ -92,6 +92,7 @@ object Dash {
             chasePace = base.chase.chasePaceMax, chasePaceStep = 0.0, chaseFar = KEEPER_GAP,
         ),
         hail = base.hail.copy(hailAt = listOf(HAIL)),
+        gale = base.gale.copy(gales = false),
         fallLevels = 400,
         // a fall costs time and nothing else, so there is nothing for a safety balloon to save her from
         balloonFirst = -1,
@@ -114,7 +115,7 @@ object Dash {
     }
 
     private fun placeOf(kind: SetPiece, level: Int): DashPlace = when (kind) {
-        SetPiece.Balloons -> DashPlace.Balloons
+        SetPiece.Balloons, SetPiece.Gale -> DashPlace.Balloons // (there is no gale on the course)
         SetPiece.Meteors -> if (level in HAIL.floor..HAIL.top) DashPlace.Hail else DashPlace.Meteors
         SetPiece.Hoops, SetPiece.Slings -> DashPlace.Hoops
         SetPiece.Thermal -> DashPlace.Trampolines

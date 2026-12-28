@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -82,7 +83,7 @@ fun Run.predictPath(steer: Double = 0.0, horizon: Double = 1.4, dtStep: Double =
         t += dt
         val level = levelAt(y)
         val spec = c.worlds[worldAt(level)]
-        vx += (s * c.steerAccel + windFor(spec, t, tier(level))) * dt
+        vx += (s * c.steerAccel + windAt(x, y, t, vx)) * dt
         vx *= exp(-c.airDrag * dt)
         if (abs(vx) > c.fastDragThreshold) vx *= exp(-c.fastDrag * dt)
         vx = clamp(vx, -c.maxAirSpeed, c.maxAirSpeed)
@@ -115,10 +116,12 @@ fun Run.predictPath(steer: Double = 0.0, horizon: Double = 1.4, dtStep: Double =
 /**
  * Deterministic test pilot (identical to web-prototype/src/autopilot.js; keep both in sync).
  * Steers toward the next trampoline above the highest landing and uses powers at simple moments.
+ * (The Gale is not in the prototype: see [galeInput].)
  */
 fun autopilot(run: Run, stepIndex: Int): StepInput {
     val p = run.player
     val c = run.cfg
+    run.gales.firstOrNull { p.y < it.foot && run.topLevel in it.first - 1 until it.last }?.let { return galeInput(run, it) }
     // swinging round a slingshot body: wind up fully, then let go when the fling would carry her to the
     // next body (or, from the last one, when it points nearly straight up)
     val swinging = run.orbitSling
@@ -283,4 +286,30 @@ fun autopilot(run: Run, stepIndex: Int): StepInput {
     val rescue = falling && run.rescue && p.y > ty + 30 && stepIndex % 7 == 0
     val dash = run.dash > 0 && abs(dx) > 220 && stepIndex % 11 == 0
     return StepInput(steer, null, rescue, dash)
+}
+
+/** The test pilot in a gale: it makes for the highest whole sail she can get to, or the cloud on top. */
+private fun galeInput(run: Run, g: Gale): StepInput {
+    val p = run.player
+    val c = run.cfg
+    val gravity = c.gravity * g.spec.gravity
+    val feet = p.y + c.playerRadius
+    val apex = feet - (if (p.vy < 0) p.vy * p.vy / (2 * gravity) else 0.0)
+    for (row in min(g.rows + 1, ((g.foot - apex) / g.rowGap).toInt()) downTo 0) {
+        val q = p.vy * p.vy + 2 * gravity * (g.foot - row * g.rowGap - feet)
+        val t = if (q < 0) -1.0 else (-p.vy + sqrt(q)) / gravity
+        if (t < 0.03) continue
+        val at = when {
+            row > g.rows -> p.x
+            row == 0 -> run.platforms.firstOrNull { it.i == g.first - 1 }?.x ?: p.x
+            else -> g.sails[row - 1].filter { it.tornAt < 0 }.map { it.x + it.v * t }
+                .filter { it in 25.0..c.worldWidth - 25.0 && abs(it - p.x - p.vx * t * 0.8) < 0.36 * c.steerAccel * t * t + g.level.half * 0.3 }
+                .minByOrNull { abs(it - p.x - p.vx * t * 0.8) }
+        } ?: continue
+        return StepInput(
+            steer = (((at - p.x) / max(0.08, t) - p.vx) / 50.0).coerceIn(-1.0, 1.0),
+            rescue = run.rescue && p.vy > 60 && row * g.rowGap < g.foot + run.topLevel * c.gap - g.rowGap,
+        )
+    }
+    return StepInput(rescue = run.rescue && p.vy > 60)
 }

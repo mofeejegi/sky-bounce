@@ -40,11 +40,11 @@ import app.skybounce.render.drawOddments
 internal class Rehearsal(val sparing: Boolean) {
     private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0)
 
-    /** The start, each set piece, both puzzles, the chase, a long fall, a night sky and open space, and the air of the other worlds. */
+    /** The start, each set piece, both puzzles, the chase, a gust of the Gale (and on Mars, in its own colours), a long fall, a night sky and open space, and the air of the other worlds. */
     private val moments = listOf(
-        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90),
+        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90), Moment(0, 308, GUST),
         Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1), Moment(0, 6, 140, steer = 1), Moment(0, 6, 170, steer = 1), Moment(0, 60, 60),
-        Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4),
+        Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4), Moment(2, 308, GUST),
     ).let { if (sparing) it.filter { m -> m.world == 0 && m.level < 500 } else it }
 
     val controller = GameController(MemoryStore(), guest = true)
@@ -78,9 +78,11 @@ internal class Rehearsal(val sparing: Boolean) {
 
     init { Textures.sparing = sparing; Textures.forget() }
 
-    private companion object {
+    companion object {
+        /** Frames from the start under the first gale of a run to its first gust being in view, before it has blown her away. */
+        const val GUST = 222
         /** Frames after which the pictures still waiting are left to go one at a time. */
-        const val PATIENCE = 90
+        private const val PATIENCE = 90
     }
 }
 

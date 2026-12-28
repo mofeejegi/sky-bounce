@@ -255,6 +255,8 @@ data class Config(
     val seesaw: SeesawRules = SeesawRules(),
     /** The rules of the hailstorms. */
     val hail: HailRules = HailRules(),
+    /** The rules of the gales. */
+    val gale: GaleRules = GaleRules(),
 
     // Timing
     /**

@@ -1,0 +1,13 @@
+The attached image shows the floating trampolines of this game. Match their viewpoint, their level of realism, their lighting and their materials (woven cloth, turned wood, brass fittings), but paint a NEW object: a SAIL that a person can bounce on, riding on the wind.
+
+A game sprite sheet, landscape 1536x1024, containing exactly 4 paintings of the SAME sail in a 2x2 grid of equal cells, with generous empty space between them. Background: perfectly flat solid pure magenta (#FF00FF) everywhere, used as a chroma key - no gradient, no shadows, no sky.
+
+The sail: a broad sheet of real, heavy sailcloth in warm cream with one wide sage-green band and visible stitched seams, laced with thin rope through brass eyelets to a slender, springy hoop of pale bent wood, a wide flat oval seen from the side at the same low angle as the trampolines, so that its upper surface shows as a wide thin ellipse and it plainly reads as something to land on. Under it four fine cords run down to one small brass ring with a short pennant of cloth. From its trailing edge on the LEFT stream three long, torn-edged ribbons of the same cloth. It is about three times as wide as it is tall, without the ribbons. The wind comes from the left and carries it to the right.
+
+The four paintings, all the same size and from the same viewpoint:
+- Top left, FULL: the wind has filled it. The cloth is stretched drum-tight and swells up in a smooth, proud, shallow dome above the hoop, bright with light coming through it, the ribbons streaming straight out behind it to the left.
+- Top right, SLACK: no wind. The cloth sags in soft heavy folds below the hoop like a hammock, duller, and the ribbons and the pennant hang straight down.
+- Bottom left, STRUCK: the moment somebody has landed on it: the cloth is pressed deep down in the middle, stretched, with tension creases running out to the lacing, the wooden hoop flexing.
+- Bottom right, TORN: ripped open from the middle to one edge, the cloth flying in two ragged flaps, lacing snapped, the hoop cracked and tilted, a few threads and scraps flying off to the right.
+
+Real cloth, real weight, real wood; hand-painted, no drawn outlines, NOT a cartoon, NOT a parachute, NOT a banana or crescent shape, NOT a kite. No people, no text, no emblem. Do not use magenta or pink anywhere on the sails.

@@ -13,7 +13,8 @@ kotlin {
     jvm()
     js {
         browser()
-        nodejs()
+        // (some tests play hundreds of turns, which takes far longer in JavaScript than the two seconds a test is given)
+        nodejs { testTask { useMocha { timeout = "120s" } } }
     }
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {

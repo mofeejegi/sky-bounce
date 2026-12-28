@@ -56,7 +56,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 - **Perfects, a boost and a dash.** Landing in the middle is a PERFECT, and perfects in a row launch her higher. One mid-air boost per bounce catches a bad jump, and banked dashes dart her sideways.
 - **Room to recover.** A run ends when she drops five trampolines below her highest landing.
 - **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
-- **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
+- **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, gales whose gusts fill the sails she bounces on and throw her up the sky, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that take one section of the sky at a time, with levels to beat.
 - **A one-minute practice sky** teaches all of it the first time, with a thumb on the sky, a tilted phone or a keyboard.
@@ -68,7 +68,7 @@ Every rule, number and control is in **[GAME_RULES.md](GAME_RULES.md)**.
 What the experiment has shown so far:
 
 - **Almost all of it is shared.** About 11,000 lines of Kotlin are common to every platform: 3,300 for the simulation (`core/`) and 7,750 for the renderer, HUD, menus and input (`shared/`). The code that is written per platform comes to about 700 lines of Kotlin and Swift, plus the web page that loads the game.
-- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 97 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
+- **One simulation everywhere.** `core/` is pure Kotlin with no Compose or platform code. Its 144 tests run on the JVM, in JavaScript, in WebAssembly and on the iOS simulator, and a plain-JavaScript mirror of it is checked against the Kotlin step for step.
 - **One renderer.** A run is drawn on a single Compose canvas: painted sprites, a jointed character, text and effects. There is no game engine underneath.
 - **What each platform still needed for itself:** a way to play sound (SoundPool and AudioTrack on Android, AVAudioPlayer on iOS, Web Audio in a browser, a software mixer on the desktop), the motion sensor for tilt steering, somewhere to keep the save, and an entry point.
 - **The web took the most work.** A first visit downloads about 14 MB, nearly half of it in 245 pictures, so the game has its own loading screen that asks for many at once and retries any that fail; browsers steal touches, lose their graphics context and block sound until the page is touched; and one address bug made the game silent on itch.io. The details are in [DEVELOPMENT.md](DEVELOPMENT.md).

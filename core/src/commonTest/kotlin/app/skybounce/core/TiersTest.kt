@@ -222,7 +222,8 @@ class TiersTest {
     }
 
     @Test fun balloonFieldsThinOutHigherUp() {
-        val run = sky(upTo = 174 * 8)
+        // (with no gale in the place of any of them)
+        val run = sky(Config(gale = GaleRules(gales = false)), upTo = 174 * 8)
         /** The rows (lowest first) of the first balloon field of zone [slot]. */
         fun rows(slot: Int): List<List<Balloon>> {
             val first = run.slotStartLevel(slot) + 48

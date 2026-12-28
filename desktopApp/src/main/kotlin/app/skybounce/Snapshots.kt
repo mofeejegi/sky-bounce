@@ -717,6 +717,64 @@ private fun holdCheck(out: File) {
 }
 
 /** The Keeper in the Dash: arriving over the launchers, close behind her, his net, and the card, for one player and for two; then the cloud where he gives up, and its seesaw. */
+/**
+ * The Gale (-Ponly=gale; galeplay, galewide, galestrips and galeworlds are its parts): the calm before it, a gust as it arrives, a
+ * full throw, a sail tearing, and the cloud on top; then a gust in every world, and high above Earth.
+ */
+private fun galeShots(out: File, only: List<String>?) {
+    fun want(group: String) = only == null || "gale" in only || "gale$group" in only
+    for ((name, w, h) in listOf(Triple("play", 390, 844), Triple("wide", 1280, 720))) if (want(name)) Shot(out, w, h, touch = name == "play").apply {
+        controller.playMini(MiniGame.Gale)
+        val run = controller.run
+        val air = controller.scene.air
+        run(200, until = { run.gales.isNotEmpty() && run.time > 1.2 }); save("gale_${name}_1_calm")
+        skip(1200, until = { air.hitT < 0.1f }); save("gale_${name}_2_arrives")
+        run(400, until = { controller.scene.bouncedOn(Under.Sail) && run.galeRide > 0 }); save("gale_${name}_3_full"); run(4); save("gale_${name}_4_struck"); run(10); save("gale_${name}_5_torn"); run(14); save("gale_${name}_6_thrown")
+        skip(2400, until = { run.balloon = 1; run.galeRide > 1 || run.topLevel > 330 }); save("gale_${name}_7_ride") // (the pilot is caught when it falls)
+        skip(6000, until = { run.balloon = 1; run.topLevel >= run.gales.first().last }); run(30); save("gale_${name}_8_cloud")
+        run(300, until = { controller.overlay is Overlay.MiniOver }); save("gale_${name}_9_card")
+        println("gale $name: ${controller.overlay}, level ${run.topLevel}")
+        close()
+    }
+    // a landing on a full sail and on a slack one, close up: she presses it in, is thrown, and it tears
+    if (want("strips")) for (full in listOf(true, false)) Shot(out, 390, 844, touch = false, density = 4f).apply {
+        controller.playMini(MiniGame.Gale)
+        val run = controller.run
+        skip(3000, until = {
+            val g = run.gales.firstOrNull()
+            val s = g?.sails?.flatten()?.filter { it.tornAt < 0 && it.y > run.player.y && it.y < run.player.y + 60 && kotlin.math.abs(it.x - run.player.x) < 40 }?.minByOrNull { it.y }
+            run.time > 4 && run.player.vy > 250 && s != null && (s.fill > 0.6) == full && run.player.x in 150.0..600.0
+        })
+        strip("gale_strip_${if (full) "full" else "slack"}", count = 16, every = 2, cropW = 760, cropH = 620)
+        close()
+    }
+    if (want("worlds")) for (world in 0 until Profile.WORLDS) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone", profile = { worlds = 0b11111; this.world = world }).apply {
+        controller.playMini(MiniGame.Gale)
+        val run = controller.run
+        run(2) // (drawn, so that the view knows how wide it is)
+        skip(3000, until = { controller.scene.air.front > 0.6f && run.topLevel > 312 }); save("gale_world_${world}_$name")
+        close()
+    }
+    // the hardest of a run: the sails are few and small, and the wind is at its strongest
+    if (want("hardest")) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone").apply {
+        controller.stepMini(MiniGame.Gale, 6); controller.playMini(MiniGame.Gale)
+        val run = controller.run
+        run(2)
+        skip(3000, until = { run.balloon = 1; controller.scene.air.front > 0.6f && run.topLevel > 312 }); save("gale_hardest_$name")
+        println("gale hardest: level ${run.gales.first().hard}, she is at ${run.topLevel}")
+        close()
+    }
+    // the later ones of a run from Earth, at dusk and up among the stars, and the first with motion reduced
+    if (want("high")) for ((name, from, still) in listOf(Triple("dusk", 656, false), Triple("stars", 1091, false), Triple("still", 308, true))) Shot(out, 1280, 720, touch = false).apply {
+        controller.play(false)
+        val run = controller.run
+        run.configure(run.cfg.copy(startLevel = from)); run.start()
+        skip(3000, until = { run.balloon = 1; controller.scene.reducedMotion = still; controller.scene.air.front > 0.6f && run.topLevel > from + 3 }); save("gale_high_$name")
+        println("gale $name: ${run.gales.map { "${it.first}-${it.last} level ${it.hard}" }}, she is at ${run.topLevel}")
+        close()
+    }
+}
+
 /** The hailstorm: the warning, the stones, the mist in the thermal, a smash, and a hit with a balloon and without; then every world, and the Dash. */
 private fun hailShots(out: File, only: List<String>?) {
     fun want(group: String) = only == null || "hail" in only || "hail$group" in only
@@ -1560,6 +1618,7 @@ fun main(args: Array<String>) {
     if (only == null || "dash" in only || "hunt" in only) huntShots(out)
     if (only == null || "seesaw" in only) seesawShots(out)
     if (only == null || only.any { it.startsWith("hail") }) hailShots(out, only)
+    if (only == null || only.any { it.startsWith("gale") }) galeShots(out, only)
     if (only == null || "hud" in only) hudShots(out)
     if (only != null && "sheet" in only) keeperSheet(out)
     if (only == null || only.any { it.startsWith("keeper") }) keeperShots(out, only)

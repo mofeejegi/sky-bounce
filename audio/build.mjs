@@ -414,6 +414,27 @@ sfx.bounce_power = finish(bounce({ low: 0.84, bright: 1 }), 0.85);
   sfx.hail_hit = finish(reverb(x, 0.1), 0.8);
 }
 
+// The front of a gust reaches her: the wind gets up in a moment, holds, and dies away over the time it blows.
+{
+  const x = buffer(3.4);
+  const gust = (peak, at) => (t, d) => Math.min(1, t / at) ** 1.6 * Math.min(1, Math.max(0, (d - t) / (d - at))) ** 1.4 * peak * (1 + 0.16 * Math.sin(t * 7.3) + 0.1 * Math.sin(t * 17.1));
+  noise(x, 0, 3.3, (t) => 190 + 420 * Math.exp(-(((t - 0.45) / 0.6) ** 2)) + 40 * Math.sin(t * 5), gust(1, 0.4), { q: 0.7, gain: 0.8, seed: 91 });
+  noise(x, 0, 3.0, (t) => 620 + 900 * Math.exp(-(((t - 0.4) / 0.45) ** 2)) + 120 * Math.sin(t * 6.1), gust(1, 0.34), { q: 1.6, gain: 0.3, seed: 92 });
+  noise(x, 0, 2.2, (t) => 2600 + 900 * Math.sin(t * 3.1), gust(1, 0.3), { q: 0.8, gain: 0.05, seed: 93 });
+  sfx.gust = finish(x, 0.55, { fade: 0.05 });
+}
+// A sail takes her weight and tears. Full of wind: a deep boom of canvas that throws her. Slack: a soft flop.
+for (const full of [true, false]) {
+  const x = buffer(0.75);
+  tone(x, 0, 0.34, glide(full ? 128 : 104, full ? 58 : 70, 0.06), pluck(full ? 0.11 : 0.06, 0.003), { gain: full ? 0.9 : 0.5 });
+  noise(x, 0, 0.16, sweep(full ? 900 : 620, 260, 0.1), pluck(full ? 0.045 : 0.035, 0.002), { q: 0.7, gain: full ? 0.6 : 0.5, seed: 94 });
+  if (full) tone(x, 0.01, 0.3, glide(262, 392, 0.05), pluck(0.09, 0.006), { partials: SOFT, gain: 0.2 });
+  // the rip: threads going one after another, faster and higher as it runs up the cloth
+  const rip = rng(95);
+  for (let k = 0; k < 26; k++) { const u = k / 25; noise(x, 0.13 + 0.3 * u ** 0.85 + rip() * 0.006, 0.03, 1500 + 2300 * u, pluck(0.006, 0.0008), { q: 1.1, gain: (full ? 0.24 : 0.17) * (1 - 0.6 * u) * (0.6 + 0.4 * rip()), seed: 100 + k }); }
+  sfx[full ? 'sail_full' : 'sail'] = finish(reverb(x, 0.1), full ? 0.8 : 0.6);
+}
+
 // The fiend comes after her: two low, sour horn notes a tritone apart over a thud. A warning, not a siren.
 {
   const x = buffer(1.1);

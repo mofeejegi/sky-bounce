@@ -90,6 +90,7 @@ class Sound(private val out: AudioOut) {
             is GameEvent.Caught -> play("pickup", 0.45f)
             is GameEvent.Slung -> if (!e.slipped) play("hoop", 0.5f + 0.4f * e.wind.toFloat())
             is GameEvent.RockBounce -> play("bumper", 0.7f)
+            is GameEvent.SailBounce -> play(if (e.full) "sail_full" else "sail", if (e.full) 0.9f else 0.7f)
             is GameEvent.SeesawBounce -> { play("bounce", if (e.rode) 0.85f else 0.6f); if (e.tossed) play("hoop", 0.7f) }
             is GameEvent.SeesawRock -> play("bumper", if (e.swung) 0.8f else 0.5f)
             is GameEvent.SeesawThrown -> { play("bounce_power", 0.9f); if (e.quality >= 1.0) play("perfect_5", 0.8f) }
@@ -146,7 +147,7 @@ class Sound(private val out: AudioOut) {
             "tap", "bounce", "bounce_power", "cushion", "balloon", "perfect_1", "perfect_2", "perfect_3", "perfect_4", "perfect_5",
             "star_0", "star_1", "star_2", "star_3", "star_4", "star_5", "star_6", "star_7", "bigstar",
             "hoop", "dash", "boost", "pickup", "gate", "mission", "best", "keepsake", "fall", "save", "thermal", "wall", "buy", "crumble", "bumper", "pop", "alarm", "swipe", "escape",
-            "hail_warn", "hail_tick", "hail_smash", "hail_mist", "hail_hit",
+            "hail_warn", "hail_tick", "hail_smash", "hail_mist", "hail_hit", "gust", "sail", "sail_full",
         )
     }
 }

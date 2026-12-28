@@ -1,6 +1,7 @@
 package app.skybounce
 
 import app.skybounce.core.GameEvent
+import app.skybounce.core.GALE_LEVELS
 import app.skybounce.core.HAIL_LEVELS
 import app.skybounce.core.Run
 import app.skybounce.core.RunStatus
@@ -29,12 +30,13 @@ class MiniSettingsTest {
         c.playMini(MiniGame.Meteors); assertEquals(run.cfg.meteors, c.run.cfg.meteors)
         c.playMini(MiniGame.Seesaw); assertEquals(run.cfg.seesaw, c.run.cfg.seesaw)
         c.playMini(MiniGame.Hail); assertEquals(run.hailIn(1), c.run.hailIn(1))
+        c.playMini(MiniGame.Gale); assertEquals(run.cfg.gale.galeSteps.first(), c.run.gales.single().hard)
         assertNull(c.miniChoice(MiniGame.Seesaw), "nothing to set there")
         c.stepMini(MiniGame.Seesaw, 1)
         // and none of it is left on in a run, or in the Dash
         for (g in MiniGame.entries) c.stepMini(g, 3)
         c.play(false)
-        assertEquals(listOf(run.cfg.lift, run.cfg.chase, run.cfg.meteors, run.cfg.hail), c.run.cfg.run { listOf(lift, chase, meteors, hail) })
+        assertEquals(listOf(run.cfg.lift, run.cfg.chase, run.cfg.meteors, run.cfg.hail, run.cfg.gale), c.run.cfg.run { listOf(lift, chase, meteors, hail, gale) })
     }
 
     @Test fun eachLevelIsHarderThanTheOneBelowAndStopsAtTheEnds() {
@@ -52,6 +54,7 @@ class MiniSettingsTest {
         every(MiniGame.Chase) { it.chasePaceIn(2) }.let { assertEquals(1.30, it[5], 1e-9, "level 6 is the hardest of a run") }
         every(MiniGame.Meteors) { it.meteors.first().speed }
         every(MiniGame.Hail) { it.hailSpeed(it.hailIn(1)!!) }.let { assertEquals(HAIL_LEVELS.map { h -> h.speed }, it) }
+        every(MiniGame.Gale) { it.gales.single().level.wind }.let { assertEquals(GALE_LEVELS.map { g -> g.wind }, it) }
         c.hailOverMeteors(true)
         every(MiniGame.Hail) { it.hailSpeed(it.hailOver(2)!!) }
     }
@@ -82,6 +85,8 @@ class MiniSettingsTest {
         val hail = mapOf("Very easy" to listOf(1), "Easy" to listOf(2, 3, 4), "Medium" to listOf(5, 6, 7), "Hard" to listOf(8, 9, 10), "Very hard" to listOf(11, 12, 13, 14))
         assertEquals(hail, labels(MiniGame.Hail))
         c.hailOverMeteors(true); assertEquals(hail, labels(MiniGame.Hail))
+        assertEquals(mapOf("Very easy" to listOf(1), "Easy" to listOf(2, 3), "Medium" to listOf(4, 5, 6), "Hard" to listOf(7, 8), "Very hard" to listOf(9)), labels(MiniGame.Gale))
+        assertEquals("Gusts of 31 m/s, sails 67 m apart", c.miniChoice(MiniGame.Gale)!!.does)
     }
 
     @Test fun hailOverTheMeteorsIsBeatenOnTheStormsCloud() {

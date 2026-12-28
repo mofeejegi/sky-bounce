@@ -4,7 +4,7 @@ import kotlin.math.max
 
 /**
  * What the player can set in the mini-games, which always have the boost. The Chase and Meteor shower have levels
- * from 1 to [COUNT], and Hailstorm all of [HAIL_LEVELS]: in each one thing grows harder in even steps, and its scale runs through what the game itself uses in a run, from
+ * from 1 to [COUNT], Hailstorm all of [HAIL_LEVELS] and the Gale all of [GALE_LEVELS]: in each one thing grows harder in even steps, and its scale runs through what the game itself uses in a run, from
  * the first she meets there to the hardest. Springs has heights. Seesaw has nothing to set.
  */
 object MiniLevels {
@@ -46,4 +46,7 @@ object MiniLevels {
 
     /** Every storm at [level] of [HAIL_LEVELS]. */
     fun hail(cfg: Config, level: Int): Config = cfg.copy(hail = cfg.hail.copy(hailSteps = listOf(level)))
+
+    /** Every gale at [level] of [GALE_LEVELS]. */
+    fun gale(cfg: Config, level: Int): Config = cfg.copy(gale = cfg.gale.copy(galeSteps = listOf(level)))
 }

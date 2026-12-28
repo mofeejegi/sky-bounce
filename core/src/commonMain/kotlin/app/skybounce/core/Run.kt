@@ -84,6 +84,11 @@ class Run(cfg: Config = Config()) {
     /** Rocks of the meteor showers currently generated. */
     var meteors: MutableList<Meteor> = mutableListOf()
         private set
+    /** The gales currently generated, lowest first, and how many full sails in a row she has bounced on. */
+    var gales: MutableList<Gale> = mutableListOf()
+        private set
+    var galeRide = 0
+        private set
     /** Rising trampolines of the launcher puzzles currently generated. */
     var lifts: MutableList<Lift> = mutableListOf()
     var seesaws: MutableList<Seesaw> = mutableListOf()
@@ -212,6 +217,9 @@ class Run(cfg: Config = Config()) {
     private var zoneWorld = IntArray(0)
     private var zoneNames: List<String> = emptyList()
     private var worldFirstZone = IntArray(0)
+    /** The balloon fields a gale takes the place of, lowest first, looked out one world after another, and the first zone slot not looked at yet. */
+    private val galePieces = ArrayList<Int>()
+    private var galesTo = 0
 
     init {
         buildJourney()
@@ -236,6 +244,7 @@ class Run(cfg: Config = Config()) {
         }
         zoneNames = names
         zoneWorld = worlds.toIntArray()
+        galePieces.clear(); galesTo = 0
     }
 
     fun reset() {
@@ -252,6 +261,7 @@ class Run(cfg: Config = Config()) {
         stars = mutableListOf(); starCount = 0; bestPassed = false; keepsakesFound = 0
         balloons = mutableListOf(); hoops = mutableListOf(); pieceSeen = -1
         slings = mutableListOf(); meteors = mutableListOf(); lifts = mutableListOf(); seesaws = mutableListOf()
+        gales = mutableListOf(); galeRide = 0
         orbitSling = null; orbitAngle = 0.0; orbitDir = 1; orbitRadius = 0.0; orbitWind = 0.0; orbitTime = 0.0
         orbitArmed = false; orbitWinding = false
         chaseSlot = -1; chaseSeen = -1; chaseX = 0.0; chaseY = 0.0; chasePrevX = 0.0; chasePrevY = 0.0; chaseVy = 0.0
@@ -293,13 +303,29 @@ class Run(cfg: Config = Config()) {
 
     val altitudeMeters: Int get() = max(0, jsRound(-player.y / cfg.unitsPerMeter))
     val score: Int get() = jsRound(peak)
-    val dangerLineY: Double get() = (cfg.fallLevels - topLevel) * cfg.gap
+    val dangerLineY: Double get() = below(cfg.fallLevels)
     val deathCenterY: Double get() = dangerLineY + cfg.playerRadius
-    val fallDepth: Int get() = clamp(floor(player.y / cfg.gap + topLevel), 0.0, cfg.fallLevels.toDouble()).toInt()
+    val fallDepth: Int get() {
+        if (galeOfFall() == null) return clamp(floor(player.y / cfg.gap + topLevel), 0.0, cfg.fallLevels.toDouble()).toInt()
+        var n = 0
+        while (n < cfg.fallLevels && player.y >= below(n + 1)) n++
+        return n
+    }
+    /** The gale a fall from her best landing would go through, if there is one: its rows count as levels there (see [Gale.stepOf]). */
+    private fun galeOfFall(): Gale? {
+        for (g in gales) if (topLevel >= g.first && topLevel < g.last + cfg.fallLevels) return g
+        return null
+    }
+    /** The height [n] levels below her best landing. */
+    private fun below(n: Int): Double = galeOfFall()?.let { it.heightOf(it.stepOf(topLevel) - n) } ?: ((n - topLevel) * cfg.gap)
     val timeScale: Double get() = cfg.tempo * (if (slow > 0) cfg.slowFactor else 1.0)
     /** Seconds since the start by the watch: [time] is the sky's own, which runs [Config.tempo] times as fast. */
     val clock: Double get() = time / cfg.tempo
-    val wind: Double get() = levelAt(player.y).let { windFor(cfg.worlds[worldAt(it)], time, tier(it)) }
+    val wind: Double get() = windAt(player.x, player.y, time)
+
+    /** The wind on someone at ([x], [y]) going sideways at [vx], at world time [t]: in a gale its gusts, and elsewhere the breeze of the level. */
+    internal fun windAt(x: Double, y: Double, t: Double, vx: Double = 0.0): Double =
+        galeAt(y)?.windAt(x, y, t, vx) ?: levelAt(y).let { windFor(cfg.worlds[worldAt(it)], t, tier(it)) }
 
     /**
      * Crosswind at world time [t] for someone in a level of [tier]: the v0.2 breeze above
@@ -353,10 +379,12 @@ class Run(cfg: Config = Config()) {
     }
     fun pieceSpec(piece: Int): PieceSpec = cfg.pieces[piece % cfg.pieces.size]
     fun pieceKind(piece: Int): SetPiece {
-        val kind = pieceSpec(piece).let { if ((piece / cfg.pieces.size) % 2 == 1) it.odd else it.kind }
+        val kind = plannedKind(piece)
+        if (kind == SetPiece.Balloons && galeNumber(piece) >= 0) return SetPiece.Gale
         // slingshot runs are switched off for now (cfg.slingRuns): a hoop run stands in for one
         return if (kind == SetPiece.Slings && !cfg.slingRuns) SetPiece.Hoops else kind
     }
+    private fun plannedKind(piece: Int): SetPiece = pieceSpec(piece).let { if ((piece / cfg.pieces.size) % 2 == 1) it.odd else it.kind }
     fun pieceFirstLevel(piece: Int): Int = (piece / cfg.pieces.size).let { slotStartLevel(it) + pieceSpec(piece).offsetIn(it) }
     fun pieceLevels(piece: Int): Int = pieceSpec(piece).levelsIn(piece / cfg.pieces.size)
     /** True for the last level of a set piece, which carries its cloud cushion. */
@@ -369,6 +397,39 @@ class Run(cfg: Config = Config()) {
         val level = levelAt(y)
         val n = pieceAt(level)
         return n >= 0 && pieceKind(n) == SetPiece.Thermal && !isCushion(level)
+    }
+
+    // ---- Gales ---------------------------------------------------------------------
+
+    /** Which gale of the run (0 is its first) is in the place of balloon field [piece], or -1: see [GaleRules]. */
+    fun galeNumber(piece: Int): Int {
+        if (!cfg.gale.gales || !cfg.setPieces) return -1
+        val count = cfg.pieces.size
+        while (piece / count >= galesTo) {
+            val from = galesTo
+            val zones = cfg.worlds[worldOfZone(zoneIdOfSlot(from))].zones.size
+            galesTo += zones
+            // (never the field the Keeper chases her through)
+            val fields = (from until galesTo).flatMap { slot -> cfg.pieces.indices.filter { !(chaseIn(slot) && it == cfg.chasePiece) }.map { slot * count + it } }
+                .filter { plannedKind(it) == SetPiece.Balloons }.sortedBy { pieceFirstLevel(it) }
+            val early = if (zones < cfg.gale.galeLong) emptyList() else cfg.gale.galeEarly.mapNotNull { z -> fields.filter { it / count == from + z }.getOrNull(1) }
+            galePieces += (early + listOfNotNull(fields.lastOrNull())).distinct().sorted()
+        }
+        return galePieces.indexOf(piece)
+    }
+
+    /** The gale at height [y], or null. */
+    fun galeAt(y: Double): Gale? {
+        for (g in gales) if (g.holds(y)) return g
+        return null
+    }
+
+    /** One step of the gales: her arrival, which their gusts are counted from, and the sails. */
+    private fun moveGales(dt: Double) {
+        for (g in gales) {
+            if (g.began < 0 && player.y < g.foot) g.began = time
+            g.step(time, dt)
+        }
     }
 
     // ---- The launcher puzzle -------------------------------------------------------
@@ -1085,6 +1146,20 @@ class Run(cfg: Config = Config()) {
                 if (j > 0) stars += SkyStar((x + lastX) / 2, (y + lastY) / 2, if (j % c.slingBigEvery == 0) c.bigStar else 1, levelAt((y + lastY) / 2))
                 lastX = x; lastY = y
             }
+        } else if (pieceKind(piece) == SetPiece.Gale) {
+            val steps = c.gale.galeSteps
+            val gale = Gale(c.gale, steps[min(galeNumber(piece), steps.lastIndex)], first, levels, platforms.lastOrNull { it.i == first - 1 }?.base ?: (c.worldWidth / 2), c, c.worlds[worldAt(first)], ::hash01)
+            gales += gale
+            // Two lines of stars, side by side, that zigzag up with the gust: on the way a full sail throws her,
+            // which crosses three rows of them. The last on each stretch is a big one.
+            for (row in 1 until gale.rows) { // (over the last row is the cloud)
+                val at = (row - 1) % c.gale.galeBand
+                val y = gale.foot - (row + 0.5) * gale.rowGap
+                val dir = gale.dir(gale.band(row))
+                val x = c.worldWidth / 2 + dir * (at - 1) * c.gale.galeStars
+                stars += SkyStar(x - dir * c.gale.galeLines / 2, y, 1, levelAt(y))
+                stars += SkyStar(x + dir * c.gale.galeLines / 2, y, if (at == c.gale.galeBand - 1) c.bigStar else 1, levelAt(y))
+            }
         } else if (pieceKind(piece) == SetPiece.Meteors) {
             // Rocks scattered through the shower, all falling at one speed on the same slant and
             // rebounding off the side walls, from just under the top cushion down into the cloud at the
@@ -1168,6 +1243,7 @@ class Run(cfg: Config = Config()) {
             hoops = hoops.filter { it.level >= lowest }.toMutableList()
             slings = slings.filter { it.level >= lowest }.toMutableList()
             meteors = meteors.filter { it.level >= lowest }.toMutableList()
+            gales = gales.filter { it.last >= lowest }.toMutableList()
             lifts = lifts.filter { it.level >= lowest }.toMutableList()
             seesaws = seesaws.filter { it.level >= lowest }.toMutableList()
         }
@@ -1323,7 +1399,7 @@ class Run(cfg: Config = Config()) {
         // (stunned by a hailstone she is slowed, and nothing else is: her own time runs behind the sky's)
         val own = if (stunned > 0) dt * c.hail.hailSlow else dt
         if (input.pointerX != null) p.vx = clamp((input.pointerX - p.x) * c.pointerGain, -c.pointerMaxSpeed, c.pointerMaxSpeed)
-        p.vx += (steer * c.steerAccel + windFor(spec, time, tier(level))) * own
+        p.vx += (steer * c.steerAccel + windAt(p.x, p.y, time, p.vx)) * own
         p.vx *= exp(-c.airDrag * own)
         if (abs(p.vx) > c.fastDragThreshold) p.vx *= exp(-c.fastDrag * own)
         p.vx = clamp(p.vx, -c.maxAirSpeed, c.maxAirSpeed)
@@ -1345,6 +1421,7 @@ class Run(cfg: Config = Config()) {
 
         // Move every bed first, then test contacts against previous and current poses.
         moveBeds(dt)
+        moveGales(dt)
         // the level of a launcher, a rising trampoline, a balloon, a hoop, a rock or a body she used this step
         // (riding an end of the seesaw down, she touches nothing else)
         var reached = seesawContact(oy, events)
@@ -1399,6 +1476,26 @@ class Run(cfg: Config = Config()) {
             reached = max(reached, hp.level)
             support = hp.level
             events += GameEvent.Hooped(hp.x, hp.y, hp.level)
+        }
+
+        // Sails: a slack one gives her a plain bounce, and one the gust has filled throws her three rows up. It tears.
+        galeAt(p.y)?.let { g ->
+            if (p.vy <= 0) return@let
+            val s = g.under(p.x, oy + c.playerRadius, p.y + c.playerRadius, c.edgeTolerance, c.contactSlop) ?: return@let
+            val full = s.fill > g.rules.galeFill
+            val speed = (if (full) g.rules.galeFull else c.launchNormal) * g.spec.launch
+            p.y = s.y - c.playerRadius - c.contactSlop
+            p.vy = -speed
+            p.vx = clamp(p.vx * (if (g.spec.grip >= 0) g.spec.grip else c.tangentRetention), -c.launchMaxVx, c.launchMaxVx)
+            s.tornAt = time; s.tornFull = full
+            galeRide = if (full) galeRide + 1 else 0
+            // A sail recharges the boost and counts as progress: the recovery line follows her up the gale, five
+            // levels below the highest sail she has bounced on, so a long fall ends the run.
+            rescue = true
+            bounces++
+            reached = max(reached, s.level)
+            support = s.level
+            events += GameEvent.SailBounce(p.x, s.y, s.level, full, galeRide, speed)
         }
 
         // Meteors: coming down onto a rock's trampoline bounces her like a plain one. The rock is falling,
@@ -1767,6 +1864,7 @@ class Run(cfg: Config = Config()) {
         val cushion = ct.bed.type == BedType.Cushion
         val perfect = !cushion && abs(ct.along) < ct.bed.w * perfectShare(ct.bed)
         if (!cushion) combo = if (perfect) combo + 1 else 0
+        galeRide = 0
         val isCharged = charged > 0 && !cushion
         if (isCharged) charged--
         val base = when {

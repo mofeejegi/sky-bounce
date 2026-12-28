@@ -276,12 +276,13 @@ class RulesTest {
     @Test fun thePiecesTakeTurnsFromZoneToZone() {
         fun kinds(run: Run, zone: Int) = listOf(15, 60, 100, 150).map { run.pieceKind(run.pieceAt(run.slotStartLevel(zone) + it)) }
         // every zone has its thermal, balloon field and hoop run; the fourth piece is a meteor shower in
-        // a run's first zone and every second one after it, and a second balloon field between
+        // a run's first zone and every second one after it, and a second balloon field between, or a gale in its place
         val run = playing()
         assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Hoops, SetPiece.Meteors), kinds(run, 0))
-        assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Hoops, SetPiece.Balloons), kinds(run, 1))
+        assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Hoops, SetPiece.Gale), kinds(run, 1))
         assertEquals(kinds(run, 0), kinds(run, 2))
         assertEquals(kinds(run, 1), kinds(run, 3))
+        assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Hoops, SetPiece.Balloons), kinds(run, 5))
         // a world started on its own begins with the meteor shower too
         assertEquals(kinds(run, 0), kinds(playing(Config(startWorld = 3)), 0))
         // slingshot runs are switched off for now; switched on, one takes the hoop run's place in those same zones

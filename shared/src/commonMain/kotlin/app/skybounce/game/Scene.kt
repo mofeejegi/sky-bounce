@@ -31,7 +31,7 @@ class Ghost(val x: Float, val y: Float, val pose: Pose, val face: Int, var life:
 class TrailPoint(val x: Float, val y: Float, var age: Float = 0f)
 
 /** What she can come down on. */
-enum class Under { Bed, Lift, Pad, Rock, Balloon, Plank }
+enum class Under { Bed, Lift, Pad, Rock, Balloon, Plank, Sail }
 
 /**
  * How far something springy has given under her. On the way down it is [press]ed by her feet, as far as
@@ -211,6 +211,9 @@ class Scene {
     /** The journal entry of a sight that has just been in plain view for a moment, or -1. The controller reads and clears it. */
     var sightSpotted = -1
 
+    /** What a gale does to the sky and the air. */
+    val air = GaleAir()
+
     // The fiend of the chase. Where he is and what he is doing come from the rules (Run.chase...); this
     // is how it is shown: his joints ([keeper]), how he leans and squashes, his jetpack's flame.
     /** His body: a jointed rig like hers, moved every frame. */
@@ -388,7 +391,7 @@ class Scene {
         flash = 0f; shake = 0f; squash = 0f; squashAmp = 0f; squashT = 99f
         flip = 0f; flipDir = 0f; flipT = 0f; landT = 99f; dashT = 99f; bestT = 99f
         scarfNeedsReset = true; lean = 0f; rig.reset()
-        sights.clear(); sightWait = 2.5f; sightSpotted = -1
+        sights.clear(); sightWait = 2.5f; sightSpotted = -1; air.reset()
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
         chaseFrame = 0f; puzzleFrame = 0f; crushed = false; knock = 0f; knockT = 9f; stunT = 99f; white = false; mist = 0f; hailT = 99f
         fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendFlame = 0f; settleFiend(); keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
@@ -469,11 +472,11 @@ class Scene {
             is GameEvent.SetPieceEntered -> {
                 bannerKicker = when (e.kind) {
                     SetPiece.Thermal -> "RIDE THE"; SetPiece.Balloons -> "BOUNCE THROUGH THE"; SetPiece.Hoops -> "FLY THROUGH THE"
-                    SetPiece.Slings -> "SWING THROUGH THE"; SetPiece.Meteors -> "CLIMB THE"
+                    SetPiece.Slings -> "SWING THROUGH THE"; SetPiece.Meteors -> "CLIMB THE"; SetPiece.Gale -> "RIDE THE"
                 }
                 bannerText = when (e.kind) {
                     SetPiece.Thermal -> "THERMAL"; SetPiece.Balloons -> "BALLOON FIELD"; SetPiece.Hoops -> "SKY HOOPS"
-                    SetPiece.Slings -> "SLINGSHOTS"; SetPiece.Meteors -> "METEOR SHOWER"
+                    SetPiece.Slings -> "SLINGSHOTS"; SetPiece.Meteors -> "METEOR SHOWER"; SetPiece.Gale -> "GALE"
                 }
                 bannerT = 0f
             }
@@ -491,6 +494,16 @@ class Scene {
                     ring(x, y, Palette.gold, 0f, 1f, 50f + 50f * strong, 3f)
                     if (strong > 0.95f) { shake = max(shake, 3f); gritT = 0f }
                 }
+            }
+            is GameEvent.SailBounce -> {
+                val gale = run.galeAt(e.y)
+                val sail = gale?.sails?.get(gale.rowAt(e.y) - 1)?.filter { it.tornAt >= 0 }?.maxByOrNull { it.tornAt }
+                bounced(run, Under.Sail, if (gale != null && sail != null) GaleAir.key(gale, sail) else 0, e.x, e.y)
+                val x = e.x.toFloat(); val footY = e.y.toFloat()
+                dust(x, footY, if (e.full) 8 else 4)
+                ring(x, footY, Color.White, 0f, 0.32f, if (e.full) 105f else 70f)
+                if (e.full) shake = max(shake, 2f)
+                if (e.ride > 1) popup(x.coerceIn(90f, run.cfg.worldWidth.toFloat() - 90f), footY - 58, "${e.ride} IN A ROW", Palette.amber)
             }
             is GameEvent.RockBounce -> {
                 val rock = run.meteors.minByOrNull { abs(it.x(run.time) - e.x) + abs(it.y(run.time) - e.y) }
@@ -851,6 +864,14 @@ class Scene {
             val half = m.w.toFloat() / 2
             if (abs(px - x) < half + edge) see(Under.Rock, rockKey(m), x, half, y.toFloat())
         }
+        for (g in run.gales) for (row in g.sails) {
+            if (abs(row[0].y.toFloat() - py) > 260f) continue
+            for (s in row) {
+                val x = (s.prevX + (s.x - s.prevX) * stepAlpha).toFloat()
+                val half = g.level.half.toFloat()
+                if ((held || s.tornAt < 0) && abs(px - x) < half + edge) see(Under.Sail, GaleAir.key(g, s), x, half, s.y.toFloat() + if (reducedMotion) 0f else GaleAir.bob(g, s, time))
+            }
+        }
         val reach = (cfg.balloonRadius + cfg.playerRadius).toFloat()
         for (b in run.balloons) {
             val dx = px - b.x.toFloat()
@@ -1205,6 +1226,8 @@ class Scene {
 
         val motion = if (reducedMotion) 0f else 1f
         shake = max(0f, shake - dt * 18) * motion
+        if (run.status != RunStatus.Paused) air.update(run, sdt, run.time - (1f - stepAlpha) * run.cfg.fixedStep, px, py, camX, viewW, cam - focusY, cam - focusY + viewH)
+        if (playing) shake = max(shake, air.blow * 2.6f * motion)
         flash = max(0f, flash - dt * 1.6f) * motion
         bannerT += dt
         hailT += dt
@@ -1405,7 +1428,7 @@ class Scene {
         val ax = displayX + neckX * cos(rot) - neckY * sin(rot)
         val ay = displayY + neckX * sin(rot) + neckY * cos(rot)
         if (scarfNeedsReset) { scarf.reset(ax, ay); scarfNeedsReset = false }
-        scarf.update(dt, ax, ay, run.wind.toFloat(), time, motion)
+        scarf.update(dt, ax, ay, if (air.dark > 0.5f) air.wind else run.wind.toFloat(), time, motion)
 
         if (dashT < 0.35f) {
             ghostTimer -= dt

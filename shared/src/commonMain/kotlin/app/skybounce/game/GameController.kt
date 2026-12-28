@@ -16,6 +16,8 @@ import app.skybounce.core.DashCatch
 import app.skybounce.core.DashPlace
 import app.skybounce.core.DashTrace
 import app.skybounce.core.GameEvent
+import app.skybounce.core.GALE_LEVELS
+import app.skybounce.core.GaleRules
 import app.skybounce.core.HAIL_LEVELS
 import app.skybounce.core.HailRules
 import app.skybounce.core.MiniLevels
@@ -73,7 +75,8 @@ enum class MiniGame(val title: String, val blurb: String, val goal: String, val 
     Chase("THE CHASE", "The Keeper is coming with his net. Stay ahead of him all the way up.", "Reach the cloud before the Keeper reaches you.", 377),
     Meteors("METEOR SHOWER", "The only way up is on the backs of falling rocks.", "Climb the meteors to the cloud above them.", 125),
     Seesaw("SEESAW", "Throw the rock up, then land on your end as it lands: the double bounce.", "Be touching down on your end as the rock lands.", 287),
-    Hail("HAILSTORM", "Stones fall straight down. Dodge them, or dash to break them.", "Reach the rising air under the storm's cloud.", 168);
+    Hail("HAILSTORM", "Stones fall straight down. Dodge them, or dash to break them.", "Reach the rising air under the storm's cloud.", 168),
+    Gale("THE GALE", "A gust crosses the sky and back. The sails it fills throw you three up.", "Climb the sails to the cloud above the wind.", 308);
 
     /** True for the one with nothing to set: it goes by the time it is beaten in. */
     val timed: Boolean get() = this == Seesaw
@@ -83,7 +86,7 @@ enum class MiniGame(val title: String, val blurb: String, val goal: String, val 
 
 /** What the player has set the mini-games to, from the list of them. (See [MiniLevels]; it lasts until the game is closed.) */
 data class MiniSettings(
-    val height: Int = 7, val chase: Int = 3, val meteors: Int = 1, val hail: Int = 2,
+    val height: Int = 7, val chase: Int = 3, val meteors: Int = 1, val hail: Int = 2, val gale: Int = 2,
     /** Hailstorm: over a meteor shower, instead of at the entrance of a zone. */
     val hailOverMeteors: Boolean = false,
 )
@@ -333,6 +336,11 @@ class GameController(
                 fun meters(units: Double) = (units / run.cfg.unitsPerMeter).roundToInt()
                 level(s.hail, steps.first(), steps.last(), "${meters(hail.speed * min(1.0, Worlds.all[profile.world].gravity))} m/s, ${meters(hail.gap)} m apart", HAIL_LEVELS.size)
             }
+            MiniGame.Gale -> GALE_LEVELS[s.gale - 1].let { gale ->
+                val steps = GaleRules().galeSteps
+                fun meters(units: Double) = (units / run.cfg.unitsPerMeter).roundToInt()
+                level(s.gale, steps.first(), steps.last(), "Gusts of ${meters(gale.wind)} m/s, sails ${meters(gale.apart)} m apart", GALE_LEVELS.size)
+            }
             MiniGame.Seesaw -> null
         }
     }
@@ -346,6 +354,7 @@ class GameController(
             MiniGame.Chase -> miniSettings.copy(chase = to)
             MiniGame.Meteors -> miniSettings.copy(meteors = to)
             MiniGame.Hail -> miniSettings.copy(hail = to)
+            MiniGame.Gale -> miniSettings.copy(gale = to)
             MiniGame.Seesaw -> miniSettings
         }
         sound.tap()
@@ -671,6 +680,7 @@ class GameController(
                 MiniGame.Chase -> MiniLevels.chase(it, set)
                 MiniGame.Meteors -> MiniLevels.meteors(it, set)
                 MiniGame.Hail -> MiniLevels.hail(it, set)
+                MiniGame.Gale -> MiniLevels.gale(it, set)
                 MiniGame.Seesaw -> it
             }
         }
@@ -705,8 +715,8 @@ class GameController(
         MiniGame.Chase -> events.any { it is GameEvent.ChaseEnded }
         // up in the rising air, or on the cloud that tops the shower
         MiniGame.Hail -> if (miniTop < 0) run.inThermal(run.player.y) else run.topLevel >= miniTop
-        // on the cloud that tops the shower
-        MiniGame.Meteors -> run.pieceAt(game.start + 1).let { it >= 0 && run.topLevel >= run.pieceFirstLevel(it) + run.pieceLevels(it) - 1 }
+        // on the cloud that tops the shower, or the gale
+        MiniGame.Meteors, MiniGame.Gale -> run.pieceAt(game.start + 1).let { it >= 0 && run.topLevel >= run.pieceFirstLevel(it) + run.pieceLevels(it) - 1 }
     }
 
     /** Checks the mini-game's goal after a step, and shows its result a moment after it is beaten. */
@@ -1188,6 +1198,10 @@ class GameController(
         // (so that a capture can be carried to the top of the view: see Scene.updateFiend)
         scene.viewH = viewHeight
         scene.update(run, fdt, focusY, safeHeight, viewWidth, playerX, playerY, still = demo, intent = if (demo || run.status != RunStatus.Playing) 0 else intent)
+        if (scene.air.struck) {
+            scene.air.struck = false
+            if (!demo) sound.play("gust", 0.8f)
+        }
         // a piece of background life seen for the first time in a real run goes into the journal
         val spotted = scene.sightSpotted
         if (spotted >= 0) {

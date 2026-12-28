@@ -665,6 +665,93 @@ if (want('hail') && have('hail_ice')) {
   save('hail_ice', resize(sheet, 420, Math.round(420 * sheet.height / sheet.width)));
 }
 
+// ---- The Gale: a sail in four states (gale_sails) and its gust (gale_front, gale_streams) -----------
+// The wind blows to the right in all of them. The full and the struck sail were painted with their ribbons
+// streaming into it, so those two are mirrored, all but the pennant under the ring, which was right already. The
+// torn one's loose cloth flies the right way and its ribbons do not, so they are taken off.
+// `at` is where she lands (the middle of the hoop, on the cloth) as a share of its cell, before any mirroring, and
+// `scale` makes the hoop as wide in all four. The middle of each picture is that point.
+const SAILS = {
+  out: 0.62,
+  full: { cell: [0, 0], at: [0.59, 0.45], scale: 1, mirror: true, pennant: { x: 457, y: 374, w: 80 } },
+  slack: { cell: [1, 0], at: [0.507, 0.44], scale: 0.94 },
+  struck: { cell: [0, 1], at: [0.568, 0.455], scale: 0.97, mirror: true, pennant: { x: 429, y: 387, w: 100 } },
+  torn: { cell: [1, 1], at: [0.5, 0.44], scale: 0.95, trim: [[-1, 214], [62, 214], [74, 231], [100, 243], [160, 256], [160, 330], [-1, 330]] },
+};
+/** The picture mirrored about the vertical line [x], within columns [x0, x1) and rows from [y0] down. */
+function mirrored(img, x = img.width / 2, x0 = 0, x1 = img.width, y0 = 0) {
+  const out = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) };
+  for (let y = y0; y < img.height; y++) for (let px = x0; px < x1; px++) {
+    const from = Math.round(2 * x - 1 - px);
+    for (let c = 0; c < 4; c++) out.data[(y * img.width + px) * 4 + c] = from < 0 || from >= img.width ? 0 : img.data[(y * img.width + from) * 4 + c];
+  }
+  return out;
+}
+const inside = (poly, x, y) => poly.reduce((on, [x1, y1], i) => { const [x2, y2] = poly[(i + 1) % poly.length]; return (y1 > y) !== (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 ? !on : on; }, false);
+if (want('gale') && have('gale_sails')) {
+  console.log('gale_sails');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'gale_sails.png')));
+  const cw = sheet.width / 2, ch = sheet.height / 2;
+  for (const name of ['full', 'slack', 'struck', 'torn']) {
+    const s = SAILS[name];
+    // (clear of its neighbours, whose pennants and ribbons reach a few pixels into it)
+    let cell = isolate(crop(sheet, s.cell[0] * cw, s.cell[1] * ch, cw, ch), 0, cw - 8, s.cell[1] ? 14 : 0);
+    // (thin torn cloth lets some of the key colour through, as a mauve: nothing on a sail is that red without being
+    // much less blue, as the wood is, so what is gets the hue of cloth in the shade)
+    for (let i = 0; i < cell.data.length; i += 4) {
+      const [r, g, b] = [cell.data[i], cell.data[i + 1], cell.data[i + 2]];
+      const u = Math.max(0, Math.min(1, (b / Math.max(1, g) - 0.8) / 0.1)) * Math.max(0, Math.min(1, (r / Math.max(1, g) - 1.12) / 0.12));
+      cell.data[i] = r + (g * 1.16 - r) * u; cell.data[i + 2] = Math.min(b, g) + (g * 0.8 - Math.min(b, g)) * u;
+    }
+    let ax = s.at[0] * cw;
+    const ay = s.at[1] * ch;
+    if (s.mirror) {
+      cell = mirrored(cell);
+      ax = cw - ax;
+      const x = cw - s.pennant.x;
+      cell = mirrored(cell, x, x - s.pennant.w, x + s.pennant.w, s.pennant.y);
+    }
+    if (s.trim) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (inside(s.trim, x, y)) cell.data[(y * cw + x) * 4 + 3] = 0;
+    const b = bounds(cell, 24);
+    const halfW = Math.ceil(Math.max(ax - b.x, b.x + b.w - ax)) + 2, halfH = Math.ceil(Math.max(ay - b.y, b.y + b.h - ay)) + 2;
+    const cut = crop(cell, Math.round(ax) - halfW, Math.round(ay) - halfH, halfW * 2, halfH * 2);
+    const w = Math.round(halfW * 2 * s.scale * SAILS.out), h = Math.round(halfH * 2 * s.scale * SAILS.out);
+    save(`sail_${name}`, resize(cut, w, h));
+    // The green stripe alone, in grey: the game lays it over the sail in the colour of the world she is in. (The
+    // only green on a sail; how green a pixel is, is how much of it is stripe. The full one has the sun on part of
+    // it, which turns the stripe there to gold: yellower than the cloth beside it, and never as bright.)
+    for (let i = 0; i < cut.data.length; i += 4) {
+      const [r, g, b, a] = [cut.data[i], cut.data[i + 1], cut.data[i + 2], cut.data[i + 3]];
+      const top = Math.max(1, r, g), clamp = (v) => Math.max(0, Math.min(1, v));
+      const gold = name === 'full' ? clamp((240 - top) / 22) * clamp(((g - r) / top + 0.165) / 0.035) * clamp(((Math.min(r, g) - b) / top - 0.24) / 0.05) : 0;
+      const u = Math.max(gold, clamp(((g - r) / top + 0.05) / 0.07));
+      cut.data[i] = cut.data[i + 1] = cut.data[i + 2] = Math.min(255, (0.3 * r + 0.59 * g + 0.11 * b) / 0.62);
+      cut.data[i + 3] = a * u * u * (3 - 2 * u);
+    }
+    save(`sail_${name}_stripe`, resize(cut, w, h));
+  }
+}
+// The gust is painted as light on black: a pixel's opacity is its brightness, and its colour what is left when that
+// is divided out. The front keeps its cell; the streamers are cut into the four rows they were painted in.
+const GUST = { front: 900, stream: 900, rows: [[8, 342], [362, 140], [530, 225], [762, 250]] };
+function vapour(img, soft) {
+  const d = img.data;
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const i = (y * img.width + x) * 4, v = Math.max(d[i], d[i + 1], d[i + 2]) / 255;
+    const edge = Math.min(1, Math.min(x / 40, y / soft, (img.width - 1 - x) / 40, (img.height - 1 - y) / soft)); // (nothing may be cut off square)
+    for (let c = 0; c < 3; c++) d[i + c] = v > 0.02 ? Math.round(Math.min(255, d[i + c] / v)) : 255;
+    d[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (v - 0.03) / 0.92)) * edge);
+  }
+  return img;
+}
+if (want('gale') && have('gale_front')) {
+  console.log('gale_front, gale_streams');
+  const front = vapour(readPng(path.join(RAW, 'gale_front.png')), 40);
+  save('gale_front', resize(front, GUST.front, Math.round(GUST.front * front.height / front.width)), [70, 92, 110]);
+  const sheet = readPng(path.join(RAW, 'gale_streams.png'));
+  GUST.rows.forEach(([y, h], i) => save(`gale_stream_${i}`, resize(vapour(crop(sheet, 0, y, sheet.width, h), 12), GUST.stream, Math.round(GUST.stream * h / sheet.width)), [70, 92, 110]));
+}
+
 // ---- The Keeper's jointed rig: eight painted parts and four faces ---------------------------------
 // He was first thirteen whole-body paintings (the sheets `fiend`, `fiend_cycle` and `fiend_acts`, still
 // in art/raw as the references these were painted from), which read as stop-motion beside her. So he
