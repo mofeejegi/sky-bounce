@@ -216,6 +216,9 @@ class ProgressTest {
         assertTrue(!Profile().aim && !Profile.decode("stars=5").aim && Profile().also { it.aim = true }.let { Profile.decode(it.encode()).aim })
         // so is steering by tilt
         assertTrue(!Profile().tilt && !Profile.decode("stars=5").tilt && Profile().also { it.tilt = true }.let { Profile.decode(it.encode()).let { q -> q.tilt && !q.aim } })
+        // less motion goes by the device until it is chosen, either way, and the choice is kept
+        assertEquals(listOf(-1, -1, -1), listOf(Profile(), Profile.decode("stars=5"), Profile.decode("lessMotion=7")).map { it.lessMotion })
+        for (chosen in 0..1) assertEquals(chosen, Profile.decode(Profile().also { it.lessMotion = chosen }.encode()).lessMotion)
         assertEquals(listOf(1234, 77, 3, 3, 2, 1, 55), listOf(q.stars, q.best[2], q.furthest[1], q.rank, q.scarf, q.jacket, q.dailyBest))
         assertTrue(q.scores[0].daily && q.scores[0].score == 900)
 

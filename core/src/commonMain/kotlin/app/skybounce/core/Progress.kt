@@ -207,6 +207,8 @@ class Profile {
     var aim = false
     /** Setting: steer by tilting the device (where it has a motion sensor) instead of by touch. Off unless the player turns it on. */
     var tilt = false
+    /** Setting: less motion on the screen. 1 is on, 0 is off, and [AS_DEVICE] is as the device's own setting has it, until the player chooses. */
+    var lessMotion = AS_DEVICE
     /** True once the first-time tutorial has been finished or skipped. */
     var tutorial = false
     /** Top runs, best first. */
@@ -291,13 +293,15 @@ class Profile {
         line("dailyDay", dailyDay); line("dailyBest", dailyBest)
         line("streak", streak); line("bestStreak", bestStreak); line("streakDay", streakDay)
         line("runs", runs); line("totalClimb", totalClimb)
-        line("sound", if (sound) 1 else 0); line("music", if (music) 1 else 0); line("aim", if (aim) 1 else 0); line("tilt", if (tilt) 1 else 0)
+        line("sound", if (sound) 1 else 0); line("music", if (music) 1 else 0); line("aim", if (aim) 1 else 0); line("tilt", if (tilt) 1 else 0); line("lessMotion", lessMotion)
         line("tutorial", if (tutorial) 1 else 0)
         line("scores", scores.joinToString(",") { "${it.score}:${it.world}:${it.day}:${if (it.daily) 1 else 0}:${if (it.noBoost) 1 else 0}" })
     }
 
     companion object {
         const val WORLDS = 5
+        /** A setting the player has not chosen, which follows the device. */
+        const val AS_DEVICE = -1
         /**
          * The save format. 1: four worlds (Earth, the Moon, Jupiter, Europa). 2: Mars was added between
          * the Moon and Jupiter, so the worlds after it moved up one and their zones up three.
@@ -355,6 +359,7 @@ class Profile {
             p.streak = int("streak", 0); p.bestStreak = int("bestStreak", 0); p.streakDay = long("streakDay", -1)
             p.runs = int("runs", 0); p.totalClimb = int("totalClimb", 0)
             p.sound = int("sound", 1) != 0; p.music = int("music", 1) != 0; p.aim = int("aim", 0) != 0; p.tilt = int("tilt", 0) != 0
+            p.lessMotion = int("lessMotion", AS_DEVICE).let { if (it == 0 || it == 1) it else AS_DEVICE }
             // a profile saved before the tutorial existed belongs to someone who already plays
             p.tutorial = int("tutorial", if (p.runs > 0 || p.best.any { it > 0 }) 1 else 0) != 0
             map["scores"]?.split(',')?.forEach { s ->

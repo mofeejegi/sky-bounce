@@ -17,6 +17,12 @@ expect fun createStore(): KeyValueStore
 /** True when the primary input is touch, so on-screen controls should be shown. */
 expect val isTouchPlatform: Boolean
 
+/**
+ * True where the player has asked the device itself for less motion: "Reduce motion" on an iPhone or iPad and in
+ * what a browser passes on, "Remove animations" on Android. The desktop app cannot tell, and says no.
+ */
+expect fun deviceLessMotion(): Boolean
+
 /** The saved [app.skybounce.core.Profile]. */
 const val PROFILE_KEY = "skybounce-profile"
 

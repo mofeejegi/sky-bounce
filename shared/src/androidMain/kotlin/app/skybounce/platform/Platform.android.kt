@@ -1,6 +1,7 @@
 package app.skybounce.platform
 
 import android.content.Context
+import android.provider.Settings
 
 /** Set once from the Activity before the UI is composed. */
 object AndroidPlatform {
@@ -15,6 +16,11 @@ actual fun createStore(): KeyValueStore = object : KeyValueStore {
 }
 
 actual val isTouchPlatform: Boolean = true
+
+/** ("Remove animations" sets the length of every animation to nothing.) */
+actual fun deviceLessMotion(): Boolean = runCatching {
+    Settings.Global.getFloat(AndroidPlatform.appContext!!.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+}.getOrDefault(false)
 
 actual val artDownloads: Boolean = false
 

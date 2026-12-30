@@ -310,7 +310,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                     Key.DirectionLeft -> { controller.leftHeld = down; true }
                     Key.DirectionRight -> { controller.rightHeld = down; true }
                     // held, the main key winds up a slingshot; it boosts only when she is not swinging
-                    Key.Spacebar, Key.Enter -> { controller.keyHeld = down; if (down && !controller.swinging) controller.primary(); true }
+                    Key.Spacebar, Key.Enter -> { controller.keyHeld = down; if (down && !controller.swinging) controller.primary(held = !fresh); true }
                     Key.ShiftLeft, Key.ShiftRight -> { if (down) controller.dash(); true }
                     Key.Escape -> { if (down) controller.back(); true }
                     Key.P -> { if (down && controller.screen == Screen.Game) controller.togglePause(); true }

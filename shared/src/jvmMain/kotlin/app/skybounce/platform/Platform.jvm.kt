@@ -10,6 +10,8 @@ actual fun createStore(): KeyValueStore = object : KeyValueStore {
 
 actual val isTouchPlatform: Boolean = false
 
+actual fun deviceLessMotion(): Boolean = false
+
 actual val artDownloads: Boolean = false
 
 actual fun reportProblem(where: String, problem: Throwable): Boolean = false

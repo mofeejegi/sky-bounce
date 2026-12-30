@@ -38,6 +38,7 @@ import app.skybounce.core.Upgrade
 import app.skybounce.core.Worlds
 import app.skybounce.platform.Tilt
 import app.skybounce.platform.debugStart
+import app.skybounce.platform.deviceLessMotion
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.BEST_KEY
 import app.skybounce.platform.KeyValueStore
@@ -145,6 +146,8 @@ class GameController(
     val event: Boolean = !guest && eventStart(),
     /** The leaderboard for the people watching, in a browser window of its own: on the web. Null everywhere else. */
     val crowd: CrowdWindow? = if (guest) null else crowdWindow(),
+    /** Whether the device itself is set to show less motion. */
+    private val deviceStill: () -> Boolean = ::deviceLessMotion,
 ) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
     val profile: Profile = Profile.decode(store.get(PROFILE_KEY)).also { p ->
@@ -238,6 +241,8 @@ class GameController(
     /** The results of a run that ended in the fiend's net, held back for [overDelay] seconds. */
     private var overPending: Overlay? = null
     private var overDelay = 0f
+    /** Seconds the result card of a run or a mini-game has been up. (The Dash's has [raceIdle].) */
+    private var cardFor = 0f
     private val events = ArrayList<GameEvent>()
     private val finished = ArrayList<Mission>()
     /** The new kinds of trampoline already landed on in this run (each is explained once). */
@@ -383,7 +388,21 @@ class GameController(
     var rival by mutableStateOf<GameController?>(null)
         private set
 
+    /**
+     * True while there is less motion on the screen: no shaking and no flashes, and what only drifts and sways
+     * is still. It goes by the player's own choice in the settings, or by the device's setting until there is one.
+     */
+    var lessMotion by mutableStateOf(false)
+        private set
+
+    private fun readMotion() {
+        lessMotion = if (profile.lessMotion == Profile.AS_DEVICE) deviceStill() else profile.lessMotion == 1
+        scene.reducedMotion = lessMotion
+        rival?.scene?.reducedMotion = lessMotion
+    }
+
     init {
+        readMotion()
         preview()
     }
 
@@ -543,6 +562,14 @@ class GameController(
         save()
     }
 
+    /** Switches less motion on or off, from however it is now. From then on it is the player's choice, whatever the device says. */
+    fun toggleLessMotion() {
+        profile.lessMotion = if (lessMotion) 0 else 1
+        readMotion()
+        sound.tap()
+        save()
+    }
+
     fun toggleMusic() {
         profile.music = !profile.music
         sound.musicOn = profile.music
@@ -561,17 +588,22 @@ class GameController(
 
     // ---- Actions ---------------------------------------------------------------
 
-    /** Space / Enter: start from the menu, boost in a run, continue from a pause, go again after a run. */
-    fun primary() {
+    /**
+     * Space / Enter, and the BOOST button: start from the menu, boost in a run, continue from a pause, go again after
+     * a run once its card has been up for [CARD_WAIT]. [held] is true for a key that is only repeating.
+     */
+    fun primary(held: Boolean = false) {
         when {
             screen == Screen.Menu -> play(false)
             screen == Screen.Dash -> playRace(1)
             screen != Screen.Game -> {}
             // the tutorial's last card only explains; the same key that boosts says "ready" (after a moment to read it)
             tutorial?.step == TutorialStep.Fall && run.status == RunStatus.Playing -> { if ((tutorial?.stepTime ?: 0.0) > 1.5) finishTutorial() }
-            overlay is Overlay.MiniOver -> restart()
-            // (not at once: whoever was still pressing boost as the clock ran out should see the result)
-            overlay is Overlay.DashOver -> { if (entryPlayer < 0 && raceIdle > 1.2f) restart() }
+            // (not at once, and not by a key that has been down since before: whoever was still pressing boost as it ended should see the result)
+            overlay is Overlay.GameOver || overlay is Overlay.MiniOver -> { if (!held && cardFor > CARD_WAIT) restart() }
+            overlay is Overlay.DashOver -> { if (!held && entryPlayer < 0 && raceIdle > CARD_WAIT) restart() }
+            // (nor before there is a card: the Keeper's net is still coming down over her)
+            overPending != null && run.status == RunStatus.Over -> {}
             // (her turn has just ended early: whoever was still pressing boost should see how, and see the result)
             raceOut >= 0 -> { if (halted) togglePause() }
             run.status == RunStatus.Over || run.status == RunStatus.Ready -> restart()
@@ -879,6 +911,7 @@ class GameController(
         if (!guest) {
             // the second player wears other colours, so the two can be told apart at a glance
             rival = if (players < 2) null else (rival ?: GameController(MemoryStore(), now, SilentAudio, guest = true).also { it.profile.jacket = 3; it.profile.scarf = 2 })
+            rival?.scene?.reducedMotion = lessMotion
             rival?.playRace(1, ribbon, world)
         }
     }
@@ -1156,7 +1189,10 @@ class GameController(
     }
 
     /** Called when the app comes back to the foreground. */
-    fun resumeForLifecycle() = sound.resume()
+    fun resumeForLifecycle() {
+        sound.resume()
+        readMotion() // (the device's setting may have been changed while it was away)
+    }
 
     fun clearInput() {
         leftHeld = false; rightHeld = false; buttonSteer = 0; pointerX = null; pointerHeld = false; keyHeld = false
@@ -1222,6 +1258,7 @@ class GameController(
             if (run.status != RunStatus.Over) overPending = null // she is already off again
             else if (overDelay <= 0f) { overlay = it; overPending = null }
         }
+        cardFor = if (overlay is Overlay.GameOver || overlay is Overlay.MiniOver) cardFor + dt.toFloat() else 0f
         // while the fiend is after her the chase loop plays, through a pause too; it stops with the run
         sound.chase = !demo && screen == Screen.Game && (hunted || rival?.hunted == true)
         refreshHud()
@@ -1313,6 +1350,9 @@ fun miniClock(centis: Int): String = "${centis / 100}.${(centis % 100).toString(
 
 /** How long a run that ended in the Keeper's net waits before its results appear: time to see her caught and struggling in it. */
 private const val CAUGHT_HOLD = 2.4f
+
+/** How long a result card is up before the boost key or button plays again, in seconds. The card's own buttons work at once. */
+private const val CARD_WAIT = 1.2f
 
 /** At a stand, a result card with nothing left to ask, untouched for this many seconds, gives way to the Dash's start screen. */
 private const val EVENT_IDLE = 25f

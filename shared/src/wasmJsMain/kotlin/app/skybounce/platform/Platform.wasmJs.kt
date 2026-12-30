@@ -13,6 +13,9 @@ actual fun createStore(): KeyValueStore = object : KeyValueStore {
 
 actual val isTouchPlatform: Boolean = coarsePointer()
 
+private fun lessMotion(): Boolean = js("(function(){try{return window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}})()")
+actual fun deviceLessMotion(): Boolean = lessMotion()
+
 actual val artDownloads: Boolean = true
 
 private fun showProblem(text: String) { js("(function(){try{window.__skyProblem(text)}catch(e){}})()") }
