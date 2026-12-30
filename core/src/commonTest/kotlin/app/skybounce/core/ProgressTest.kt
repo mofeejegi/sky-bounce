@@ -21,6 +21,14 @@ class ProgressTest {
         return prog to run
     }
 
+    @Test fun theWholeGameRunsAtOnePace() {
+        val progression = Progression(Profile())
+        for (world in Worlds.all.indices) for (daily in listOf(false, true)) for (noBoost in listOf(false, true))
+            assertEquals(PACE, progression.configFor(Config(), world, daily, 20_000L, 0, noBoost).tempo, "world $world, daily $daily, no boost $noBoost")
+        assertEquals(PACE, Tutorial.config().tempo, "the lesson")
+        assertEquals(PACE, Dash.config().tempo, "the Dash")
+    }
+
     @Test fun missionListCyclesThroughEveryKindAndAsksForMore() {
         val kinds = MissionKind.entries.size
         assertEquals(MissionKind.entries, (0 until kinds).map { Missions.at(it).kind })

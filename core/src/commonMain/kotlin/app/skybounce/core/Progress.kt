@@ -444,6 +444,7 @@ class Progression(val profile: Profile) {
             starRadius = base.starRadius + 14.0 * p.upgrade(Upgrade.Magnet),
             bestToBeat = bestFor(w, daily, day, noBoost),
             keepsakesOwned = p.keepsakes,
+            tempo = PACE,
         )
     }
 

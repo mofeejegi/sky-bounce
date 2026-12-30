@@ -71,7 +71,7 @@ private fun look(f: Frame, g: Gale) = GALES[f.c.run.worldAt(g.first) % GALES.siz
 private fun tint(f: Frame, l: GaleLook): ColorFilter? = if (f.night > 0.5f) l.dusk else l.gust
 
 /** The world time of the frame, which is between two steps of the rules. */
-private fun now(f: Frame): Double = f.c.run.let { it.time - (1f - f.c.scene.stepAlpha) * it.cfg.fixedStep }
+private fun now(f: Frame): Double = f.c.run.let { it.time - (1f - f.c.scene.stepAlpha) * it.cfg.fixedStep * it.timeScale }
 
 /** The gale that is in view or that the sky is still dark from. */
 private fun Frame.gale(): Gale? = c.run.gales.firstOrNull { sy(it.foot) > -40f && sy(it.top) < h + 40f }

@@ -22,6 +22,7 @@ import app.skybounce.core.HAIL_LEVELS
 import app.skybounce.core.HailRules
 import app.skybounce.core.MiniLevels
 import app.skybounce.core.Mission
+import app.skybounce.core.PACE
 import app.skybounce.core.PickupKind
 import app.skybounce.core.Prediction
 import app.skybounce.core.Profile
@@ -673,7 +674,7 @@ class GameController(
 
     /**
      * Sets this (silent, unsaved) game going at trampoline [level] of [world] and plays it on for [frames] frames
-     * with [steer] held, for a scene that is only drawn to ready the graphics card (see `Rehearsal`).
+     * (each a sixtieth of a second of the sky's own time) with [steer] held, for a scene that is only drawn to ready the graphics card (see `Rehearsal`).
      */
     internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int) {
         demo = false
@@ -687,7 +688,7 @@ class GameController(
         // everything she can carry or do at once
         run.charged = 3; run.balloon = 2; run.dash = 1
         buttonSteer = steer
-        repeat(frames) { if (it == frames - 6) { dash(1); scene.celebrate(run) }; frame(1.0 / 60) }
+        repeat(frames) { if (it == frames - 6) { dash(1); scene.celebrate(run) }; frame(1.0 / 60 / PACE) }
     }
 
     /** Another run of the same kind. */
@@ -762,7 +763,7 @@ class GameController(
             if (run.status == RunStatus.Playing) { this.events.clear(); run.togglePause(this.events); clearInput() }
             if (run.status != RunStatus.Over) { overlay = pending; refreshHud() }
         } else if (overlay == Overlay.None && run.status == RunStatus.Playing && miniBeaten(game, events)) {
-            val score = if (game.timed) max(1, (run.time * 100).roundToInt()) else miniAt
+            val score = if (game.timed) max(1, (run.clock * 100).roundToInt()) else miniAt
             val newBest = if (game.timed) profile.miniTime(game.ordinal, score, false) else profile.miniBeaten(game.ordinal, score)
             if (newBest) save()
             miniPending = Overlay.MiniOver(game, true, score, miniBest(game), newBest)

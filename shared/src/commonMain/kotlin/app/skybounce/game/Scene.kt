@@ -1231,7 +1231,7 @@ class Scene {
 
         val motion = if (reducedMotion) 0f else 1f
         shake = max(0f, shake - dt * 18) * motion
-        if (run.status != RunStatus.Paused) air.update(run, sdt, run.time - (1f - stepAlpha) * run.cfg.fixedStep, px, py, camX, viewW, cam - focusY, cam - focusY + viewH)
+        if (run.status != RunStatus.Paused) air.update(run, sdt, run.time - (1f - stepAlpha) * run.cfg.fixedStep * run.timeScale, px, py, camX, viewW, cam - focusY, cam - focusY + viewH)
         if (run.status != RunStatus.Paused) {
             if (run.galeAt(py.toDouble()) == null) breeze += (run.wind.toFloat() - breeze) * min(1f, sdt * 3f)
             breezeWay += breeze * BREEZE_PACE * sdt

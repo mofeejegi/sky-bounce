@@ -23,8 +23,8 @@ object Dash {
     /** How long she is then held over her trampoline before she is let go, in seconds. The clock keeps running. */
     const val HOLD = 2.0
     const val SEED = 90_210L
-    /** Everything in a turn runs this many times as fast as in the rest of the game: the bounces are as high, and quicker. */
-    const val TEMPO = 1.2
+    /** How many times as fast as the web prototype a turn runs: the same as the rest of the game. */
+    const val TEMPO = PACE
     /** The Keeper is never more levels than this behind her. */
     const val KEEPER_GAP = 3
     /** How many levels below a balloon field he comes after her: the third trampoline of the long stretch under it. */

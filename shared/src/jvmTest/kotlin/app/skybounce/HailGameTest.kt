@@ -41,7 +41,7 @@ class HailGameTest {
         assertTrue(c.run.rescue && c.run.dash == 1, "pressing them does nothing, and spends nothing")
         val out = c.wait(5.0) { c.hud.frozen == 0 }
         assertTrue(out in 2.8..3.1, "they were frozen for $out s")
-        assertEquals(0f, c.stun)
+        assertEquals(0f, c.stun, 1e-4f)
     }
 
     @Test fun theMiniGameIsWonInTheRisingAir() {

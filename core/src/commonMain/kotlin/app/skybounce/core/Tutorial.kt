@@ -89,6 +89,7 @@ class Tutorial {
             fallLevels = 400,
             bestToBeat = 0,
             keepsakesOwned = -1,
+            tempo = PACE,
         )
 
         private const val NEVER = 1_000_000

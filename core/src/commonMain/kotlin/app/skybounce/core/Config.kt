@@ -1,5 +1,8 @@
 package app.skybounce.core
 
+/** How many times as fast as the web prototype the whole game runs: the same at every height, in every mode and on every world ([Config.tempo]). */
+const val PACE = 1.2
+
 /**
  * Every gameplay tunable. Defaults reproduce the v0.2 prototype (see reference/v0.2) plus the
  * v0.3 fixed timestep. Mirrors web-prototype/src/config.js — keep the two in sync.
@@ -261,7 +264,7 @@ data class Config(
     // Timing
     /**
      * How many times as fast the whole sky runs: every bounce is as high and carries as far as ever, and
-     * only takes that much less time. 1 but in the Dash. [Run.time] is the sky's time, [Run.clock] the time on a watch.
+     * only takes that much less time. 1 is the web prototype's pace; the game plays at [PACE] throughout. [Run.time] is the sky's time, [Run.clock] the time on a watch.
      */
     val tempo: Double = 1.0,
     val fixedStep: Double = 1.0 / 120.0,
