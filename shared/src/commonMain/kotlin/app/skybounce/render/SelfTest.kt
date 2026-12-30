@@ -35,7 +35,7 @@ fun DrawScope.drawingSelfTest(art: GameArt, text: TextMeasurer): String {
     test("text layout") { text.measure("A") }
     test("rectangle") { drawRect(Color.Red, Offset.Zero, Size(1f, 1f), alpha = 0.01f) }
     test("picture ${art.star.width}x${art.star.height}") { drawImage(art.star, Offset.Zero, alpha = 0.01f) }
-    test("backdrop ${art.backgrounds[0].width}x${art.backgrounds[0].height}") { drawImage(art.backgrounds[0], Offset.Zero, alpha = 0.01f) }
+    test("backdrop ${art.airs[0].width}x${art.airs[0].height}") { drawImage(art.airs[0], Offset.Zero, alpha = 0.01f) }
     test("text") { drawText(text.measure("A"), Color.Red, Offset.Zero, alpha = 0.01f) }
     return "self-test: " + (if (failed.isEmpty()) "nothing fails on its own" else "FAILED " + failed.joinToString("; ")) +
         " | fine: " + passed.joinToString(", ").ifEmpty { "nothing" }

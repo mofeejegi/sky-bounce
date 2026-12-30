@@ -1,0 +1,9 @@
+A game sprite sheet, landscape 1536x1024, on a perfectly flat solid pure magenta (#FF00FF) background used as a chroma key (no gradient, no ground shadow on it). It contains exactly THREE separate pieces of foreground scenery with plain magenta between them. They are the nearest layer of a parallax background.
+
+Depth and solidity matter most: every shape must read as a real, solid, three-dimensional thing lit by one light, with a clear light side, a soft turning edge, a cooler shadow side, and a thin warm rim where the low sun catches it. The light is low and warm and comes from the RIGHT. Keep exactly the art style, palette and mood of the attached painting.
+
+- TOP LEFT (about 800 pixels wide, 560 tall): one large, graceful, spreading tree like the one at the left of the attached painting: a thick, bent trunk and strong branches reaching out to the RIGHT, and a wide crown made of many separate rounded masses of leaves, some clearly in front of others, with gaps where the branches show, bright yellow-green where the light falls and deep cool green inside. It grows from a small mound of grass. The mound's left side runs off the left edge of the image.
+- TOP RIGHT (about 520 pixels wide, 420 tall): two smaller trees of the same kind close together, one in front of the other, leaning a little to the LEFT, on a small grassy mound that runs off the right edge of the image.
+- BOTTOM (the full width of the image, from about 66% of the height to the very bottom): a strip of flowering meadow seen from a low angle, running unbroken from the left edge to the right edge: tufts of grass, smooth grey rocks with real weight, and white, yellow and violet wildflowers, the front ones larger, making an uneven top edge. Solid down to the bottom edge.
+
+The three pieces do not touch each other. Leaves and grass are painted as clear, chunky shapes, not fine hairs. No sky, no sun, no animals, no buildings. No magenta or hot pink anywhere in the scenery.

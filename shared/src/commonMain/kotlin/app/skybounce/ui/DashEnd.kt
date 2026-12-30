@@ -68,6 +68,7 @@ import app.skybounce.render.GameArt
 import app.skybounce.render.OopsLook
 import app.skybounce.render.SkyLettering
 import app.skybounce.render.drawOops
+import app.skybounce.render.painting
 import app.skybounce.render.stillOf
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -300,13 +301,14 @@ private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modi
         var first = 0L
         while (true) withFrameNanos { now -> if (first == 0L) first = now; t = (now - first) / 1_000_000_000f }
     }
+    val sky = painting(e.look.zone.coerceIn(art.airs.indices))
     val text = rememberTextMeasurer()
     val ha = remember(text) { text.measure("Ha!", TextStyle(Color.White, 40.sp, FontWeight.Black, fontFamily = SkyLettering.family)) }
     val shape = RoundedCornerShape(20.dp)
     val pop = remember(e) { Animatable(e.set ?: 0f) }
     if (e.set == null) LaunchedEffect(e) { delay(DashWords.stickerAt(e.look.place).toLong()); pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
     Box(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(height).clip(shape).clipToBounds().border(3.dp, Color.White, shape)) { drawOops(e.look, art, t, ha) }
+        Canvas(Modifier.fillMaxWidth().height(height).clip(shape).clipToBounds().border(3.dp, Color.White, shape)) { drawOops(e.look, art, t, ha, sky) }
         if (sticker) Heading(
             DashWords.sticker(e.look.place), 18.sp,
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 10.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = -7f }

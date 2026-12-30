@@ -1,0 +1,27 @@
+# GLACIER SHELF, the first sky of Europa. A clear, cold morning: a low white-gold sun over mountains of snow and the blue cliffs of a great shelf of ice.
+# (frost1_cliffs and frost1_bergs are frost1_near in two, as the iceberg reaches into the right cliff's box, with the pink taken out of the thin icicles;
+#  frost1_veils is the snow at the foot of frost3_light, made paler; frost1_air is frost1_sky in softer colours, nearer the first painting's)
+air frost1_air
+cut far      frost1_land     0 188 1536 281  melt=60 max=1300
+cut shelf    frost1_land     0 565 1536 459  melt=60
+cut cliff_l  frost1_cliffs   5  40  516 947  melt=70 max=460
+cut cliff_r  frost1_cliffs 848 145  680 842  melt=70 max=560
+cut berg     frost1_bergs  538  22  456 396
+cut shard    frost1_bergs  531 413  126 319
+cut arch     frost1_bergs  683 464  266 243
+cut splinter frost1_bergs  578 773  294 154
+cut veil_a   frost1_veils   30  15  710 155  glow sides=20 max=560 q=70
+cut veil_b   frost1_veils  800  12  700 156  glow sides=20 max=560 q=70
+
+drift berg     w=120 x=0.80 y=240 every=4400 near=0.06 haze=0.62 bob=4
+land  far      haze=0.1 foot=-122 sink=0.03 most=140 pan=0.1 mist=0.45 mistmore=0.3 misttop=120 mistfoot=40 mistdown=1
+drift veil_a   w=620 x=0.3 y=700 every=2600 near=0.1 a=0.8 speed=14 pulse=0.4 beat=9
+land  shelf    haze=0.16 foot=48 sink=0.13 most=360 pan=0.22 mist=0.2 misttop=120 mistfoot=0 mistdown=1
+drift shard    w=60 x=0.13 y=900 every=2900 near=0.12 haze=0.52 sway=4 bob=5
+drift splinter w=170 x=0.88 y=1030 every=2500 near=0.15 haze=0.45 sway=3 bob=6
+drift arch     w=150 x=0.08 y=2000 every=3100 near=0.18 haze=0.42 sway=3 bob=6
+drift berg     w=270 x=0.93 y=2000 every=3300 near=0.23 haze=0.32 sway=1.5 bob=8
+drift shard    w=120 x=0.05 y=2400 every=2700 near=0.29 haze=0.26 sway=3 bob=8
+drift veil_b   w=760 x=0.7 y=1500 every=2900 near=0.26 a=0.9 speed=26 pulse=0.4 beat=7
+right cliff_r  front=1 share=0.34 w=290 wmax=440 out=95 foot=34 sink=0.42 pan=0.42
+left  cliff_l  front=1 share=0.32 w=280 wmax=400 out=90 foot=30 sink=0.45 pan=0.46

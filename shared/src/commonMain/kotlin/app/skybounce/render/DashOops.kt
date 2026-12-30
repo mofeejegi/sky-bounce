@@ -87,14 +87,15 @@ private val NET_FAR = ColorFilter.tint(Color(0xFFB9A58F), BlendMode.Modulate)
 
 /**
  * How a turn of the Dash ended, as a short comic scene that goes round and round: she is flat under the seesaw's
- * rock, head first in a cloud, stuck in a hoop. [t] is the seconds since the card came up, and [ha] the Keeper's laugh.
+ * rock, head first in a cloud, stuck in a hoop. [t] is the seconds since the card came up,
+ * [ha] the Keeper's laugh, and [painting] the sky it ended in (see [painting][app.skybounce.render.painting]).
  */
-internal fun DrawScope.drawOops(look: OopsLook, art: GameArt, t: Float, ha: TextLayoutResult?) {
+internal fun DrawScope.drawOops(look: OopsLook, art: GameArt, t: Float, ha: TextLayoutResult?, painting: ImageBitmap? = null) {
     val s = min(size.width / STAGE_W, size.height / STAGE_H)
     val wide = size.width / s
     val tall = size.height / s
     withTransform({ translate(size.width / 2f, size.height / 2f); scale(s, s, Offset.Zero) }) {
-        backdrop(art.backgrounds[look.zone.coerceIn(art.backgrounds.indices)], wide, tall)
+        backdrop(painting ?: art.airs[look.zone.coerceIn(art.airs.indices)], wide, tall)
         val stage = Stage(look, art, t, wide, tall)
         when (look.place) {
             DashPlace.Seesaw -> seesaw(stage)

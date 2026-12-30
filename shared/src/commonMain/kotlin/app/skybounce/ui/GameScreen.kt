@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.skybounce.game.GameController
@@ -62,6 +63,7 @@ import app.skybounce.render.SkyLettering
 import app.skybounce.render.Textures
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawingSelfTest
+import app.skybounce.render.SkyShelf
 import app.skybounce.render.rememberGameArt
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -121,6 +123,17 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
         LoadingScreen(0.9f + 0.05f * art.all.count { it.width > 1 } / art.all.size.coerceAtLeast(1), failed = false) {}
         return
     }
+    // The sky she starts under comes before the game does; the others are loaded as she nears them (see SkyShelf).
+    if (staged) {
+        val first = remember { controller.run.zoneIdOfSlot(0) }
+        var skied by remember { mutableStateOf(SkyShelf[first] != null) }
+        if (!skied) {
+            LaunchedEffect(Unit) { withTimeoutOrNull(FIRST_SKY_PATIENCE_MS) { SkyShelf.fetch(first, pause = 0) }; skied = true }
+            LoadingScreen(0.95f, failed = false) {}
+            return
+        }
+    }
+    LaunchedEffect(Unit) { SkyShelf.keep() }
     val window = LocalWindowInfo.current.containerSize
     val rehearsedAt = remember { window }
     if (artDownloads && staged) {
@@ -169,6 +182,8 @@ private fun Opening(onOpen: () -> Unit) {
 }
 
 private const val DECODE_PATIENCE_MS = 10_000L
+/** How long the first sky is waited for; after that the game begins under its open air alone. */
+private const val FIRST_SKY_PATIENCE_MS = 8_000L
 /** Pictures decoded per frame behind the loading screen, where they ship inside the app. */
 private const val DECODE_PER_FRAME = 6
 /** Frames in a row that must come on time before the loading screen goes, and how long after the last a frame still does (one and a half of a 60 Hz screen's). */
@@ -244,7 +259,7 @@ private fun Game(controller: GameController, art: GameArt, touchControls: Boolea
                 }
                 quiet = controller.quiet
                 // (a phone's browser paints its own bars, above and below the game: in the colour of this sky)
-                if (artDownloads) controller.run.zoneId().let { zone -> if (zone != barsFor) { barsFor = zone; skyTop(art.backgrounds[zone])?.let(::colourBars) } }
+                if (artDownloads) controller.run.zoneId().let { zone -> if (zone != barsFor) { barsFor = zone; skyTop(art.airs[zone])?.let(::colourBars) } }
                 if (again?.finished == true) again = null
                 // the web's debug view: its switches, and a line for its panel twice a second
                 val skip = debugSkip()

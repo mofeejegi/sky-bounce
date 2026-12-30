@@ -1,0 +1,14 @@
+A game sprite sheet, landscape 1536x1024, on a perfectly flat solid pure magenta (#FF00FF) background used as a chroma key (no gradient, no shadow and no glow on it). It contains exactly FIVE separate tall gate posts standing side by side in one row, evenly spaced, each about 230 pixels wide and 900 pixels tall, with at least 50 pixels of plain magenta between them and around them. The same family of design five times, one for each of five worlds.
+
+Every post is built like the posts of the gateway at the top of the attached picture, seen straight on: at the top a lantern under a small roof with a finial, glowing from inside; under it a slim pillar with metal collars; just under the lantern, at exactly the same height on every post, one small metal ring on the left side and one on the right side, from which a rope can be hung; two short narrow cloth banners hanging close to the pillar; a wider foot; and the whole standing on a small floating rock. NO rope and NO garland of flags.
+
+Depth and solidity matter most: each must read as a real, solid, round, three-dimensional thing lit by one light from the UPPER RIGHT: a clear light side on the right, a soft turning edge, a cooler violet shadow side on the left, and a thin bright rim where the sun catches it. Thick, chunky, readable shapes that still read when the post is drawn very small.
+
+From left to right, matching the finish of the trampolines in the attached picture:
+1. EARTH: as in the attached gateway: pale carved wood, polished brass, a sage green roof, deep teal banners with a gold leaf, amber lantern light, moss and tiny flowers on the rock.
+2. THE MOON: pale grey moon stone with small craters, brushed silver metal, a roof like a shallow silver dish, pale grey-blue banners with a silver crescent, cool white lantern light, grey rock.
+3. MARS: rust red sandstone and warm copper with rivets, a copper roof, burnt orange banners with a cream sun disc, golden orange lantern light, red rock.
+4. JUPITER: dark bronze and polished stone banded in swirls of rust and cream, a bronze roof curling up at its edges, plum banners with a cream swirl, deep amber lantern light, a rock wrapped in a curl of amber cloud.
+5. EUROPA: blue-white glacier ice with brass collars, a roof heavy with snow and hung with icicles, pale aqua banners with a white six-pointed crystal, icy cyan lantern light, a rock of clear ice.
+
+Do not use magenta or hot pink anywhere on the posts.

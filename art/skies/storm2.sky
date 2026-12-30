@@ -1,0 +1,24 @@
+# THE GREAT RED SPOT, the second sky of Jupiter. An immense slanting whirl of cloud fills the sky; banks lie round its rim, and its wind
+# curls every nearer cloud over like a breaker. The light is low and warm, from the right.
+# (storm2_air is storm2_sky with a lighter haze below the whirl; storm2_sides and storm2_free hold the pieces of storm2_near apart,
+# as they reach into each other's boxes)
+air storm2_air
+cut banks  storm2_land     0 116 1536 279  key=green melt=100
+cut waves  storm2_land     0 514 1536 506  key=green melt=140 max=1400
+cut head_l storm2_sides    4 135  492 885  key=green melt=130
+cut head_r storm2_sides 1040 287  495 733  key=green melt=130
+cut plume  storm2_free   409  66  513 302  key=green max=460
+cut arc    storm2_free   900  75  609 138  key=green max=520
+cut curl   storm2_free   466 417  558 251  key=green max=500
+cut broad  storm2_free   508 730  515 210  key=green max=440
+
+land  banks   foot=-40 min=1250 flat=1 sink=0.03 most=62 pan=0.09 haze=0.34 mist=0.4 mistmore=0.1 misttop=110 mistfoot=40
+drift arc     w=230 x=0.20 y=430 every=3300 near=0.09 haze=0.52
+drift plume   w=130 x=0.84 y=1500 every=3700 near=0.11 haze=0.52
+land  waves   foot=50 min=900 sink=0.13 most=440 pan=0.22 haze=0.12 mist=0.3 misttop=140 mistfoot=0 mistdown=1
+drift broad   w=200 x=0.95 y=1150 every=3500 near=0.16 haze=0.44
+drift curl    w=300 x=0.05 y=1800 every=3900 near=0.21 haze=0.38 bob=5
+drift arc     w=400 x=0.90 y=2600 every=4300 near=0.25 haze=0.33 bob=5
+drift plume   w=300 x=0.04 y=3100 every=4700 near=0.30 haze=0.28
+left  head_l  front=1 share=0.31 w=290 wmax=390 out=46 lift=0 foot=80 sink=0.44 pan=0.46
+right head_r  front=1 share=0.3 w=240 wmax=370 out=46 lift=0 foot=80 sink=0.42 pan=0.44

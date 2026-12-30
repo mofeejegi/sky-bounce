@@ -1,0 +1,31 @@
+# POLAR CROWN, the last sky of Europa. Polar night over dark mountains of ice: a crown of gold and rose rays stands over them in the last amber of
+# dusk, a curtain of ice-blue light hangs above it, each swaying and pulsing at its own pace, and horned bergs with light caught in them go by.
+# (frost3_cliffs and frost3_bergs are frost3_near in two, the bergs laid further apart, with the pink taken out of the icicles; frost3_veils is the snow at the foot of frost3_light, made cooler)
+air frost3_sky
+cut crown    frost3_light    0   0 1536 392  glow sides=60 melttop=20 max=960 q=66
+cut curtain  frost3_light   50 400 1100 385  glow sides=30 max=800 q=64
+cut fold     frost3_light 1210 392  240 412  glow sides=20 q=68
+cut far      frost3_land     0 129 1536 325  melt=70 max=1300 q=86
+cut ridge    frost3_land     0 557 1536 467  melt=60 max=1400 q=85
+cut cliff_l  frost3_cliffs   0  20  584 1004 melt=70 max=440 q=86
+cut cliff_r  frost3_cliffs 932 189  604 835  melt=70 max=470 q=86
+cut berg     frost3_bergs    4   4  465 419  max=420
+cut blade    frost3_bergs  496 256  172 288
+cut block    frost3_bergs  496   4  250 230
+cut splinter frost3_bergs    2 444  348 204
+cut veil_b   frost3_veils  800  12  700 156  glow sides=20 max=560 q=70
+
+glow  curtain  min=880 wide=1.0 top=0.06 a=0.7 pulse=0.4 beat=13 sway=26 pan=0.04 sink=0.012 most=160
+right fold     share=0.2 w=170 wmax=280 out=20 foot=-250 lift=0 a=0.75 pulse=0.5 beat=9 sway=1.6 sink=0.02 most=200 pan=0.07
+left  crown    share=1.1 w=860 wmax=1480 out=110 foot=-62 lift=0 a=0.9 pulse=0.35 beat=17 sway=0.7 sink=0.02 most=45 pan=0.06
+land  far      foot=-8 sink=0.03 most=58 pan=0.1 haze=0.1 mist=0.35 mistmore=0.2 misttop=110 mistfoot=40 mistdown=1
+drift curtain  w=460 x=0.1 y=-1000 every=3700 near=0.14 a=0.6 pulse=0.5 beat=11 sway=1.5
+land  ridge    min=760 wide=1.08 foot=44 sink=0.14 pan=0.22 haze=0.15 mist=0.15 misttop=100 mistfoot=0 mistdown=1
+drift blade    w=60 x=0.14 y=300 every=3600 near=0.07 haze=0.6 sway=3 bob=4
+drift splinter w=170 x=0.88 y=1030 every=2500 near=0.15 haze=0.45 sway=3 bob=6
+drift block    w=140 x=0.09 y=2000 every=3100 near=0.18 haze=0.42 sway=3 bob=6
+drift berg     w=270 x=0.94 y=2000 every=3300 near=0.23 haze=0.32 sway=1.5 bob=8
+drift blade    w=135 x=0.05 y=2400 every=2700 near=0.29 haze=0.27 sway=4 bob=8
+drift veil_b   w=760 x=0.7 y=1500 every=2900 near=0.26 a=0.5 speed=24 pulse=0.4 beat=7
+right cliff_r  front=1 share=0.3 w=290 wmax=420 out=95 foot=30 sink=0.42 pan=0.42
+left  cliff_l  front=1 share=0.27 w=260 wmax=370 out=80 foot=30 sink=0.45 pan=0.46

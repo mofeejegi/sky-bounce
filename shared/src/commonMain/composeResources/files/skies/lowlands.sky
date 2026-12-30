@@ -1,0 +1,5 @@
+land  far     foot=-96 sink=0.035 most=150 pan=0.12 mist=0.42 mistmore=0.3 misttop=130 mistfoot=40
+land  hills   foot=30 sink=0.13 most=330 pan=0.24 mist=0.34 misttop=150 mistfoot=0 mistdown=1
+right tree_r  front=1 share=0.248 w=204 wmax=310 out=58 foot=6 sink=0.42 pan=0.42 sway=0.35
+left  tree_l  front=1 share=0.4 w=330 wmax=500 out=100 foot=22 sink=0.445 pan=0.46 sway=0.45
+land  meadow  front=1 wide=1.25 min=820 flat=1 foot=78 lift=46 sink=0.5 pan=0.55

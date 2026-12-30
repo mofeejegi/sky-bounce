@@ -433,6 +433,51 @@ private fun stageShots(out: File) {
     }
 }
 
+/** The first sky from the ground to its gate, upright and wide, and the clouds in the light of the other skies: for its layers, its clouds and its light. */
+private fun skyShots(out: File) {
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        run(30, auto = false); save("sky_phone_0_menu")
+        controller.play(false); run(50); save("sky_phone_1_start")
+        run(170); save("sky_phone_2_first")
+        for ((n, level) in listOf(20, 60, 120, 165).withIndex()) { teleport(level); run(70); save("sky_phone_${n + 3}_level$level") }
+        close()
+    }
+    Shot(out, 1280, 720, touch = false, density = 1.5f, best = 212).apply {
+        run(30, auto = false); save("sky_wide_0_menu")
+        controller.play(false); run(50); save("sky_wide_1_start")
+        for ((n, level) in listOf(14, 90).withIndex()) { teleport(level); run(70); save("sky_wide_${n + 2}_level$level") }
+        close()
+    }
+    Shot(out, 390, 844, touch = true, best = 212).apply {
+        controller.play(false)
+        for ((name, level) in listOf("canopy" to 260, "gardens" to 435, "wildblue" to 610)) { teleport(level); run(70); save("sky_light_$name") }
+        close()
+    }
+    for ((name, w) in listOf("mars" to 2, "jupiter" to 3, "europa" to 4)) Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = w }).apply {
+        controller.play(false); run(200); save("sky_light_$name")
+        close()
+    }
+}
+
+/** How long a frame of the first sky takes to draw, near the ground and high up, upright and wide (drawn by the processor, so only for comparing one version with another). */
+private fun skySpeed(out: File) {
+    for ((name, w, h) in listOf(Triple("upright", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = w < h, density = if (w < h) 2f else 1.5f, best = 212).apply {
+        controller.play(false); run(40)
+        for (level in listOf(3, 60, 150)) {
+            teleport(level); run(30)
+            val times = List(2) { teleport(level); run(5); val t0 = System.nanoTime(); run(80); (System.nanoTime() - t0) / 80 / 1e6 }
+            fun without(part: Int): Double {
+                RenderDebug.skip = part; teleport(level); run(5)
+                val t0 = System.nanoTime(); run(80)
+                RenderDebug.skip = 0
+                return times.min() - (System.nanoTime() - t0) / 80 / 1e6
+            }
+            println("frame time, $name, level $level: ${"%.1f".format(times.min())} ms, of which the scenery ${"%.1f".format(without(RenderDebug.BACKDROP))} and the clouds ${"%.1f".format(without(RenderDebug.CLOUDS))}; she takes ${"%.1f".format(without(RenderDebug.PLAYER))}")
+        }
+        close()
+    }
+}
+
 /** The slimmed HUD: a plain run, a charged bounce as lightning round her, a fall with its meter, a desktop window, and the whole menu with the aim-dots switch. */
 private fun hudShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 212).apply {
@@ -1605,6 +1650,7 @@ private fun motion(out: File, which: String?) {
 }
 
 fun main(args: Array<String>) {
+    skiesFrom(File("../shared/src/commonMain/composeResources/files/skies"))
     val out = File(args.firstOrNull() ?: "build/snapshots").apply { mkdirs() }
     if (args.contains("bench")) { bench(out); return }
     args.firstOrNull { it == "motion" || it.startsWith("motion=") }?.let { motion(out, it.substringAfter('=', "").ifEmpty { null }); return }
@@ -1620,6 +1666,8 @@ fun main(args: Array<String>) {
     if (only == null || "tiers" in only) tierShots(out)
     if (only == null || "noboost" in only) noBoostShots(out)
     if (only == null || "stages" in only) stageShots(out)
+    if (only == null || "sky" in only) skyShots(out)
+    if (only != null && "speed" in only) skySpeed(out)
     if (only == null || "birds" in only) birdSheet(out)
     if (only == null || "life" in only) lifeShots(out)
     if (only == null || "chase" in only) chaseShots(out)

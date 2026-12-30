@@ -855,16 +855,17 @@ class GameController(
     var ghost: Pair<Float, Float>? = null
         private set
     /**
-     * How the ghost is drawn: the painting of her jump cycle that fits what it is doing (squashing on a
-     * landing, arms up on the way up, tipping over the top, diving), the way it faces, how far it leans
-     * into its sideways speed (radians), and where it was a moment ago, for the streak behind it.
+     * How the ghost is drawn: her own joints, moved by its flight as hers are by hers; the way it is turned (-1 facing left
+     * to 1 facing right, through 0 facing us); how far it leans into its sideways speed (radians); and where it was a
+     * moment ago, for the streak behind it.
      */
-    var ghostPose = Pose.Float
-        private set
-    var ghostFace = 1
+    val ghostRig = Rig()
+    var ghostSide = 1f
         private set
     var ghostLean = 0f
         private set
+    private var ghostFace = 1
+    private var ghostLanded = 0f
     /** x and y of the ghost [GHOST_TAIL] steps back in time, nearest first; NaN where there is nothing. */
     val ghostTail = FloatArray(GHOST_TAIL * 2) { Float.NaN }
     val ghostName: String get() = board.entries.firstOrNull()?.name ?: ""
@@ -896,7 +897,7 @@ class GameController(
         entryQueue.clear(); entryPlayer = -1; entryName = ""; places.fill(-1); raceIdle = 0f
         falls.reset()
         trace.clear()
-        ghost = null
+        ghost = null; ghostRig.reset(); ghostSide = 1f; ghostFace = 1; ghostLean = 0f
         dashWorld = world
         // (a try-out turn, the web's ?try= link with a level in it, begins on that level and is kept off the board)
         run.configure(Dash.config(world).copy(bestToBeat = ribbon).let { if (debugStart() >= 0) it.copy(startLevel = debugStart()) else it })
@@ -978,9 +979,15 @@ class GameController(
     private fun poseGhost(time: Double, dt: Float) {
         val v = champion.velocityAt(time) ?: return
         val landed = champion.sinceBounce(time)
-        ghostPose = if (landed < TAKE_OFF) takeOffPose(landed) else airPose(v.second)
         // it turns to face the way it is going, but not for every small drift back and forth
         if (v.first > 45f) ghostFace = 1 else if (v.first < -45f) ghostFace = -1
+        ghostSide += (ghostFace - ghostSide) * min(1f, dt * 11f)
+        if (landed < ghostLanded) ghostRig.landed()
+        ghostLanded = landed
+        // (its whole turn is known, so when it comes down next is too)
+        val ahead = champion.sinceBounce(time + GHOST_AHEAD, GHOST_AHEAD)
+        ghostRig.cues.pace = v.first * ghostSide
+        ghostRig.update(dt, v.second, landed, if (ahead < GHOST_AHEAD) (GHOST_AHEAD - ahead).toFloat() else 99f, time.toFloat())
         val lean = (v.first / 900f).coerceIn(-0.3f, 0.3f)
         ghostLean += (lean - ghostLean) * min(1f, dt * 9f)
         for (k in 0 until GHOST_TAIL) {
@@ -1360,3 +1367,5 @@ private const val EVENT_IDLE = 25f
 
 /** How many earlier places of the Dash's ghost are drawn behind it, as a fading streak. */
 const val GHOST_TAIL = 4
+/** How far ahead the ghost sees a landing, in seconds: as long as her arms and legs need to get ready for one. */
+private const val GHOST_AHEAD = 0.4

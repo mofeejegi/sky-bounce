@@ -1,0 +1,15 @@
+Use the attached images as the exact reference. The first is the new parts sheet of this character: her face, hair, beanie, colours and way of painting are those of its HEAD piece at the far left. The second is an older sheet of her expressions: take only how strong the expressions are from it, not its flat painting.
+
+Create a "facial expression sheet" for skeletal 2D animation: exactly 4 copies of her HEAD only, in a single horizontal row, left to right, with generous empty magenta space between them so that no head touches another. Background: perfectly flat solid pure magenta (#FF00FF) everywhere - no gradient, no shadows, no ground. Landscape 1536x1024.
+
+THE VIEW, the same for all four and important: a TRUE THREE-QUARTER VIEW, her head turned only 40 degrees away from us toward the right, much more toward us than in the parts sheet (where it is almost a profile). BOTH of her eyes are fully seen, the far one only a little narrower than the near one; the nose points to the lower right and lies inside the face, not on its outline; both corners of the mouth are seen; the far cheek is a soft curve beyond the far eye.
+
+THE LOOK: a hand-painted 2D illustration, not a 3D render, painted like a solid sculpted head, as in the parts sheet: clear rounded planes of brow, cheek, nose and jaw; full curly brown hair in thick sculpted locks, blowing back to the left behind her, a few curls framing the far side of her face; the chunky grey ribbed knit beanie with its thick folded band, its soft top falling back to the left; a short piece of neck below the chin, cut off level. Large clear eyes with brown irises, strong readable eyebrows. Light soft and even from straight in front and slightly above; no light from one side, no bright rim.
+
+Every head is exactly the same size, angle, beanie, hair and outline. Only the face changes. The expressions are bold and easy to read when the head is drawn very small, and natural for a grown woman:
+1. CALM: a warm, confident look ahead (to the right) with a faint closed smile.
+2. JOY: laughing with delight: a big open smile with the upper teeth showing, eyes squeezed into happy upward arcs, eyebrows raised.
+3. WORRIED: alarmed: eyes wide open, eyebrows raised and pinched together, mouth open in a small "oh".
+4. DETERMINED: focused: eyebrows lowered, eyes narrowed and looking ahead, a confident closed-mouth half smile.
+
+No text, labels, numbers, arrows or guide lines. No magenta or pink anywhere on the heads.

@@ -1,0 +1,30 @@
+# LIGHTNING REACH, the last sky of Jupiter. The arc of the planet with its red spot stands over a night storm: black-violet thunderheads,
+# lit from inside by lightning that swells softly and seldom. The other light is cool, from the right.
+# (storm3_air is storm3_sky with a darker middle; storm3_sides and storm3_free hold the pieces of storm3_near apart, a little darker,
+# as they reach into each other's boxes; storm3_flash is storm3_light with rosier edges to its golden light)
+air storm3_air
+cut bank    storm3_land     0 260 1536 155  key=green melt=60 max=1300
+cut heads   storm3_land     0 484 1536 540  key=green melt=130 max=1400
+cut head_l  storm3_sides    6   1  458 1019 key=green melt=120
+cut head_r  storm3_sides 1038 180  493 840  key=green melt=120
+cut anvil   storm3_free   309  16  798 423  key=green max=560
+cut scud    storm3_free   464 474  588 152  key=green max=460
+cut broad   storm3_free   485 693  551 279  key=green max=440
+cut gold    storm3_flash   60  40  680 470  glow max=560 q=80
+cut lilac   storm3_light  870  40  640 440  glow max=520 q=80
+cut far     storm3_light   50 600  870 320  glow max=560 q=78
+cut rain    storm3_light  980 560  490 370  glow max=360 q=76
+
+land  bank    foot=-10 min=1250 flat=1 sink=0.03 most=60 pan=0.08 haze=0.1 mist=0.3 mistmore=0.1 misttop=70 mistfoot=40
+land  far     foot=40 wide=0.8 min=700 flat=1 sink=0.03 most=60 pan=0.08 a=0.8 pulse=0.8 beat=12
+drift anvil   w=170 x=0.84 y=520 every=3900 near=0.09 haze=0.5
+land  heads   foot=60 min=900 sink=0.13 most=440 pan=0.22 haze=0.15 mist=0.25 misttop=140 mistfoot=0 mistdown=1
+drift broad   w=200 x=0.06 y=1200 every=3400 near=0.15 haze=0.42
+drift gold    w=330 x=0.95 y=2000 every=4100 near=0.21 a=0.9 pulse=1 beat=9
+drift rain    w=210 x=0.98 y=2205 every=4100 near=0.21 a=0.7
+drift anvil   w=330 x=0.97 y=2060 every=4100 near=0.21 haze=0.3
+drift scud    w=340 x=0.08 y=2700 every=4300 near=0.26 haze=0.3 bob=5
+right lilac   share=0.3 w=260 wmax=380 out=-10 lift=0 foot=-190 sink=0.40 pan=0.42 a=0.95 pulse=1 beat=13
+left  head_l  front=1 share=0.3 w=250 wmax=350 out=44 lift=0 foot=70 sink=0.44 pan=0.46
+left  gold    front=1 share=0.28 w=230 wmax=320 out=70 lift=0 foot=-90 sink=0.44 pan=0.46 a=0.9 pulse=1 beat=9
+right head_r  front=1 share=0.3 w=240 wmax=360 out=44 lift=0 foot=80 sink=0.42 pan=0.44

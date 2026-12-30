@@ -1,0 +1,9 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. It is ONLY OPEN SKY over the surface of the Moon: the same sky as in the attached painting, with everything that stands on the ground taken away. No ground, no craters, no spires, no rocks, no planet, no moon, no characters, no spacecraft.
+
+Colour, from top to bottom, exactly that of the attached painting: deep indigo-black at the very top, easing through dark slate-teal in the middle to a soft, muted sage-teal haze low down, as if fine dust hung there in the light. Dark, but never flat.
+
+A VIOLET NEBULA fills the upper two fifths, the jewel of the picture. It sweeps as one great flowing ribbon from the upper right corner down through the middle of the picture to the left edge at about 36% of the height, and its bright heart lies at 56% of the width and 17% of the height: folded curtains and billows of glowing gas, one in front of another with darker lanes of dust between them so that it has real depth, rich violet and magenta-rose, with a few small hearts of warm amber-gold light in the folds, softening to dusky plum and blue-violet at its edges. Luminous, but far away. Many fine stars of different brightness around it and shining through it, some warm, some cool; no large sparkles, no star crosses, no lens flares.
+
+The MIDDLE of the picture is the calmest: smooth dark slate-teal with sparse fine stars and one or two very large, very faint, violet-grey veils trailing down from the nebula.
+
+The LOWEST THIRD: the haze of dust slowly brightens toward the bottom in long, level, very soft layers one behind another, sage-teal and grey-violet, with a broad, faint, warm cream-gold glow low on the right, where the sun is, spreading leftward along the bottom and fading before the left edge. Very soft and low in contrast, because game objects are drawn over it.

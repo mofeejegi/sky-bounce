@@ -1,0 +1,9 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. It is ONLY SKY: the same deep blue night, very high up, as in the attached painting, with the clouds, the edge of the Earth and the aurora all taken away. No clouds, no land, no horizon line, no aurora, no birds, no characters, no buildings.
+
+From top to bottom: deep indigo-navy at the very top, easing through a rich midnight blue with a hint of violet in the middle, to a lighter dusky teal-blue in the lowest third, which fills the bottom of the picture evenly from side to side and is a little warm (a breath of dusty gold and violet) at the very bottom. Smooth and deep, never black, never flat: very large, very soft, barely visible drifts of lighter and darker blue give the air distance, and one very faint, broad, hazy band of far starlight runs slantwise through the upper half.
+
+Fine stars all over, in three clear depths: many tiny faint ones, fewer middling ones, and only a handful of brighter ones with a soft small halo. They thin out and vanish towards the bottom. None large, none spiky, none that could be taken for an object.
+
+On the right, its middle at 68% of the width and 27% of the height, a slender crescent moon about 130 pixels across, lit on its RIGHT side: warm cream and pale gold, with soft craters, a real globe whose dark side is just barely seen against the night, and a wide, very soft halo of pale light melting into the blue around it. On the left, at 31% of the width and 14% of the height, a small, distant, softly hazed planet with a tilted thin ring, about 70 pixels wide with its ring, dusty teal and cream, lit from the right and dark on its left.
+
+Quiet and low in contrast everywhere except at the moon, because game objects are drawn over it.

@@ -191,7 +191,7 @@ internal fun DrawScope.drawBreeze(f: Frame) {
     if (seen < 0.015f) return
     val right = scene.breeze > 0f
     val world = run.worldAt() % GALES.size
-    val tint = if (f.night > 0.5f) GALES[world].dusk else null
+    val tint = ColorFilter.tint(f.light.pale, BlendMode.Modulate)
     val shade = 0.42f * (1f - f.pale)
     val gap = run.cfg.gap.toFloat()
     val ground = f.sy(0f)

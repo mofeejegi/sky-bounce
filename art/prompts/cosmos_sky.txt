@@ -1,0 +1,9 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. It is ONLY THE FURTHEST BACKGROUND of deep space: the same sky as in the attached painting, with all the thick near banks of glowing cloud and the small ringed planet taken away. No planets, no rocks, no characters, no spacecraft, no thick clouds.
+
+Colour exactly that of the attached painting: a deep midnight violet, almost indigo in the middle, warmer plum-violet toward the left side, cooler blue-violet with a breath of teal toward the right side. Dark, but never flat black: great, soft, far-away veils of nebula one behind another, large and blurred by distance, hardly brighter than the sky, give it depth.
+
+A SPIRAL GALAXY, the jewel of the picture: its centre at 62% of the width and 27% of the height, about 330 pixels across, seen at a slant like a tilted plate: a warm cream-gold heart, two or three clear winding arms of violet-blue and rose dust and star clouds with dark lanes between them, fading out softly at its edge. Delicate and far away.
+
+Many very fine stars of different brightness everywhere, a few slightly larger and softer, some warm gold, some cool blue; no large sparkles, no star crosses, no lens flares.
+
+The LOWEST THIRD: the far nebula grows slowly brighter toward the bottom: soft distant billows, veiled and low in contrast, dusky rose and mauve on the left, muted teal on the right, a gentle warm gold glow low in the middle between them, ending in an even soft violet haze along the very bottom. The TOP THIRD holds the galaxy and a broad faint sweep of violet and rose star dust crossing it. The MIDDLE of the picture is the calmest and darkest. All of it quiet and low in contrast, because game objects are drawn over it.

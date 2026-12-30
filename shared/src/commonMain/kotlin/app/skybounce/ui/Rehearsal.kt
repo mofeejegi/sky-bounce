@@ -21,6 +21,7 @@ import app.skybounce.game.Overlay
 import app.skybounce.platform.MemoryStore
 import app.skybounce.render.GameArt
 import app.skybounce.render.SkyLettering
+import app.skybounce.render.SkyShelf
 import app.skybounce.render.Textures
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawOddments
@@ -108,8 +109,9 @@ internal fun RehearsalStage(rehearsal: Rehearsal, art: GameArt) {
 private val CARD = Overlay.DashOver(listOf(1063))
 
 private fun DrawScope.drawRehearsal(rehearsal: Rehearsal, art: GameArt, text: TextMeasurer) {
+    SkyShelf.asking = false
     try {
         drawGame(rehearsal.controller, art, text)
         drawOddments(text, art, rehearsal.tick)
-    } catch (e: Throwable) { rehearsal.stopped(e) }
+    } catch (e: Throwable) { rehearsal.stopped(e) } finally { SkyShelf.asking = true }
 }

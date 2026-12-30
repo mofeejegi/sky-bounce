@@ -1,0 +1,25 @@
+# THE UPPER CANOPY, the second sky of Earth: the roof of a forest of giant trees in morning mist, under a clear blue sky.
+# The light is a warm morning sun, out of sight on the right.
+air canopy_sky
+cut far    canopy_land    0 118 1536 284  melt=70 leaves q=84
+cut wood   canopy_land    0 480 1536 544  melt=120 leaves q=82
+cut bough  canopy_near   11  14  717 568  melt=60 sides=10 leaves q=84
+cut tall   canopy_near  733  33  206 549  melt=230 sides=8 leaves max=180 q=84
+cut tree   canopy_near  944  48  588 527  melt=190 sides=8 leaves q=84
+cut roof   canopy_near    8 632 1520 382  leaves max=1200 q=80
+cut mist   canopy_land 1190 890  346 134  melt=70 melttop=60 sides=130 max=260 q=80
+
+land  far    foot=-62 sink=0.03 most=100 pan=0.12 haze=0.42 mist=0.35 mistmore=0.25 misttop=120 mistfoot=40
+# trees that stand on their own, far off, their feet lost in the air
+drift tree   w=230 x=0.82 y=2520 every=3000 near=0.12 haze=0.5
+drift tall   w=92  x=0.2  y=1700 every=3400 near=0.14 haze=0.5
+land  wood   foot=96 lift=40 sink=0.1 most=400 pan=0.24 haze=0.17 mist=0.3 misttop=150 mistfoot=0 mistdown=1
+# nearer ones, each with a little mist about its foot that goes by with it, and a great bough from the left
+drift tall   w=150 x=0.1  y=1300 every=2600 near=0.2 haze=0.34
+drift mist   w=340 x=0.13 y=1448 every=2600 near=0.2 haze=0.95 a=0.35
+drift tree   w=400 x=0.96 y=1350 every=3400 near=0.25 haze=0.3
+drift mist   w=540 x=0.92 y=1480 every=3400 near=0.25 haze=0.95 a=0.35
+drift bough  w=440 x=0.08 y=1978 every=3400 near=0.34 haze=0.33 sway=0.3
+right tree   front=1 haze=0.1 share=0.3 w=240 wmax=400 out=80 foot=16 sink=0.42 pan=0.42 sway=0.25
+left  bough  front=1 haze=0.15 share=0.38 w=320 wmax=500 out=96 foot=20 sink=0.445 pan=0.46 sway=0.3
+land  roof   front=1 wide=1.2 min=820 flat=1 foot=190 lift=76 sink=0.5 pan=0.55

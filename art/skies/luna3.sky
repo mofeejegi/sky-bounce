@@ -1,0 +1,27 @@
+# THE FAR SIDE, the last sky of the Moon. The Milky Way over a dark, torn land whose crests just catch the light.
+# (luna3_spine is luna3_near with only the long spine left: the twisted block below it reaches into its box)
+air luna3_sky
+cut far     luna3_land     0 124 1536 366  key=green melt=60 max=1300 q=86
+cut ridge   luna3_land     0 528 1536 496  key=green melt=90 max=1400 q=86
+cut crag    luna3_near    21   4  671 482  key=green melt=70 max=560
+cut jug     luna3_near   722  32  793 453  key=green melt=70 max=620
+cut ring    luna3_near    13 563  435 412  key=green max=360
+cut moonlet luna3_near   509 705  314 288  key=green
+cut twist   luna3_near   882 634  245 342  key=green melt=50
+cut spine   luna3_spine  468 496  620 201  key=green max=460
+cut swarm   luna3_near  1180 721  304 223  key=green
+cut veil    luna1_light  590  80  946 330  glow sides=60 max=640 q=68
+cut plume   luna1_light  985 560  520 290  glow max=420 q=68
+
+land  far     min=800 wide=1.2 foot=-30 sink=0.03 most=95 pan=0.08 haze=0.34 mist=0.42 mistmore=0.2 misttop=120 mistdown=1
+drift plume   w=560 x=0.62 y=560 every=3300 near=0.09 a=0.45 haze=0.4
+drift swarm   w=150 x=0.9 y=380 every=2700 near=0.13 haze=0.45 sway=3 bob=5
+drift twist   w=100 x=0.06 y=1446 every=2600 near=0.17 haze=0.42 sway=3 bob=6
+land  ridge   min=800 wide=1.12 foot=46 lift=30 sink=0.12 most=420 pan=0.22 mist=0.15 misttop=110 mistfoot=0 mistdown=1
+drift moonlet w=170 x=0.97 y=1110 every=3100 near=0.21 haze=0.36 sway=3 bob=7
+drift veil    w=800 x=0.5 y=2300 every=4000 near=0.16 a=0.4 haze=0.4
+drift swarm   w=270 x=0.03 y=1400 every=5400 near=0.25 haze=0.32 sway=2 bob=8
+drift spine   w=330 x=0.0 y=1432 every=4600 near=0.26 haze=0.32 sway=2 bob=8
+drift ring    w=290 x=1.0 y=3115 every=4300 near=0.31 haze=0.28 sway=2 bob=8
+right jug     front=1 share=0.36 w=300 wmax=520 out=66 foot=10 lift=60 sink=0.42 pan=0.42
+left  crag    front=1 share=0.35 w=300 wmax=480 out=92 foot=10 lift=60 sink=0.44 pan=0.46

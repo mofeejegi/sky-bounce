@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { readPng, writePng, keyMagenta, crop, bounds, findRuns, largestShapes, resize, flatten } from './tools/png.mjs';
 import { putHandsRight } from './tools/hands.mjs';
+import { cutScenery } from './tools/scenery.mjs';
 
 const ART = path.dirname(fileURLToPath(import.meta.url));
 const RAW = path.join(ART, 'raw');
@@ -531,11 +532,92 @@ for (const [sheetName, rows, cols, out, names] of ICON_SHEETS) {
   });
 }
 
+// ---- Clean edges -------------------------------------------------------------------------------
+/** Thin things (strings, struts) painted over the key colour keep a pink cast. None of them is meant to be pink: cream cord instead. */
+function noPink(img) {
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (d[i + 3] === 0 || !(r > g + 10 && b > g - 6 && r >= b)) continue;
+    const k = Math.min(1, (r - g - 10) / 24), l = 0.45 * r + 0.55 * g;
+    d[i] += (l * 1.05 - r) * k; d[i + 1] += (l * 0.96 - g) * k; d[i + 2] += (l * 0.8 - b) * k;
+  }
+  return img;
+}
+/** The outermost pixels of a stone took on a green edge when the key colour was taken out of them: no greener there than the stone is. */
+function noGreenEdge(img, deep = 4) {
+  const { width: w, height: h, data: d } = img, solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] > 200;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (d[i + 3] === 0 || (solid(x - deep, y) && solid(x + deep, y) && solid(x, y - deep) && solid(x, y + deep))) continue;
+    const most = Math.max(d[i], d[i + 2]), least = Math.min(d[i], d[i + 2]);
+    if (d[i + 1] > (most + least) / 2) d[i + 1] = Math.round((most + least) / 2);
+  }
+  return img;
+}
+/** Takes off crumbs of the neighbouring pictures: small pieces that touch the side of the cell, and hairlines. */
+function noCrumbs(img, sides = 6) {
+  const { width: w, height: h, data: d } = img, seen = new Uint8Array(w * h), pieces = [];
+  for (let at = 0; at < w * h; at++) {
+    if (seen[at] || d[at * 4 + 3] < 8) continue;
+    const piece = [at]; seen[at] = 1; let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    for (let n = 0; n < piece.length; n++) {
+      const p = piece[n], x = p % w, y = (p - x) / w;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (nx >= 0 && ny >= 0 && nx < w && ny < h) { const q = ny * w + nx; if (!seen[q] && d[q * 4 + 3] >= 8) { seen[q] = 1; piece.push(q); } }
+    }
+    pieces.push({ piece, x0, x1, y0, y1 });
+  }
+  const most = Math.max(...pieces.map((p) => p.piece.length));
+  for (const p of pieces) {
+    const atSide = p.x0 < sides || p.x1 >= w - sides, hair = p.x1 - p.x0 < 8 && p.y1 - p.y0 > 40;
+    if (p.piece.length < most * 0.04 && (atSide || hair)) for (const q of p.piece) d[q * 4 + 3] = 0;
+  }
+  return img;
+}
+
 // ---- Background sights: four sheets of 2x4, numbered in the order of Sights.all (Sights.kt) -------
 // Several are soft-edged or see-through (the comet, the dust devils, the ice plume, a mesh dish), so
 // these sheets use the soft key, which keeps translucent pixels.
 const SIGHT_SHEETS = ['sights_earth', 'sights_orbit', 'sights_mars', 'sights_jove'];
+/** Those with strings or struts: the kite, the paraglider, the space station, the dishes, the capsules under their parachutes. */
+const SIGHT_CORD = new Set([1, 3, 7, 8, 9, 11, 14, 18, 21, 22, 25, 28, 29]);
 const SIGHT_TONE = { 5: 'white', 7: 'white', 10: 'white', 12: 'warm', 13: 'white', 15: 'gold', 16: 'ochre', 23: 'ochre', 26: 'white', 30: 'white' };
+// They were painted with the light from the left, and the sun of every sky is at the upper right. What the game never turns
+// round to fly the other way is mirrored here; the moons, which are balls, are given the shade of one as well.
+const SIGHT_MIRROR = new Set([7, 8, 9, 11, 12, 15, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29, 31]);
+const SIGHT_BALL = new Set([19, 20, 26, 27, 31]);
+/** Shades [img] as the ball (or egg) its outline makes: violet dusk away from the sun, warm light toward it, and a little sky along the dark edge. */
+function shadeBall(img, lumpy = false) {
+  const { width: w, height: h, data: d } = img;
+  // the widest row runs through the middle of it (what stands out from a moon, like a volcano's plume, is not on that row)
+  let best = [0, 0, 0];
+  for (let y = 0; y < h; y++) { let a = 0; while (a < w && d[(y * w + a) * 4 + 3] < 128) a++; let b = w - 1; while (b > a && d[(y * w + b) * 4 + 3] < 128) b--; if (b - a > best[2] - best[1]) best = [y, a, b]; }
+  let foot = h - 1; const mid = Math.round((best[1] + best[2]) / 2);
+  while (foot > 0 && d[(foot * w + mid) * 4 + 3] < 128) foot--;
+  let rx = (best[2] - best[1]) / 2, cx = (best[1] + best[2]) / 2, ry = Math.min(rx, foot - best[0]), cy = foot - ry;
+  if (lumpy) { const b = bounds(img, 128); rx = b.w / 2; ry = b.h / 2; cx = b.x + rx; cy = b.y + ry; } // (no ball: the egg that just holds it)
+  const sun = [0.6, -0.5, 0.62];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4; if (!d[i + 3]) continue;
+    const u = (x - cx) / rx, v = (y - cy) / ry, r = Math.hypot(u, v);
+    if (r > 1.06 && !lumpy) continue; // (the plume)
+    const q = Math.min(r, 0.999), nx = r ? (u / r) * q : 0, ny = r ? (v / r) * q : 0, nz = Math.sqrt(1 - q * q);
+    const lit = nx * sun[0] + ny * sun[1] + nz * sun[2];
+    const k = Math.max(0, Math.min(1, (lit + 0.18) / 0.95)), t = k * k * (3 - 2 * k), rim = (1 - t) * Math.pow(q, 9) * 0.32;
+    const tone = [0.3 + 0.82 * t, 0.29 + 0.79 * t, 0.46 + 0.56 * t];
+    for (let c = 0; c < 3; c++) d[i + c] = d[i + c] * tone[c] + [120, 140, 200][c] * rim;
+  }
+  return img;
+}
+// The floating ground under the ice plume and the dust devils (the rovers were painted on theirs): two pieces of the skies'
+// own near scenery, small. What stands where on them is in the game: GROUNDS in Renderer.kt.
+if (want('isles')) for (const [name, sheet, x, y, w, h, green] of [['ice', 'frost1_bergs', 538, 22, 456, 396, false], ['rock', 'mars2_near', 563, 598, 448, 322, true]]) {
+  if (!have(sheet)) continue;
+  const isle = resize(cutScenery(crop(readPng(path.join(RAW, `${sheet}.png`)), x, y, w, h), false, green), 256, Math.round((256 * h) / w));
+  if (name === 'rock') isle.data.forEach((v, i, d) => { if (i % 4 < 3) d[i] = Math.min(255, 255 * Math.pow(v / 255, 0.78)); }); // (as light as the ground under the rover)
+  save(`isle_${name}`, isle);
+}
 SIGHT_SHEETS.forEach((sheetName, n) => {
   if (!(want(sheetName) && have(sheetName))) return;
   console.log(sheetName);
@@ -547,6 +629,8 @@ SIGHT_SHEETS.forEach((sheetName, n) => {
     const id = n * 8 + cell.r * 4 + cell.c;
     // See-through paint picks up the magenta behind it and comes out pink. None of these is meant to
     // be pink, so pull it to what the thing is made of: white vapour, a warm flame, gold mesh, ochre dust.
+    noCrumbs(cut);
+    if (SIGHT_CORD.has(id)) noPink(cut);
     const tone = SIGHT_TONE[id];
     if (tone) for (let i = 0; i < cut.data.length; i += 4) {
       const r = cut.data[i], g = cut.data[i + 1], bl = cut.data[i + 2];
@@ -558,7 +642,8 @@ SIGHT_SHEETS.forEach((sheetName, n) => {
       else if (tone === 'warm') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.86)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.62)); }
       else if (tone === 'gold') { cut.data[i + 1] = Math.max(g, Math.round(r * 0.8)); cut.data[i + 2] = Math.round(Math.min(bl, r * 0.45)); }
     }
-    save(`sight_${id}`, resize(cut, 256, 256));
+    const right = SIGHT_MIRROR.has(id) ? mirrored(cut) : cut;
+    save(`sight_${id}`, resize(SIGHT_BALL.has(id) ? shadeBall(right, id < 24) : right, 256, 256));
   });
 });
 
@@ -630,7 +715,7 @@ if (want('hail') && have('hail')) {
   for (const cell of grid(sheet, 2, 5)) {
     const b = bounds(sheet, 40, { x: cell.x0, y: cell.y0, w: cell.x1 - cell.x0, h: cell.y1 - cell.y0 });
     const side = Math.max(b.w, b.h) + 4;
-    const stone = crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side);
+    const stone = noGreenEdge(crop(sheet, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side));
     // (Earth's hail was painted a little grey: lifted toward white, so that it reads as ice against a blue sky)
     if (cell.c === 0) for (let i = 0; i < stone.data.length; i += 4) for (let k = 0; k < 3; k++) stone.data[i + k] = 255 - (255 - stone.data[i + k]) * 0.6;
     save(`hail_${cell.c * 2 + cell.r}`, resize(stone, 112, 112));
@@ -1075,21 +1160,69 @@ if (want('hoop') && have('hoop')) {
   save('hoop', resize(cut, 640, Math.round(cut.height * scale)));
 }
 
-// ---- Zone gate: one wide sprite, trimmed ------------------------------------------------------
-if (want('gate') && have('gate')) {
-  console.log('gate');
-  const sheet = keyMagenta(readPng(path.join(RAW, 'gate.png')));
-  const b = bounds(sheet, 40);
-  const cut = crop(sheet, b.x - 4, b.y - 4, b.w + 8, b.h + 8);
-  const scale = 1024 / cut.width;
-  save('gate', resize(cut, 1024, Math.round(cut.height * scale)));
+// ---- Gates: a post for each world -------------------------------------------------------------
+// The same post stands at both ends (it is symmetrical, and mirrored its light would come from the wrong side); the game
+// hangs the rope and the flags itself (drawGates in Markers.kt), from the rings under the lantern. All are cut to one
+// height, from the tip of the finial to the foot of the rock, with the pillar in the middle.
+const POST = { h: 700, w: 214 };
+if (want('gate') && have('gate_posts')) {
+  console.log('gate_posts');
+  const sheet = keyMagenta(readPng(path.join(RAW, 'gate_posts.png')));
+  grid(sheet, 1, 5).forEach((cell, i) => {
+    const b = bounds(sheet, 40, { x: cell.x0, y: 0, w: cell.x1 - cell.x0, h: sheet.height });
+    // (the middle of the pillar, not of what hangs from it)
+    let left = 0, right = 0;
+    for (let y = Math.round(b.y + b.h * 0.5); y < b.y + b.h * 0.6; y++) { let x = b.x; while (sheet.data[(y * sheet.width + x) * 4 + 3] < 128) x++; left += x; x = b.x + b.w; while (sheet.data[(y * sheet.width + x) * 4 + 3] < 128) x--; right += x; }
+    const rows = Math.ceil(b.y + b.h * 0.6) - Math.round(b.y + b.h * 0.5), middle = (left + right) / 2 / rows;
+    const w = Math.round((b.h + 8) * POST.w / POST.h);
+    save(`gate_post_${i}`, resize(crop(sheet, Math.round(middle - w / 2), b.y - 4, w, b.h + 8), POST.w, POST.h));
+  });
 }
 
-// ---- Backdrops (packed straight from the painting, at the end) -------------------------------
-const BACKDROPS = [
-  'bg_lowlands', 'bg_canopy', 'bg_gardens', 'bg_wildblue', 'bg_aurora', 'bg_moon', 'bg_cosmos',
-  'bg_luna1', 'bg_luna2', 'bg_luna3', 'bg_mars1', 'bg_mars2', 'bg_mars3', 'bg_storm1', 'bg_storm2', 'bg_storm3', 'bg_frost1', 'bg_frost2', 'bg_frost3',
-];
+// ---- The solid things rendered with Blender ('sky'; the skies themselves are cut by sky.mjs) -----------------------------
+// The clouds and the turning stars come from Blender (art/blender/render.sh), already cut out.
+/** The steps of a turn, [cols] to a row, each [cell] pixels square, in one picture. */
+// (a cell is square unless its height is given; the renders are numbered, or named by [names])
+function turnSheet(kind, steps, cols, cell, tall = cell, names = null) {
+  const rows = Math.ceil(steps / cols), out = { width: cols * cell, height: rows * tall, data: new Uint8ClampedArray(cols * rows * cell * tall * 4) };
+  for (let i = 0; i < steps; i++) {
+    const s = resize(readPng(path.join(RAW, 'render', `${kind}_${names ? names[i] : String(i).padStart(2, '0')}.png`)), cell, tall);
+    for (let y = 0; y < tall; y++) out.data.set(s.data.subarray(y * cell * 4, (y + 1) * cell * 4), ((Math.floor(i / cols) * tall + y) * out.width + (i % cols) * cell) * 4);
+  }
+  return out;
+}
+const VAPOUR = ['tower', 'broad', 'plump', 'low', 'wave', 'streak_a', 'streak_b', 'heap_a', 'heap_b', 'heap_c', 'heap_d'];
+if (want('sky')) {
+  console.log('sky');
+  const drawn = (name) => fs.existsSync(path.join(RAW, 'render', `${name}.png`));
+  for (const name of VAPOUR) if (drawn(name)) save(`vapour_${name}`, readPng(path.join(RAW, 'render', `${name}.png`)), [40, 40, 60]);
+  if (drawn('star_23')) save('star_turn', turnSheet('star', 24, 6, 96));
+  if (drawn('bigstar_23')) save('bigstar_turn', turnSheet('bigstar', 24, 6, 128));
+  // a hoop for each world (art/blender/hoop.py; drawn in Hoops.kt): the far half over the near one, and rows of pennants and lamps
+  const HOOPS = ['earth', 'moon', 'mars', 'storm', 'frost'];
+  if (drawn('hoop_frost_lamp')) {
+    HOOPS.forEach((w, i) => save(`hoop_ring_${i}`, turnSheet(`hoop_${w}`, 2, 1, 560, 180, ['back', 'front'])));
+    save('hoop_flags', turnSheet('hoop', 80, 16, 72, 72, HOOPS.flatMap((w) => Array.from({ length: 16 }, (_, k) => `${w}_flag_${String(k).padStart(2, '0')}`))));
+    save('hoop_lamps', turnSheet('hoop', 5, 5, 64, 96, HOOPS.map((w) => `${w}_lamp`)));
+  }
+  // vapour and fire (art/blender/air_*.py and fire.py; drawn in Vapour.kt)
+  const steps = (n) => Array.from({ length: n }, (_, k) => String(k).padStart(2, '0'));
+  if (drawn('air_puff_c_07')) save('air_puffs', turnSheet('air_puff', 24, 8, 96, 96, ['a', 'b', 'c'].flatMap((p) => steps(8).map((k) => `${p}_${k}`))));
+  if (drawn('air_ring_07')) save('air_ring', turnSheet('air_ring', 8, 4, 192));
+  for (const name of ['launcher_base', 'launcher_plate', 'launcher_spring', 'launcher_gold', 'seesaw_wood', 'seesaw_cushions', 'seesaw_rock']) if (drawn(`air_${name}`)) save(`air_${name}`, readPng(path.join(RAW, 'render', `air_${name}.png`)));
+  for (const name of ['tail_a', 'tail_b']) if (drawn(`fire_${name}_11`)) save(`fire_${name}`, turnSheet(`fire_${name}`, 12, 6, 192, 384));
+  if (drawn('fire_jet_11')) save('fire_jet', turnSheet('fire_jet', 12, 12, 72, 224));
+  // small solid things (art/blender/bits.py; drawn in Solids.kt)
+  if (drawn('bits_ice_11')) {
+    save('bits_balloon', turnSheet('bits_balloon', 8, 4, 112, 144));
+    save('bits_scrap', turnSheet('bits_scrap', 8, 4, 48));
+    save('bits_paper', turnSheet('bits_paper', 12, 6, 48));
+    save('bits_seed', turnSheet('bits_seed', 8, 4, 64));
+    save('bits_ice', turnSheet('bits_ice', 12, 6, 48));
+    save('bits_dust', turnSheet('bits_dust', 3, 3, 48, 48, ['a', 'b', 'c']));
+  }
+}
+
 // ---- Recolour masks for scarves and jackets -----------------------------------------------
 // The shop sells scarf and jacket colours. Rather than repainting her, each sprite that shows the
 // scarf or the jacket gets a mask: the same pixels in neutral grey (shading kept, colour removed).
@@ -1209,16 +1342,14 @@ if (want('masks') || want('oops') || !only.length) {
 }
 
 // ---- Packing ----------------------------------------------------------------------------------
-// Sprites at a high quality with their edges untouched, backdrops a little lower: they are soft paintings.
+// At a high quality with their edges untouched. (The skies are packed by art/sky.mjs, and their flat pictures by art/flat.sh.)
 const jobs = [];
 const fresh = (src, dst) => !fs.existsSync(dst) || fs.statSync(src).mtimeMs > fs.statSync(dst).mtimeMs;
-for (const file of fs.readdirSync(OUT).filter((f) => f.endsWith('.png'))) {
+// (her whole-body paintings and the one gate for every world are still cut, but the game does without them)
+const RETIRED = /^(pose_|gate\.)/;
+for (const file of fs.readdirSync(OUT).filter((f) => f.endsWith('.png') && !RETIRED.test(f))) {
   const src = path.join(OUT, file), dst = path.join(GAME, file.replace(/\.png$/, '.webp'));
   if (fresh(src, dst)) jobs.push(['-q', '94', '-alpha_q', '100', src, dst]);
-}
-for (const name of BACKDROPS) {
-  const src = path.join(RAW, `${name}.png`), dst = path.join(GAME, `${name}.webp`);
-  if (have(name) && (fresh(src, dst) || only.includes(name) || only.includes('backgrounds'))) jobs.push(['-q', '90', src, dst]);
 }
 if (jobs.length) {
   const run = promisify(execFile);

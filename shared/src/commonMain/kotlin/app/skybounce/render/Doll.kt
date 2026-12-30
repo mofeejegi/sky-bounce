@@ -434,4 +434,39 @@ internal class Doll(private val art: GameArt, private val jacket: Int, private v
     }
 }
 
+/**
+ * A bone of her leg from ([x], [y]), [deg] degrees forward of straight down, seen with [sideOn] of her side
+ * showing: as she turns to the front, what points forward points at the viewer, and looks shorter. [painted] is
+ * the way the bone runs in its picture, if that is not straight down.
+ */
+private inline fun DrawScope.bone(x: Float, y: Float, deg: Float, sideOn: Float, painted: Float = 0f, draw: DrawScope.() -> Unit) {
+    val across = sideOn * sin(deg / DEG)
+    val down = cos(deg / DEG)
+    withTransform({
+        translate(x, y)
+        rotate(-atan2(across, down) * DEG, Offset.Zero)
+        if (sideOn < 1f) scale(1f, max(0.35f, hypot(across, down)), Offset.Zero)
+        if (painted != 0f) rotate(painted, Offset.Zero)
+    }) { draw() }
+}
+
+/** A leg: thigh from the hip, lower leg from the knee (which bends backwards), and the boot from the ankle. In the frame of her body, upright: [lean] is her torso's. */
+private fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float, sideOn: Float, filter: ColorFilter?) {
+    val first = if (near) Rig.HIP_F else Rig.HIP_B
+    val thigh = a[first] - lean
+    val shin = thigh - a[first + 1]
+    val foot = shin + a[first + 2]
+    val front = RigShape.FRONT_HIP_X * (if (near) -1f else 1f)
+    val x = front + (Rig.hipX(near, lean) - front) * sideOn
+    val y = Rig.hipY(near, lean)
+    val kneeX = x + RigShape.THIGH * sin(thigh / DEG) * sideOn
+    val kneeY = y + RigShape.THIGH * cos(thigh / DEG)
+    val ankleX = kneeX + RigShape.SHIN * sin(shin / DEG) * sideOn
+    val ankleY = kneeY + RigShape.SHIN * cos(shin / DEG)
+    bone(x, y, thigh, sideOn) { part(p.thigh, 21.9f, 0.5f, 0.1f, filter) }
+    bone(kneeX, kneeY, shin, sideOn) { part(p.shin, 28.9f, 0.46f, 0.09f, filter) }
+    bone(ankleX, ankleY, foot + Rig.TOE, sideOn, Rig.TOE) { part(p.foot, 9.19f, 0.474f, 0.191f, filter) }
+}
+
+
 private val JACKET_FAR = Catalog.jackets.map { ColorFilter.tint(lerp(it, Color.Black, 0.2f), BlendMode.Modulate) }

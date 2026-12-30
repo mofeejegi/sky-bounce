@@ -1,0 +1,22 @@
+# MOONWARD, the first sky in open space. The great Moon rises on the right, lit from the right; a belt of dust, and rocks going by.
+air moon_sky
+cut globe   moon_land   536  30  944  954
+cut rock_a  moon_land    34  22  460  320
+cut rock_b  moon_land    63 347  392  185
+cut rock_c  moon_land   132 555  246  208
+cut rubble  moon_land    63 797  375  187
+cut belt    moon_near     0  50 1536  245  glow sides=30 max=1300 q=78
+cut cloud   moon_near     0 430 1064  555  glow melt=70 max=880 q=80
+cut halo    moon_near  1056 446  456  456  glow max=128 q=80
+
+right halo    share=0.95 w=1100 wmax=1300 out=440 lift=0 foot=640 sink=0.02 most=80 pan=0.03 a=0.75
+right globe   share=0.62 w=680 wmax=820 out=205 lift=0 foot=455 sink=0.02 most=80 pan=0.03
+land  belt    flat=1 min=1000 foot=-300 sink=0.1 pan=0.12 a=0.9
+drift belt    w=1700 x=0.5 y=1900 every=2900 near=0.11 a=0.8
+drift rubble  w=150 x=0.88 y=60 every=2300 near=0.13 haze=0.42 sway=4 bob=5
+drift rock_c  w=74 x=0.13 y=420 every=2100 near=0.11 haze=0.55 sway=5 bob=5
+drift rock_b  w=112 x=0.90 y=1200 every=2700 near=0.16 haze=0.48 sway=4 bob=5
+drift rock_c  w=185 x=0.02 y=2115 every=3600 near=0.33 haze=0.27 sway=3 bob=8
+drift rock_b  w=210 x=0.95 y=1500 every=2600 near=0.22 haze=0.28 sway=4 bob=8
+drift rock_a  w=270 x=0.03 y=120 every=3500 near=0.3 haze=0.25 sway=2.5 bob=8
+left  cloud   front=1 share=0.62 w=470 wmax=800 out=60 lift=0 foot=50 sink=0.42 pan=0.44

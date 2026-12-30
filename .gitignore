@@ -26,6 +26,7 @@ art/raw/*.log
 art/raw/*.err
 art/review/
 art/cut/
+__pycache__/
 
 # Firebase CLI
 firebase-debug.log*

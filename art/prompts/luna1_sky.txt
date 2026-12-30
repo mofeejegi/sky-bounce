@@ -1,0 +1,11 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. It is ONLY OPEN SPACE as it is seen from the surface of the Moon: the same sky as in the attached painting, with everything that stands or hangs in it taken away. NO Earth, no planet, no moon, no ground, no hills, no rocks, no clouds, no characters, no spacecraft.
+
+Colour, from top to bottom, exactly that of the attached painting: near-black blue at the very top, easing through deep ink-blue and dark teal-blue to a softer, dusky slate-blue low down. Dark everywhere, but never flat black: there is depth in it.
+
+Its one great feature is a very soft, very large cone of pale light, like the zodiacal light: it rises from the lower right corner, broad and faintly cream-gold at its foot, leans up toward the upper left, narrowing and paling to silver-blue, and is lost at about half the height. It has no edges and is only a little brighter than the sky, brightest in the lowest fifth at the right, as if the sun were just below the picture there.
+
+Behind it, a few very large, far-away veils of star dust one behind another, hardly brighter than the sky: muted sea-green in the upper right, dusky violet at the middle right and lower left, a breath of blue at the upper left. They give the sky its depth.
+
+Fine stars of different brightness, some warm and some cool, thicker in the upper half and sparse in the lower half, gathered here and there in loose drifts, with one small, delicate open cluster of about nine soft blue-white stars at 60% of the width and 24% of the height. No large sparkles, no star crosses, no lens flares, no galaxy, no Milky Way band.
+
+The bottom tenth is an even, soft slate-blue glow from side to side. All of it calm and low in contrast, because game objects are drawn over it.

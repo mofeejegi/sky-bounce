@@ -1,0 +1,32 @@
+# BLUE SUNSET, the last sky of Mars. A small blue-white sun going down over the far wall of a crater, two small moons, a violet dusk and dark rock.
+# (mars3_air is mars3_sky with its colours brought back towards the first, flat painting, and a white heart to its sun;
+#  mars3_pinnacles and mars3_arch are pieces of mars3_near, lifted out by their outlines: their boxes hold parts of others)
+air mars3_air
+cut rim     mars3_land       0 229 1536 261  key=green melt=60 q=84
+cut plain   mars3_land       0 620 1536 404  key=green melt=120 q=84
+cut left    mars3_pinnacles  0   0  623 1013 key=green melt=170 q=84
+cut arch    mars3_arch       0   0  620 815  key=green melt=150 q=84
+cut spire   mars3_near     534  40  384 436  key=green melt=110 q=84
+cut rock    mars3_near     495 612  505 246  key=green q=84
+cut stream  mars1_dust      88 764  786 152  glow sides=30 max=560 q=78
+cut bank    mars1_dust     905 706  606 226  glow sides=30 melt=30 max=460 q=78
+
+land  rim     foot=-50 sink=0.028 most=110 pan=0.1 haze=0.3 mist=0.35 mistmore=0.2 misttop=90 mistfoot=40
+# far off
+drift spire   w=110 x=0.88 y=-182 every=2700 near=0.10 haze=0.5
+drift bank    w=230 x=0.89 y=-130 every=2700 near=0.10 haze=0.35 a=0.5
+drift rock    w=105 x=0.1 y=2014 every=3000 near=0.12 haze=0.58 bob=3
+land  plain   foot=70 min=780 sink=0.12 most=420 pan=0.24 haze=0.1 mist=0.3 misttop=130 mistfoot=0 mistdown=1
+# nearer ones, now on one side and now on the other
+drift rock    w=290 x=0.04 y=2829 every=3400 near=0.2 haze=0.36 bob=4
+drift spire   w=280 x=0.06 y=1194 every=3000 near=0.27 haze=0.32
+drift bank    w=520 x=0.09 y=1328 every=3000 near=0.27 haze=0.3 a=0.65
+drift arch    w=360 x=0.91 y=3265 every=7000 near=0.33 haze=0.33
+drift bank    w=640 x=0.86 y=3464 every=7000 near=0.33 haze=0.3 a=0.65
+drift left    w=310 x=0.08 y=2268 every=7000 near=0.32 haze=0.34
+drift bank    w=600 x=0.08 y=2480 every=7000 near=0.32 haze=0.3 a=0.65
+drift rock    w=330 x=0.98 y=2864 every=7000 near=0.26 haze=0.33 bob=5
+drift stream  w=560 x=0.6 y=1556 every=2600 near=0.3 a=0.45 speed=5
+drift stream  w=430 x=0.25 y=-42 every=2300 near=0.22 a=0.35 speed=3
+right arch    front=1 share=0.32 w=280 wmax=410 out=66 foot=50 sink=0.42 pan=0.42
+left  left    front=1 share=0.34 w=290 wmax=470 out=90 foot=90 sink=0.445 pan=0.46

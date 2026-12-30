@@ -1,0 +1,11 @@
+A game sprite sheet, landscape 1536x1024, on a perfectly flat solid pure green (#00FF00) background used as a chroma key (no gradient, no shadow on it). It contains exactly FIVE separate clouds with plain green between them, at least 40 pixels apart. They are the nearest layers of a parallax background, over a night sky very high up.
+
+Depth and solidity matter most: every cloud must read as a real, solid, heavy, three-dimensional thing lit by one light, built of many clear rounded masses, some plainly in front of others, with a clear light side, a soft turning edge, a cooler shadow side and a thin rim of light. The light is the moon's and the last glow of the day, low, and comes from the RIGHT: pale cream to soft apricot gold on the right-hand sides and tops, sinking through dusty rose-violet to deep midnight blue-violet in the shade on the left and below. Keep exactly the art style, palette and mood of the attached painting.
+
+- TOP LEFT (about 760 pixels wide, 540 tall): the head of a huge cloud that comes in from the left: its left side and its bottom are cut off straight, solid cloud right up to the cut; it billows up in great round domes, tallest near the left, stepping down to the right in ever smaller rounded heads.
+- TOP RIGHT (about 600 pixels wide, 460 tall): the head of another huge cloud that comes in from the right: its right side and its bottom are cut off straight, solid cloud right up to the cut; great round domes, tallest near the right, stepping down to the left.
+- BOTTOM LEFT (about 300 pixels wide, 400 tall): a tall, lone cloud tower, whole, free on every side: a leaning column of rounded heads, narrower at the top, standing on a flatter, softly ragged base that melts into mist.
+- BOTTOM MIDDLE (about 440 pixels wide, 300 tall): a broad lone cloud, whole, free on every side: one high dome with two lower shoulders on a flat, soft base.
+- BOTTOM RIGHT (about 560 pixels wide, 150 tall): a long, thin, layered veil of cloud, whole, free on every side, with soft tapering ends, lit along its upper right edges.
+
+The outlines are clean against the green. No stars, no moon, no aurora, no land, no birds. No green, teal or yellow-green anywhere in the clouds, and no green light on their edges.

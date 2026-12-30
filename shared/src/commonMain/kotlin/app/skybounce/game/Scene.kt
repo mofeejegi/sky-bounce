@@ -16,17 +16,25 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-enum class ParticleKind { Dust, Spark, Star, Confetti, Ring, Smoke }
+/** What flies off: dust, sparks, stars, curling paper, torn balloon cloth, chips of a stone, a ring of air, vapour. */
+enum class ParticleKind { Dust, Spark, Star, Confetti, Scrap, Chip, Ring, Smoke }
 
 class Particle(
     val kind: ParticleKind, var x: Float, var y: Float, var vx: Float, var vy: Float,
     var life: Float, val decay: Float, var r: Float, val color: Color,
     var rot: Float = 0f, val spin: Float = 0f,
     val angle: Float = 0f, val flat: Float = 1f, val maxR: Float = 0f, val width: Float = 3f,
-)
+    /** Of a [ParticleKind.Chip]: the world whose stone it is. */
+    val sort: Int = 0,
+) {
+    /** A number of its own, so that no two of a burst look the same. */
+    val look: Int = made++ and 0xFFFF
+    private companion object { var made = 0 }
+}
 
 class Popup(val x: Float, var y: Float, val text: String, val color: Color, var life: Float)
-class Ghost(val x: Float, val y: Float, val pose: Pose, val face: Int, var life: Float)
+/** An after-image of her, as she was at one moment of a dash: where, her joints ([angle], see [Rig]), and how she was turned. */
+class Ghost(val x: Float, val y: Float, val angle: FloatArray, val sideOn: Float, val turn: Float, val face: Float, val hands: Float, var life: Float)
 /** A place she was drawn at, and how long ago (seconds). */
 class TrailPoint(val x: Float, val y: Float, var age: Float = 0f)
 
@@ -46,49 +54,6 @@ class Give {
     /** (It passes its resting place as her feet leave it, a fifteenth of a second after her lowest point, and swings more slowly after that.) */
     val depth: Float get() = if (t < 0f) press else full * exp(-5.5f * t) * cos(15f * t + 0.6f * (1f - exp(-25f * t)))
 }
-
-/**
- * The paintings of her whole body, used for the afterimages of a dash and for the Dash's ghost (she herself
- * is drawn from her jointed parts: see [Rig]).
- *
- * The first 27 are the jump cycle in the order they play from one landing to the next. [Rise] is
- * only used for the idle hop, and the last four are the turn-around (three-quarter and front views).
- */
-enum class Pose {
-    // squash and take-off (timed after a landing)
-    Sink, Land, Coil, PushOff, Drive, Extend,
-    // rising (by vertical speed): arms sweep from overhead down to the sides
-    Launch, WideV, Sweep, Lower, Settle, Ease,
-    // over the top and into the fall: she tips forward into a dive
-    Float, Weightless, Lean, Tip, Tilt, Drop, Dive, Fall,
-    // landing approach (by distance to the mat): she swings upright and reaches down
-    Recover, Straighten, Pullout, Upright, Reach, Brace, Touchdown,
-    Rise,
-    TurnQuarterRise, TurnFrontRise, TurnQuarterFall, TurnFrontFall,
-}
-
-/** The painting for a body in the air moving at [vy] (up is negative): arms overhead on the way up, tipping into a dive on the way down. */
-fun airPose(vy: Float): Pose = when {
-    vy < -380 -> Pose.Launch
-    vy < -320 -> Pose.WideV
-    vy < -265 -> Pose.Sweep
-    vy < -210 -> Pose.Lower
-    vy < -155 -> Pose.Settle
-    vy < -95 -> Pose.Ease
-    vy < 20 -> Pose.Float
-    vy < 80 -> Pose.Weightless
-    vy < 135 -> Pose.Lean
-    vy < 190 -> Pose.Tip
-    vy < 245 -> Pose.Tilt
-    vy < 300 -> Pose.Drop
-    vy < 360 -> Pose.Dive
-    else -> Pose.Fall
-}
-
-/** The squash and take-off paintings, in the order they play in the first [TAKE_OFF] seconds after a landing. */
-private val TAKE_OFF_POSES = listOf(Pose.Sink, Pose.Land, Pose.Coil, Pose.PushOff, Pose.Drive, Pose.Extend)
-const val TAKE_OFF = 0.15f
-fun takeOffPose(sinceLanding: Float): Pose = TAKE_OFF_POSES[(sinceLanding / TAKE_OFF * TAKE_OFF_POSES.size).toInt().coerceIn(0, TAKE_OFF_POSES.size - 1)]
 
 /**
  * Her face. Calm is her everyday head; the others are painted reaction faces that fade in for a
@@ -341,6 +306,11 @@ class Scene {
     /** The jointed character: every joint angle, updated every frame (see [Rig]). */
     val rig = Rig()
 
+    /** Her hands: 0 loose, 1 wide open, and below 0 closed. */
+    var handsOpen = 0f
+        private set
+    private var handSpread = 0f
+
     /**
      * The face she is wearing, the one before it, and how far the change has gone (0..1): the renderer
      * cross-fades the two, so a face never swaps in a single frame.
@@ -384,7 +354,6 @@ class Scene {
     private var turnT = 1f      // 0..1 through a turn; 1 = not turning
     private var faceHold = 0f   // how long she has been moving the other way
     /** The painting nearest to what she is doing, for the afterimages of a dash. */
-    private var pose = Pose.Float
     private var landT = 99f
     private var dashT = 99f
     private var ghostTimer = 0f
@@ -414,17 +383,17 @@ class Scene {
     private fun dust(x: Float, y: Float, n: Int, slope: Float = 0f) {
         repeat(n) { i ->
             val side = if (i % 2 == 0) 1f else -1f
-            val off = side * (9f + rand() * 9f)
-            val vx = side * (50f + rand() * 90f)
+            val off = side * (5f + rand() * 24f)
+            val vx = side * (24f + rand() * 130f)
             particles += Particle(ParticleKind.Dust, x + off, y + off * slope, vx, vx * slope - rand() * 26f, 0.9f, 1.8f + rand(), 3f + rand() * 4f, Color.White)
         }
     }
 
-    private fun sparks(x: Float, y: Float, color: Color, n: Int, speed: Float = 260f, kind: ParticleKind = ParticleKind.Spark) {
+    private fun sparks(x: Float, y: Float, color: Color, n: Int, speed: Float = 260f, kind: ParticleKind = ParticleKind.Spark, sort: Int = 0) {
         repeat(n) {
             val a = rand() * 2 * PI.toFloat()
             val s = speed * (0.35f + rand() * 0.75f)
-            particles += Particle(kind, x, y, cos(a) * s, sin(a) * s - 60, 1f, 1.2f + rand() * 0.8f, 2 + rand() * 2.5f, color, rand() * 6.28f, (rand() - 0.5f) * 12)
+            particles += Particle(kind, x, y, cos(a) * s, sin(a) * s - 60, 1f, 1.2f + rand() * 0.8f, 2 + rand() * 2.5f, color, rand() * 6.28f, (rand() - 0.5f) * 12, sort = sort)
         }
     }
 
@@ -463,8 +432,8 @@ class Scene {
                 ring(x, y, Color.White, 0f, 0.4f, 70f)
                 // it pops: a burst of bright scraps from the envelope
                 val bx = e.x.toFloat(); val by = e.y.toFloat() - 10
-                sparks(bx, by, POP_COLORS[(e.level + (e.x / 220).toInt()) % POP_COLORS.size], 12, 240f, ParticleKind.Confetti)
-                sparks(bx, by, Color.White, 6, 200f, ParticleKind.Confetti)
+                sparks(bx, by, POP_COLORS[(e.level + (e.x / 220).toInt()) % POP_COLORS.size], 12, 240f, ParticleKind.Scrap)
+                sparks(bx, by, Color.White, 6, 200f, ParticleKind.Scrap)
                 ring(bx, by, Color.White, 0f, 1f, 64f, 3f)
             }
             is GameEvent.Hooped -> {
@@ -556,10 +525,10 @@ class Scene {
             is GameEvent.HailWarned -> hailT = 0f
             is GameEvent.HailBroken -> if (e.away < HAIL_SEEN) {
                 val x = e.x.toFloat(); val y = e.y.toFloat()
-                val chips = HAIL_CHIPS[run.worldAt(run.levelAt(e.y)) % HAIL_CHIPS.size]
+                val stone = run.worldAt(run.levelAt(e.y))
                 when (e.on) {
                     HailBreak.Dash -> {
-                        sparks(x, y, chips, 14, 330f, ParticleKind.Confetti)
+                        sparks(x, y, Color.White, 14, 330f, ParticleKind.Chip, stone)
                         sparks(x, y, Color.White, 8, 260f)
                         ring(x, y, Color.White, 0f, 1f, 70f, 4f)
                         shake = max(shake, 3f)
@@ -567,21 +536,21 @@ class Scene {
                     }
                     HailBreak.Mist -> {
                         // (no ring: the mist only gives, and swallows what is left of the stone)
-                        sparks(x, y, chips, 4, 120f, ParticleKind.Confetti)
+                        sparks(x, y, Color.White, 4, 120f, ParticleKind.Chip, stone)
                         vapour(x, y, 7, 1.2f)
                     }
                     // (one still forming under its cloud has nothing in it to shatter)
-                    HailBreak.Mat, HailBreak.Rock -> { if (run.hailSolid(e.y)) sparks(x, y, chips, 5, 150f, ParticleKind.Confetti); vapour(x, y, 2, 0.6f) }
+                    HailBreak.Mat, HailBreak.Rock -> { if (run.hailSolid(e.y)) sparks(x, y, Color.White, 5, 150f, ParticleKind.Chip, stone); vapour(x, y, 2, 0.6f) }
                 }
             }
             is GameEvent.HailHit -> {
                 val x = run.player.x.toFloat(); val y = run.player.y.toFloat()
-                val chips = HAIL_CHIPS[run.worldAt(run.levelAt(e.y)) % HAIL_CHIPS.size]
-                sparks(e.x.toFloat(), e.y.toFloat(), chips, 12, 280f, ParticleKind.Confetti)
+                val stone = run.worldAt(run.levelAt(e.y))
+                sparks(e.x.toFloat(), e.y.toFloat(), Color.White, 12, 280f, ParticleKind.Chip, stone)
                 vapour(e.x.toFloat(), e.y.toFloat(), 7)
                 if (e.popped) {
                     // her balloon took it: it bursts as when it saves her from a fall, and she is not touched
-                    sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Confetti)
+                    sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Scrap)
                     ring(x, y - 50, Palette.coral, 0f, 1f, 110f, 4f)
                     popup(x, y - 54, "BALLOON SAVE!", Palette.coral)
                     shake = max(shake, 3f)
@@ -710,7 +679,7 @@ class Scene {
                 sparks(e.x.toFloat(), e.y.toFloat(), Palette.teal, 14, 200f); shake = max(shake, 3f)
             }
             is GameEvent.BalloonSaved -> {
-                sparks(e.x.toFloat(), e.y.toFloat(), Palette.coral, 26, 320f, ParticleKind.Confetti)
+                sparks(e.x.toFloat(), e.y.toFloat(), Palette.coral, 26, 320f, ParticleKind.Scrap)
                 ring(e.x.toFloat(), e.y.toFloat(), Palette.coral, 0f, 1f, 120f, 5f)
                 flash = max(flash, 0.22f); flashColor = Color(0xFFFFE3E0); shake = max(shake, 6f)
                 popup(e.x.toFloat(), e.y.toFloat() - 54, "BALLOON SAVE!", Palette.coral)
@@ -754,15 +723,15 @@ class Scene {
                 balloonHits[balloonKey(e.x, e.level)] = 0f
                 balloonSide[balloonKey(e.x, e.level)] = 0f
                 val bx = e.x.toFloat(); val by = e.y.toFloat() - 10
-                sparks(bx, by, POP_COLORS[(e.level + (e.x / 220).toInt()) % POP_COLORS.size], 12, 240f, ParticleKind.Confetti)
-                sparks(bx, by, Color.White, 6, 200f, ParticleKind.Confetti)
+                sparks(bx, by, POP_COLORS[(e.level + (e.x / 220).toInt()) % POP_COLORS.size], 12, 240f, ParticleKind.Scrap)
+                sparks(bx, by, Color.White, 6, 200f, ParticleKind.Scrap)
                 ring(bx, by, Color.White, 0f, 1f, 64f, 3f)
             }
             is GameEvent.ChaseCaught -> {
                 val x = e.x.toFloat(); val y = e.y.toFloat()
                 if (e.saved) {
                     // a safety balloon bursts in his face
-                    sparks(x, y, Palette.coral, 26, 320f, ParticleKind.Confetti)
+                    sparks(x, y, Palette.coral, 26, 320f, ParticleKind.Scrap)
                     sparks(fiendX, fiendY - 30f, Palette.gold, 10, 200f, ParticleKind.Star)
                     ring(x, y, Palette.coral, 0f, 1f, 120f, 5f)
                     flash = max(flash, 0.22f); flashColor = Color(0xFFFFE3E0); shake = max(shake, 7f)
@@ -1151,7 +1120,9 @@ class Scene {
             s.x += s.vx * dt
             s.y += s.vy * dt - moved * SIGHT_DEPTH
             val half = spec.size / 2
-            if (s.x > half && s.x < viewW - half && s.y > half && s.y < viewH - half * 0.5f && s.fade > 0.8f) s.inView += dt
+            // (one that is far off may be behind the land lower down, where it has not been seen)
+            val low = if (spec.far) viewH * 0.5f else viewH - half * 0.5f
+            if (s.x > half && s.x < viewW - half && s.y > half && s.y < low && s.fade > 0.8f) s.inView += dt
             if (!s.counted && s.inView > 1.2f && sightSpotted < 0) { s.counted = true; sightSpotted = Sights.entry(s.id) }
             val gone = s.x < -half - 60f || s.x > viewW + half + 60f || s.y > viewH + half + 200f || s.y < -half - 200f || (s.life > 0f && s.age >= s.life)
             if (gone) sights.removeAt(k)
@@ -1172,11 +1143,12 @@ class Scene {
         val right = rand() < 0.5f
         val dir = if (right) 1f else -1f
         // A height of its own: of a few tries, the one furthest from the others. Mostly high in the
-        // view, because the climb carries it down and out.
+        // view, because the climb carries it down and out; a moon or a craft in orbit higher still, clear of the land.
+        val lowest = if (spec.far) 0.4f else 0.55f
         var band = 0f
         var clear = -1f
         repeat(5) {
-            val tryAt = viewH * (0.05f + rand() * 0.5f)
+            val tryAt = viewH * (0.05f + rand() * (lowest - 0.05f))
             val gap = sights.minOfOrNull { abs(it.y - tryAt) } ?: Float.MAX_VALUE
             if (gap > clear) { clear = gap; band = tryAt }
         }
@@ -1342,35 +1314,6 @@ class Scene {
         } else footKind = null
         val under = footKind
         footHold = if (under == null) 0f else min(1f, footHold + mine / 0.07f)
-        // Twenty-seven jump frames in strict order, so limbs only ever move one way through each phase:
-        // timed for the squash and push-off just after a landing, then chosen by vertical speed
-        // through the air, with the landing approach driven by distance to the mat.
-        val idle = sin(time * 3.2f)
-        val diving = vy > 300
-        pose = when {
-            ready -> when { idle > 0.5f -> Pose.Rise; idle > -0.5f -> Pose.Ease; else -> Pose.Float }
-            landT < 0.025f -> Pose.Sink
-            landT < 0.05f -> Pose.Land
-            landT < 0.075f -> Pose.Coil
-            landT < 0.1f -> Pose.PushOff
-            landT < 0.125f -> Pose.Drive
-            landT < 0.15f -> Pose.Extend
-            gapToMat < 16f -> Pose.Touchdown
-            gapToMat < 40f -> Pose.Brace
-            gapToMat < 64f -> Pose.Reach
-            gapToMat < 88f -> Pose.Upright
-            gapToMat < 116f && diving -> Pose.Pullout
-            gapToMat < 150f && diving -> Pose.Straighten
-            gapToMat < 190f && diving -> Pose.Recover
-            else -> airPose(vy)
-        }
-        // Mid-turn it is a three-quarter view, then the front view, then three-quarter the other way.
-        val grounded = pose.ordinal <= Pose.Drive.ordinal || pose == Pose.Touchdown || pose == Pose.Brace
-        if (turnT in 0.18f..0.82f && !grounded) {
-            val front = turnT in 0.38f..0.62f
-            pose = if (vy < 60) (if (front) Pose.TurnFrontRise else Pose.TurnQuarterRise) else (if (front) Pose.TurnFrontFall else Pose.TurnQuarterFall)
-        }
-
         // How much higher she is drawn than the rules have her. Over the last [TOUCH] units of her fall, with her
         // feet on the mat, she slows to a stop at [low] above it; then she pushes off, and is back where
         // the rules have her, at their speed, [PUSH] seconds later.
@@ -1441,7 +1384,7 @@ class Scene {
 
         if (dashT < 0.35f) {
             ghostTimer -= dt
-            if (ghostTimer <= 0) { ghostTimer = 0.035f; ghosts += Ghost(displayX, displayY, pose, drawFace, 1f) }
+            if (ghostTimer <= 0) { ghostTimer = 0.035f; ghosts += Ghost(displayX, displayY, rig.angle.copyOf(), sideOn, bodyTurn, drawFace.toFloat(), if (handsOpen < 0f) -1f else 0f, 1f) }
         }
         ghosts.forEach { it.life -= dt * 3.2f }
         ghosts.removeAll { it.life <= 0 }
@@ -1457,8 +1400,8 @@ class Scene {
             if (q.kind == ParticleKind.Ring) { q.r += (q.maxR - q.r) * min(1f, dt * 7); continue }
             q.x += q.vx * sdt
             q.y += q.vy * sdt
-            q.vy += (when (q.kind) { ParticleKind.Dust -> -20f; ParticleKind.Smoke -> -60f; ParticleKind.Confetti -> 160f; else -> 420f }) * sdt
-            q.vx *= exp(-(if (q.kind == ParticleKind.Dust || q.kind == ParticleKind.Smoke) 3f else 1.2f) * sdt)
+            q.vy += (when (q.kind) { ParticleKind.Dust -> -20f; ParticleKind.Smoke -> -60f; ParticleKind.Confetti -> 160f; ParticleKind.Scrap -> 210f; else -> 420f }) * sdt
+            q.vx *= exp(-(when (q.kind) { ParticleKind.Dust, ParticleKind.Smoke -> 3f; ParticleKind.Confetti, ParticleKind.Scrap -> 1.9f; else -> 1.2f }) * sdt)
             if (q.kind == ParticleKind.Smoke) q.r += 15f * sdt // (it spreads as it thins)
             q.rot += q.spin * sdt
         }
@@ -1492,6 +1435,11 @@ class Scene {
         val lost = playing && !thermal && vy > 200f && gapToMat == Float.MAX_VALUE && run.fallDepth >= 2 && c.hangT > 1.4f
         c.panic += ((if (lost) 1f else 0f) - c.panic) * min(1f, dt * 4f)
         if (c.panic < 0.01f) c.panic = 0f
+
+        // her hands: spread as she flies up, cheers or feels for a hold, loose otherwise, and closed for a moment as she dashes
+        val spread = playing && (vy < -260f || c.panic > 0.3f || c.glide > 0.4f || c.cheerT < 1f || c.perfectT < 0.6f || c.hoopT < 0.7f)
+        handSpread += ((if (spread) 1f else 0f) - handSpread) * min(1f, dt * 14f)
+        handsOpen = if (playing && c.dashT < 0.28f) -1f else ease01((handSpread - 0.2f) / 0.6f)
 
         // her face: the most urgent feeling wins, and it is back to calm a moment later
         val wanted = when {
@@ -1598,8 +1546,6 @@ const val CHASE_FOCUS_SHORT = 0.26f
 const val CATCH_LIFT = 8f
 /** How near her a hailstone has to break for it to be shown. */
 private const val HAIL_SEEN = 1100.0
-/** The colour of a broken hailstone's chips in each world. */
-private val HAIL_CHIPS = listOf(Color(0xFFDCE6FA), Color(0xFFB9BBC2), Color(0xFFC9632B), Color(0xFFF1DDB4), Color(0xFF7FD6E2))
 
 /** How long after the catch he sets off with her for somewhere the results card will not cover, and how long the flight takes. */
 const val CARRY_AFTER = 0.8f

@@ -6,10 +6,17 @@ All game art is generated as large sheets, then cut into game-ready sprites by a
 art/prompts/*.txt     what each sheet should contain (+ _style.txt, shared art direction)
 art/prompts/*.ref     optional reference images for a prompt, one path per line (relative to art/)
 art/generate.sh       asks the Codex CLI image tool to paint a sheet -> art/raw/<name>.png
+art/blender/*.py      the solid things, modelled and lit with Blender (clouds, stars, hoops, dust, fire); render.sh -> art/raw/render/*.png
 art/build.mjs         removes the key colour, cuts and scales sprites -> art/cut/*.png (not committed), then packs them
                       and the backdrops as WebP -> shared/.../composeResources/drawable (needs cwebp: brew install webp)
 art/review/           the cut sprites flattened on a plain colour, for eyeballing
+art/skies/*.sky       one file a sky: what to cut out of its paintings, and where the game puts each piece
+art/sky.mjs           cuts and packs the skies -> shared/.../composeResources/files/skies
+art/her.mjs           cuts her out of her three paintings, works out her form for the light, and packs her -> drawable/her*.webp and render/HerSheet.kt
+art/preview.sh        draws a sky, or her close up, as the game shows them -> art/review (seconds, without starting the game)
 art/tools/png.mjs     dependency-free PNG codec and image helpers (Node 18+)
+art/tools/scenery.mjs cuts scenery, and her, out of the background colour without a coloured fringe
+art/tools/sheets/     makes the sheets in art/raw that are made from other sheets (see "The skies")
 ```
 
 ## Regenerate
@@ -24,6 +31,9 @@ MODEL=gpt-6.2-sol EFFORT=medium art/generate.sh hail hail_mist hail_ice   # the 
 MODEL=gpt-6.2-sol art/generate.sh fly_swallow fly_goose fly_hawk && MODEL=gpt-6.2-sol art/generate.sh swallow_parts goose_parts hawk_parts   # the parts are painted from the whole birds
 MODEL=gpt-6.2-sol art/generate.sh keeper_parts keeper_faces keeper_front keeper_net_parts   # the Keeper's rig and his net; then: node art/build.mjs keeper
 MODEL=gpt-6.2-sol art/generate.sh launcher_parts   # the launcher puzzle's spring launcher; then: node art/build.mjs launcher
+MODEL=gpt-6.2-sol art/generate.sh canopy_sky canopy_land canopy_near   # a sky in layers, three or four paintings each; then: node art/sky.mjs canopy
+MODEL=gpt-6.2-sol art/generate.sh her_body her_heads her_front   # her; then: node art/her.mjs
+art/blender/render.sh   # the clouds and the stars; then: node art/build.mjs sky
 art/generate.sh heads tutor_thumb4 tutor_tilt && art/generate.sh head_calm   # head_calm is painted from heads.png, so it comes second
 art/generate.sh beds2 && art/generate.sh beds2_luna beds2_mars beds2_storm beds2_frost   # the planets' sets are painted from beds2.png
 node art/build.mjs
@@ -33,13 +43,47 @@ node art/build.mjs
 
 Generation is not deterministic: a regenerated sheet will differ, so the per-sprite numbers in `build.mjs` (pose anchors, mat line) must be re-checked against the new sheet. Look at `art/review/` after every build.
 
+### Things made with Blender
+
+Scenery that is far off and soft is painted. What is solid and has to take the light is modelled: `art/blender/render.sh` renders it with Blender 5.3 (free, `brew install --cask blender`; it runs without a window), and gives the same picture every time. `render.sh star` renders one thing only. All of it takes about a quarter of an hour on an M-series Mac. It renders one thing at a time: four at once filled the graphics card's memory, and the browsers that were open lost their picture.
+
+- **Clouds** (`cloud.py`) are volumes of vapour, lit by one light at a time. The picture is not in colour: red holds how much of the sun reaches each point, green the open sky above, blue the glow from below, and alpha how thick the cloud is. The game gives each of the three its colour for the hour and the world, and adds them up (`Light` in `Depth.kt`), so one set of clouds serves every sky. The sun is at the upper right, so these pictures must never be mirrored.
+- **Stars** (`star.py`) are a bevelled star in 24 steps of half a turn, which is all of it: a star looks the same from behind.
+- **Hoops** (`hoop.py`), one for each world, in two halves: the far one is drawn behind her and the near one in front, so that she goes through it (`Hoops.kt`). A pennant is drawn at 16 places round the ring, and a lamp hangs from the near side. `art/raw/render/hoop_notes.json` says where they hang. These are in ordinary colours.
+- **Small things** (`bits.py`): her safety balloons turning, the scraps of a popped one, confetti, and what drifts in the air of three worlds (`Solids.kt`). Scraps and confetti are grey, and the game colours them.
+- **Dust, launchers and the seesaw** (`air_puffs.py`, `air_launcher.py`, `air_seesaw.py`): three puffs of dust from bursting out to gone, a ring of vapour, and the cloud things of the two puzzles, lit live like the clouds. The gold and the wood are pictures of their own, in ordinary colours (`Vapour.kt`).
+- **Fire** (`fire.py`): the blaze round a meteor (one of fire, one of dust and ice) and the flame of the Keeper's jetpack, 12 steps of a loop each. A meteor's meets the rock in front and is torn off behind it in long streaks; the game draws two of them at different paces, so that no loop is seen, with sparks and a glow on the front of the rock (`drawTail`, `drawBow`). Red is how hot it is there and green how much light falls on it; `Fire` in `Vapour.kt` has the colours for each rock.
+
+## The skies
+
+All nineteen skies are in layers. Codex paints three or four sheets for each, with its older flat painting (`bg_*`) as the reference for colour and subject: the open air, the far land, what stands near, and for some a sheet of light on black. The sun is at the upper right in all of them, as it is for the clouds and for her. `art/skies/<name>.sky` says what to cut from the sheets and where each piece goes; the head of `art/sky.mjs` explains the first kind of line and `drawScenery` in `Depth.kt` the second. After a change:
+
+```sh
+node art/sky.mjs canopy
+art/preview.sh canopy     # art/review/sky_canopy.png: five heights on a phone and two on a wide screen
+```
+
+`./gradlew :desktopApp:previewKit` has to be run once before the first preview, and again when the game's own code has changed. The colours of a sky's light are in `ZONE_LIGHT` in `Depth.kt`.
+
+A few sheets in `art/raw` are made from others by the scripts in `art/tools/sheets`: single pieces lifted off a sheet where the boxes of two overlap, skies brought nearer the colours of their first painting, and haze or icicles with the background's colour taken out. If a sheet is painted again, these have to be made again too. Each of the `.sky` files that use one says what it is.
+
+## Her
+
+Three sheets, painted in an even light from the front, with nothing on them lit from one side: `her_body` (torso, upper arm, forearm and hand, thigh, lower leg and boot from the side; its head is not used), `her_heads` (the four faces in three-quarter view) and `her_front` (head and torso from the front, an open hand and a fist from the back, and an open palm). `node art/her.mjs` cuts them, sets every bone straight, and makes three pictures with the pieces in the same places:
+
+- `her.webp`: her colours.
+- `her_form.webp`: her form. Red says how far each point faces to the right or the left, green up or down, and blue how near it is to her outline. It is worked out from her outline, as if each piece were blown up like a cushion, and from the folds in the paint.
+- `her_dye.webp`: her jacket and scarf alone, in grey, for the shop's colours.
+
+The game lights her with it as it draws her (`Figure.kt`): shade on what faces away from the sun, light on what faces it, and a bright edge there, in the colours of the sky she is in. The sun stays at the upper right however she turns or tumbles. `art/preview.sh her 0,2,3` draws a strip of her close up under the skies of those zones.
+
 ## What the build does
 
 The names below are those of the cut sprites. In the game's resources each has the same name and ends in `.webp`: a third of the size, with no difference to be seen at the size they are drawn. `node art/build.mjs packing-only` packs again without cutting.
 
 | Sheet | Layout | Output | Anchor (the image centre) |
 | --- | --- | --- | --- |
-| `body1..8` | 4 poses in a row, magenta background | 32 × `pose_*.png` (448×448): 27 jump frames, an idle frame and 4 turn-around frames | the body centre, set per pose in `POSES` |
+| `body1..8` | 4 poses in a row, magenta background | 32 × `pose_*.png` (448×448): 27 jump frames, an idle frame and 4 turn-around frames. No longer in the game (`RETIRED` in `build.mjs`) | the body centre, set per pose in `POSES` |
 | `parts_a` | 6 pieces in a row | `part_head/torso/upperarm/forearm/thigh/shin.png`, and `part_hand` and `part_foot`, cut from the forearm and the lower leg at the wrist and the ankle (`JOINTS` in `build.mjs`), and `part_torso_inside` (see below) | none: the rig sets each piece's joint and size (`drawRig` in Renderer.kt) |
 | `parts_front` | her head and her torso seen from the front, painted from `parts_a` and a turn-around painting | `part_head_front.png`, `part_torso_front.png`, `part_torso_front_inside.png`, and `oops_blink.png`, the same head with its eyes closed by the build (for the turns on the Dash's result card) | shown while she turns round; joints in `RigShape.FRONT_*` |
 | `head_calm`, `heads` | one head; four heads in a row | `part_head_joy/worried/grit.png`, all 296×268: the reaction faces | The four expressions were painted on one sheet and the calm head from that sheet as its reference. The build scales and shifts each of the four to lie exactly over the calm head (best overlap of their silhouettes, printed as a percentage: 96–98%), so the faces share one canvas and one pivot (`RigShape.FACE_*`). `art/review/heads_row.png` shows the five side by side and laid over one another. The calm and blink heads are written to `art/review` only: her everyday head is still `part_head` from `parts_a`, because that is the head in the turn-around paintings. |
@@ -54,10 +98,14 @@ The names below are those of the cut sprites. In the game's resources each has t
 | `pickups` | 2×2 | `pickup_*.png` (192×192) | orb centre |
 | `clouds` | 3×2 | `cloud_1..6.png` | trimmed |
 | `beds_luna`, `beds_mars`, `beds_storm`, `beds_frost` | 2×2, painted from `trampolines` as the reference | `bed_<world>_normal/power/drift/rotate.png` | the same mat line as the home sheet, measured as a fraction of the rim width |
+| `<sky>_sky`, `<sky>_land`, `<sky>_near` and others | see "The skies" below | `files/skies/<sky>_*.webp` and `<sky>.sky` | set in `art/skies/<sky>.sky` |
+| `her_body`, `her_heads`, `her_front` | see "Her" below | `her`, `her_form`, `her_dye` | her joints, in `HerSheet.kt` |
+| `render/tower`, `broad`, `plump`, `low`, `wave`, `streak_a`, `streak_b`, `heap_a..d` | from Blender | `vapour_*`: seven drifting clouds, and four broad heaps for the bank at the bottom and the cloud cushions | centre |
+| `render/star_*`, `render/bigstar_*` | from Blender, 24 pictures each | `star_turn` (6×4 cells of 96), `bigstar_turn` (6×4 cells of 128) | centre of each cell |
 | `tokens` | 2×2 | `icon_star`, `icon_bigstar`, `icon_rank`, `icon_journal` (160×160) | centre |
 | `planets`, `planet_mars` | 2×2; one globe, painted from `planets` as the reference | `planet_earth/moon/storm/frost.png`, `planet_mars.png` (256×256) | centre |
 | `keepsakes1`, `keepsakes2`, `keepsakes3` | 2 rows × 4; 2 rows × 4; 1 row × 3 | `keepsake_0..18.png` (176×176), numbered by zone id: the third sheet is Mars's three (10–12), and the second sheet's last six are Jupiter's and Europa's (13–18) | centre |
-| `sights_earth`, `sights_orbit`, `sights_mars`, `sights_jove` | 2 rows × 4 each | `sight_0..31.png` (256×256): the background life, numbered in the order of `Sights.all` (Sights.kt) | centre. These sheets use the soft key, because several sprites are see-through (the comet, dust devils, the ice plume, a mesh dish). See-through paint comes out pink over the key colour, so the sprites listed in `SIGHT_TONE` have it pulled to white, a warm flame, gold or ochre. |
+| `sights_earth`, `sights_orbit`, `sights_mars`, `sights_jove` | 2 rows × 4 each | `sight_0..31.png` (256×256): the background life, numbered in the order of `Sights.all` (Sights.kt) | centre. These sheets use the soft key, because several sprites are see-through (the comet, dust devils, the ice plume, a mesh dish). See-through paint comes out pink over the key colour, so the sprites listed in `SIGHT_TONE` have it pulled to white, a warm flame, gold or ochre. Most were painted with the light from the left: `SIGHT_MIRROR` in `build.mjs` turns those round that the game never does, and the five moons are given the shade of a ball. |
 | `swallow_parts`, `goose_parts`, `hawk_parts` | a bird taken apart: its body without wings on top, and below it one wing lying flat, its upper side and its underside; painted from `fly_swallow`, `fly_goose` and `fly_hawk` (the whole birds in four wing positions, no longer used in the game) | `fly_<bird>_body`, `_over`, `_under` (144 to 256 wide) | The shoulder end of a wing is at its right-hand edge and its leading edge at the top; the two sides are cut to the same box. The game bends the wing along its length and beats it in three dimensions, showing whichever side faces the view (`WingBeat.kt`, which also says where the wings join each body). The hawk's wings were painted with a green band, which the build turns brown (`warmed`). `./gradlew :desktopApp:snapshots -Ponly=birds` draws every bird through a glide and a beat |
 | `slings` | 2 rows × 3 | `sling_0..5.png` (224×224): the round bodies of the slingshot runs, one per world and a golden spare | centre |
 | `meteors` | 2×2, painted from `beds2` as the reference | `meteor_0..3.png` (400 wide): a round rock with a flat top and a small target trampoline on it | the mat's surface line, 0.078 of the width below the top (`METEOR.mat`). The trampoline is 0.71 of the rock's width (`METEOR_MAT_SHARE` in Renderer.kt). `meteors_v1.png` is the first painting (flat slabs with a full-width trampoline), not used. |
@@ -67,29 +115,31 @@ The names below are those of the cut sprites. In the game's resources each has t
 | `gale_sails` | 2×2, painted from `trampolines` as the reference | `sail_full`, `sail_slack`, `sail_struck`, `sail_torn` (406 to 554 wide): a gale's sail full of wind, slack, with her weight on it, and torn; and `sail_*_stripe`, the green stripe of each alone in grey, which the game lays over it in the colour of the other worlds | where she lands, the middle of the hoop. The hoop is as wide in all four (`SAILS` in `build.mjs`, `SAIL_UNIT` in render/Gale.kt). The wind blows to the right in every picture: the full and the struck sail were painted with their ribbons streaming into it, so the build mirrors them (all but the pennant, which was right), and it takes the torn one's ribbons off |
 | `gale_front`, `gale_streams` | the front of a gust, and 4 streamers one above the other, painted as light on black | `gale_front` (900×600), `gale_stream_0..3` (900 wide). Brightness becomes opacity (`vapour` in `build.mjs`) | the front's leading edge is at 760 of its 900. All blow to the right; the game mirrors them. One set serves every world, recoloured as it is drawn (`GALES` in render/Gale.kt). The streamers are also the wind of the rest of the sky (`drawBreeze`) |
 | `hotair` | 2×2 | `hotair_1..4.png` (256×336): the hot air balloons of the balloon fields | the round envelope is the same circle in every sprite: centre (128, 124), radius 116 px. That circle is what she bounces off (`HOTAIR` in `build.mjs`, `HOTAIR_CY` / `HOTAIR_R` in Renderer.kt) |
-| `hoop` | one wide sprite | `hoop.png` (640 wide): the hoop of the hoop runs. Pink reflections of the key colour on its polished rim are pulled to brass | the middle of the ring (its widest row), so the sprite's full width is the hoop's rim |
-| `gate` | one wide sprite | `gate.png` (1024 wide) | trimmed; the garland along its top is hung at the gate's altitude |
-| `bg_*` | portrait 1024×1536 | `bg_*.jpg`: seven for the home sky, three each for the Moon (`luna`), Mars (`mars`), Jupiter (`storm`) and Europa (`frost`) | full-bleed backdrop |
+| `hoop` | one wide sprite | `hoop.png` (640 wide): the hoop in the Dash's end scene (in play they are modelled: see "Things made with Blender"). Pink reflections of the key colour on its polished rim are pulled to brass | the middle of the ring (its widest row), so the sprite's full width is the hoop's rim |
+| `gate_posts` | five posts in a row, one for each world | `gate_post_0..4.png`: the posts of the gates between zones. The bunting between them is drawn in code (`Markers.kt`). The older `gate` is no longer in the game | the foot of the post |
+| `bg_*` | portrait 1024×1536 | none any more: the first, flat backdrops. The game no longer has them, but the skies of today were painted from them (they are named in the `.ref` files). The game's `bg_*.webp` are its own pictures of today's skies, 1024×768, made by `art/flat.sh`, and `still_*.webp` are each sky's open air at 192×288, made by `art/sky.mjs` | full-bleed. The small airs are what is seen until a sky's layers are in; the others are behind the Dash's end scenes (`painting` in `Skies.kt`) and on the scoreboard's page |
 
 Sprites are painted on flat magenta (`#FF00FF`) and keyed out. Edge pixels are un-mixed so there is no pink fringe; clouds use a soft key that keeps their feathered edges. The small wisps under each trampoline are rebuilt as white cloud, because they were painted pink and the key would half-erase them.
 
-In play the character is drawn from the `part_*` pieces as a jointed rig, turning round included; the `pose_*` paintings are now used only for the dash afterimages and the racing ghost. Her jacket was painted as an empty bell seen from a little below, with the dark inside of its back showing under the hem. The build cuts that inside off along the hem (`splitLining`) and keeps only what shows where the jacket falls open in front; the game draws it behind her legs and the cloth before them, so that her legs go up into the jacket. `parts_b.png` is an alternative parts sheet that is not used.
+In play she is drawn from `her.webp` (see "Her" below). The racing ghost is the same figure in pale gold. The older `part_*` pieces are used only in the Dash's result scenes. In the `part_*` sheet her jacket was painted as an empty bell seen from a little below, with the dark inside of its back showing under the hem. The build cuts that inside off along the hem (`splitLining`) and keeps only what shows where the jacket falls open in front; it is drawn behind her legs and the cloth before them, so that her legs go up into the jacket. `parts_b.png` is an alternative parts sheet that is not used.
 
-The character's loose scarf tails are not in the art. `character*.png` are the first-generation sheets with painted tails; `body1..6` are the same poses with the tails painted out (generated from them as references), and `body7..8` were painted without tails. The game simulates and draws the tails (`Scarf.kt`), attached at the neck position listed per frame in the `Pose` enum.
+The character's loose scarf tails are not in the art. `character*.png` are the first-generation sheets with painted tails; `body1..6` are the same poses with the tails painted out (generated from them as references), and `body7..8` were painted without tails. The game simulates and draws the tails (`Scarf.kt`), attached at her neck.
 
 `pickup_bubble.png` (slow sky) is still produced but unused: slow sky was removed from the game.
 
 ## Scarf and jacket colours
 
+(For the older `part_*` pieces, in the Dash's result scenes. For her in play see "Her" above.)
+
 The shop's colours are not repainted art. The last step of the build cuts grey masks from the finished sprites: `part_torso_scarf`, `part_torso_jacket`, `part_upperarm_jacket`, `part_forearm_jacket`, and `part_torso_front_scarf` and `part_torso_front_jacket`. (The eight `pose_turn_*_scarf` and `_jacket` masks are left over from when the turn was whole-body paintings, and nothing uses them.) A mask holds the garment's pixels with their shading but no colour; the game draws it over the sprite multiplied by the chosen colour. The garments are found by colour (the scarf is a strong orange, the jacket a muted green), and the scarf also by position, so the belt and her skin are left alone. `art/review/recolour_*.png` shows each sprite recoloured in test colours: check them after rebuilding, because a regenerated sheet may need the thresholds in `build.mjs` adjusted.
 
-The thermal's rising air and the best-height ribbon are drawn in code, not painted. Cloud cushions are rows of the painted `cloud_2` and `cloud_4` sprites.
+The thermal's rising air (`Effects.kt`) and the best-height ribbon (`Markers.kt`) are drawn in code, not painted. Cloud cushions are rows of the painted `cloud_2` and `cloud_4` sprites.
 
 ## Known rough edges
 
 - `body3` was painted about 10% larger than the other sheets and `body7` about 15% larger; `build.mjs` compensates with a per-pose `scale`.
 - Poses are separated by connected shape, so a sheet where two poses touch would be cut as one.
-- Backdrops are 1024 px wide. On large or high-density screens they are upscaled and look soft.
+- The flat backdrops (`bg_*`), 1024 px wide, are seen only until a sky's layers have arrived.
 
 ## Seesaw (`seesaw_parts`)
 

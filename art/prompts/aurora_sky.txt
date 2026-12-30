@@ -1,0 +1,7 @@
+A full-bleed vertical background painting, portrait 1024x1536, for a sky-climbing game. It is ONLY THE NIGHT SKY behind the attached painting, with the aurora, the clouds and the edge of the Earth all taken away. No aurora, no curtains of light, no clouds, no land, no horizon line, no moon, no planet, no birds, no characters, no buildings.
+
+From top to bottom: very deep indigo-navy at the very top, easing through dark blue-teal in the middle to a lighter, clear teal-blue in the lowest third, which fills the bottom of the picture evenly from side to side, with a breath of soft blue light at the very bottom. Smooth and deep, never black, never flat: very large, very soft, barely visible drifts of darker indigo and of dim green-teal light give the air distance, as if something bright were shining far beyond it.
+
+Fine stars all over, in three clear depths: very many tiny faint ones gathered in loose drifts, fewer middling ones, and only a handful of brighter ones, cream and ice blue, with a small soft halo. They thin out and vanish towards the bottom. None large, none spiky, none that could be taken for an object. One faint, broad, softly mottled band of far starlight, dusky violet and blue, runs slantwise from the upper left to the middle right, no more than hinted at.
+
+Quiet and low in contrast everywhere, because lights and game objects are drawn over it.

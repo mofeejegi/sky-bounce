@@ -1,0 +1,10 @@
+land  far    foot=24 lift=80 sink=0.03 most=110 pan=0.12 haze=0.36 mist=0.3 mistmore=0.25 misttop=110 mistfoot=40 mistdown=1
+drift broad  w=180 x=0.2  y=700  every=1900 near=0.1 haze=0.52 bob=3
+drift spike  w=104 x=0.8  y=1940 every=2600 near=0.12 haze=0.5 bob=3
+drift arch   w=230 x=0.8  y=300  every=2600 near=0.16 haze=0.5 bob=4
+drift broad  w=340 x=0.06 y=1580 every=3000 near=0.22 haze=0.34 bob=5
+drift spike  w=200 x=0.93 y=1675 every=4600 near=0.25 haze=0.32 bob=5
+drift arch   w=400 x=0.97 y=1564 every=3600 near=0.28 haze=0.3 bob=5
+drift left   w=400 x=0.05 y=1840 every=7000 near=0.36 haze=0.38 bob=6
+right right  front=1 share=0.3 w=250 wmax=400 out=40 foot=170 lift=0 sink=0.42 pan=0.42
+left  left   front=1 share=0.36 w=310 wmax=480 out=60 foot=190 lift=0 sink=0.445 pan=0.46

@@ -1,0 +1,18 @@
+land  far     foot=-50 sink=0.03 most=110 pan=0.12 haze=0.4 mist=0.35 mistmore=0.25 misttop=110 mistfoot=40
+drift butte   w=150 x=0.82 y=-159 every=2700 near=0.10 haze=0.52
+drift bank    w=250 x=0.84 y=-117 every=2700 near=0.10 haze=0.35 a=0.6
+drift spire   w=120 x=0.17 y=1375 every=3000 near=0.12 haze=0.5
+drift bank    w=230 x=0.18 y=1427 every=3000 near=0.12 haze=0.35 a=0.6
+land  canyon  foot=70 min=760 sink=0.12 most=420 pan=0.24 haze=0.12 mist=0.3 misttop=130 mistfoot=0 mistdown=1
+drift spire   w=220 x=0.1 y=2802 every=3400 near=0.2 haze=0.37
+drift bank    w=400 x=0.13 y=2901 every=3400 near=0.2 haze=0.3 a=0.75
+drift butte   w=370 x=0.97 y=1258 every=3000 near=0.27 haze=0.3
+drift bank    w=600 x=0.93 y=1361 every=3000 near=0.27 haze=0.3 a=0.75
+drift arch    w=350 x=0.09 y=3225 every=7000 near=0.33 haze=0.33
+drift bank    w=640 x=0.14 y=3458 every=7000 near=0.33 haze=0.3 a=0.75
+drift wall    w=270 x=0.98 y=2239 every=7000 near=0.32 haze=0.33
+drift bank    w=600 x=0.93 y=2421 every=7000 near=0.32 haze=0.3 a=0.75
+drift stream  w=560 x=0.25 y=1554 every=2600 near=0.3 a=0.55 speed=5
+drift stream  w=430 x=0.75 y=-43 every=2300 near=0.22 a=0.45 speed=3
+right wall    front=1 share=0.3 w=240 wmax=390 out=92 foot=60 sink=0.42 pan=0.42
+left  arch    front=1 share=0.34 w=290 wmax=470 out=90 foot=80 sink=0.445 pan=0.46

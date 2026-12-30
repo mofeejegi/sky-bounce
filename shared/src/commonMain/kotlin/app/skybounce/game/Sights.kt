@@ -91,7 +91,7 @@ object Sights {
         SightSpec("Ganymede", "The largest moon in the solar system: bigger than Mercury.", 120f, 3f, SightMotion.Hang, faces = false, far = true),
         SightSpec("Cloud probe", "It fell into Jupiter under a parachute and reported for an hour.", 72f, 18f, SightMotion.Descend, SightLife.Swing, faces = false),
         SightSpec("Europa probe", "It swoops past Europa again and again, looking for the ocean under the ice.", 112f, 16f, life = SightLife.Tumble, spin = 0.025f, faces = false, far = true),
-        SightSpec("Ice plume", "Water from the hidden ocean, perhaps, freezing as it meets the sky.", 100f, 4f, SightMotion.Hang, SightLife.Shimmer, faces = false),
+        SightSpec("Ice plume", "Water from the hidden ocean, perhaps, freezing as it meets the sky.", 84f, 4f, SightMotion.Hang, SightLife.Shimmer, faces = false),
         SightSpec("Callisto", "One of the most cratered worlds known. Nothing has smoothed it for four billion years.", 110f, 3f, SightMotion.Hang, faces = false, far = true),
     )
 

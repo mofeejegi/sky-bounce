@@ -1,0 +1,13 @@
+drift earth   w=152 x=0.19 y=206 every=9000 near=0.004
+land  far     min=1130 wide=1.36 foot=-50 sink=0.03 most=120 pan=0.1 haze=0.2 mist=0.4 mistmore=0.2 misttop=130 mistdown=1
+drift veil    w=760 x=0.55 y=560 every=3100 near=0.09 a=0.6
+drift stones  w=130 x=0.9 y=330 every=2500 near=0.13 haze=0.56 sway=3 bob=5
+drift slab    w=190 x=1.03 y=1370 every=3000 near=0.17 haze=0.58 sway=2 bob=6
+drift egg     w=118 x=0.04 y=1725 every=4200 near=0.19 haze=0.46 sway=4 bob=6
+land  plain   foot=28 lift=26 sink=0.12 most=330 pan=0.24 mist=0.2 misttop=110 mistfoot=0 mistdown=1
+drift wave    w=700 x=0.35 y=1740 every=3600 near=0.16 a=0.6
+drift stones  w=250 x=0.02 y=1525 every=6000 near=0.25 haze=0.34 sway=2 bob=8
+drift pair    w=195 x=0.0 y=1410 every=3400 near=0.27 haze=0.32 sway=3 bob=8
+drift bowl    w=230 x=0.98 y=3612 every=5200 near=0.31 haze=0.3 sway=3 bob=8
+right split   front=1 share=0.36 w=290 wmax=500 out=60 foot=-6 lift=60 sink=0.42 pan=0.42
+left  heap    front=1 share=0.42 w=370 wmax=580 out=80 foot=6 lift=60 sink=0.44 pan=0.46

@@ -1,0 +1,9 @@
+A sheet of effects for a game, landscape 1536x1024: blown DUST catching sunlight, painted as pure light on a perfectly flat solid pure BLACK (#000000) background. Everything that is not lit dust is pure black. It contains exactly SIX separate soft shapes in three rows, two in each row, with wide bands of pure black between them; none touches another or any edge of the image. Take the soft painterly handling of the blown dust from the attached painting, but not its landscape: no land, no sky, no rocks, no stars, no sun.
+
+In each row, at the LEFT, about 820 pixels wide and 170 tall: a long, thin, wind-drawn STREAMER of dust, several fine veils trailing one over another, denser and brighter at its right end and drawn out to nothing at the left, gently curved. At the RIGHT, about 540 pixels wide and 210 tall: a low, soft, billowing BANK of dust, rounded and full in the middle with clear, softly modelled puffs lit from the right and from above, thinning away to nothing at both ends and at the bottom.
+
+- TOP ROW: warm gold and apricot dust.
+- MIDDLE ROW: pale cream and rose dust.
+- BOTTOM ROW: cool blue-white and violet dust.
+
+Soft, airy, no hard edges, no sparkles, no smoke rings.

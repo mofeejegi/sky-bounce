@@ -1,0 +1,10 @@
+land  sea     foot=40 min=1250 sink=0.03 most=110 pan=0.08 haze=0.36 mist=0.4 mistmore=0.15 misttop=130 mistfoot=40
+drift anvil   w=160 x=0.83 y=560 every=4100 near=0.08 haze=0.6
+drift curl    w=220 x=0.16 y=1500 every=3100 near=0.11 haze=0.58 speed=1.2
+land  heaps   foot=40 min=900 sink=0.13 most=430 pan=0.22 haze=0.14 mist=0.35 misttop=150 mistfoot=0 mistdown=1
+drift broad   w=200 x=0.96 y=1100 every=3300 near=0.16 haze=0.45
+drift anvil   w=310 x=0.05 y=1700 every=3900 near=0.21 haze=0.36
+drift curl    w=340 x=0.88 y=2500 every=4300 near=0.24 haze=0.36 bob=6
+drift broad   w=340 x=0.02 y=3000 every=4700 near=0.30 haze=0.27
+left  col_l   front=1 share=0.3 w=260 wmax=340 out=44 lift=0 foot=70 sink=0.44 pan=0.46
+right col_r   front=1 share=0.3 w=230 wmax=350 out=44 lift=0 foot=80 sink=0.42 pan=0.44

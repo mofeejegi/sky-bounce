@@ -1,0 +1,11 @@
+drift planet   w=104 x=0.17 y=70 every=3000 near=0.05 haze=0.48
+land  bank_b   min=900 wide=1.16 flat=1 foot=70 sink=0.03 most=100 pan=0.08 a=0.74 pulse=0.16 beat=11
+left  bank_l   share=0.48 w=430 wmax=640 out=95 lift=0 foot=-400 sink=0.1 pan=0.12 a=0.62 pulse=0.25 beat=9
+right bank_r   share=0.48 w=430 wmax=640 out=60 lift=0 foot=-290 sink=0.09 pan=0.12 a=0.75 pulse=0.25 beat=13
+drift bank_l   w=520 x=0.05 y=2360 every=3800 near=0.12 a=0.5 pulse=0.25 beat=10
+drift bank_r   w=560 x=0.95 y=2565 every=3800 near=0.11 a=0.62 pulse=0.25 beat=12
+drift pillar_r w=300 x=1.0 y=1500 every=4300 near=0.2 haze=0.42
+right pillar_r share=0.3 w=230 wmax=380 out=50 lift=0 foot=30 sink=0.2 pan=0.24 haze=0.32
+left  pillar_l share=0.32 w=270 wmax=420 out=82 lift=0 foot=60 sink=0.32 pan=0.36 haze=0.2
+drift lone     w=170 x=0.95 y=1700 every=3300 near=0.24 haze=0.3 sway=1.5 bob=8
+drift knot     w=340 x=0.03 y=1500 every=3300 near=0.3 haze=0.26 sway=1 bob=8

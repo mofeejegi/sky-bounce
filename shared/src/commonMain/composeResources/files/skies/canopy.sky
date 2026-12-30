@@ -1,0 +1,12 @@
+land  far    foot=-62 sink=0.03 most=100 pan=0.12 haze=0.42 mist=0.35 mistmore=0.25 misttop=120 mistfoot=40
+drift tree   w=230 x=0.82 y=2520 every=3000 near=0.12 haze=0.5
+drift tall   w=92  x=0.2  y=1700 every=3400 near=0.14 haze=0.5
+land  wood   foot=96 lift=40 sink=0.1 most=400 pan=0.24 haze=0.17 mist=0.3 misttop=150 mistfoot=0 mistdown=1
+drift tall   w=150 x=0.1  y=1300 every=2600 near=0.2 haze=0.34
+drift mist   w=340 x=0.13 y=1448 every=2600 near=0.2 haze=0.95 a=0.35
+drift tree   w=400 x=0.96 y=1350 every=3400 near=0.25 haze=0.3
+drift mist   w=540 x=0.92 y=1480 every=3400 near=0.25 haze=0.95 a=0.35
+drift bough  w=440 x=0.08 y=1978 every=3400 near=0.34 haze=0.33 sway=0.3
+right tree   front=1 haze=0.1 share=0.3 w=240 wmax=400 out=80 foot=16 sink=0.42 pan=0.42 sway=0.25
+left  bough  front=1 haze=0.15 share=0.38 w=320 wmax=500 out=96 foot=20 sink=0.445 pan=0.46 sway=0.3
+land  roof   front=1 wide=1.2 min=820 flat=1 foot=190 lift=76 sink=0.5 pan=0.55

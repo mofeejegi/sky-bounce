@@ -1,0 +1,10 @@
+land  banks   foot=-40 min=1250 flat=1 sink=0.03 most=62 pan=0.09 haze=0.34 mist=0.4 mistmore=0.1 misttop=110 mistfoot=40
+drift arc     w=230 x=0.20 y=430 every=3300 near=0.09 haze=0.52
+drift plume   w=130 x=0.84 y=1500 every=3700 near=0.11 haze=0.52
+land  waves   foot=50 min=900 sink=0.13 most=440 pan=0.22 haze=0.12 mist=0.3 misttop=140 mistfoot=0 mistdown=1
+drift broad   w=200 x=0.95 y=1150 every=3500 near=0.16 haze=0.44
+drift curl    w=300 x=0.05 y=1800 every=3900 near=0.21 haze=0.38 bob=5
+drift arc     w=400 x=0.90 y=2600 every=4300 near=0.25 haze=0.33 bob=5
+drift plume   w=300 x=0.04 y=3100 every=4700 near=0.30 haze=0.28
+left  head_l  front=1 share=0.31 w=290 wmax=390 out=46 lift=0 foot=80 sink=0.44 pan=0.46
+right head_r  front=1 share=0.3 w=240 wmax=370 out=46 lift=0 foot=80 sink=0.42 pan=0.44

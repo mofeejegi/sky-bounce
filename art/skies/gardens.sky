@@ -1,0 +1,21 @@
+# DRIFT GARDENS, the third sky of Earth: floating islands with blossom trees and thin waterfalls, over a sea of cloud at sunset.
+# The sun is low on the right, and sinks behind the cloud as she climbs.
+air gardens_sky
+cut far    gardens_land  10  61 1516 303  key=green melt=70 q=84
+cut broad  gardens_land  11 412  603 560  key=green q=84
+cut spike  gardens_land 664 396  266 550  key=green q=84
+cut arch   gardens_land 945 421  580 536  key=green q=84
+cut left   gardens_near   0  30  708 962  key=green q=84
+cut right  gardens_near 1018 159 518 816  key=green q=84
+
+land  far    foot=24 lift=80 sink=0.03 most=110 pan=0.12 haze=0.36 mist=0.3 mistmore=0.25 misttop=110 mistfoot=40 mistdown=1
+# islands on their own, the furthest first: one or another of them is always in sight
+drift broad  w=180 x=0.2  y=700  every=1900 near=0.1 haze=0.52 bob=3
+drift spike  w=104 x=0.8  y=1940 every=2600 near=0.12 haze=0.5 bob=3
+drift arch   w=230 x=0.8  y=300  every=2600 near=0.16 haze=0.5 bob=4
+drift broad  w=340 x=0.06 y=1580 every=3000 near=0.22 haze=0.34 bob=5
+drift spike  w=200 x=0.93 y=1675 every=4600 near=0.25 haze=0.32 bob=5
+drift arch   w=400 x=0.97 y=1564 every=3600 near=0.28 haze=0.3 bob=5
+drift left   w=400 x=0.05 y=1840 every=7000 near=0.36 haze=0.38 bob=6
+right right  front=1 share=0.3 w=250 wmax=400 out=40 foot=170 lift=0 sink=0.42 pan=0.42
+left  left   front=1 share=0.36 w=310 wmax=480 out=60 foot=190 lift=0 sink=0.445 pan=0.46

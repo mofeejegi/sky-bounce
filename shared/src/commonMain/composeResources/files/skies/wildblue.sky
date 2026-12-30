@@ -1,0 +1,13 @@
+glow  veil    wide=0.9 min=620 top=0.12 a=0.5 haze=0.2 pulse=0.5 beat=17 sway=16 sink=0.02 most=260
+land  rim     foot=-150 wide=1.7 min=1320 sink=0.03 most=95 pan=0.06 a=0.8 haze=0.12
+land  far     foot=-60 min=900 sink=0.03 most=95 pan=0.08 mist=0.5 mistmore=0.25 misttop=80 mistfoot=110
+right tower   w=112 wmax=190 share=0.13 out=-34 foot=-52 lift=0 sink=0.05 most=170 pan=0.11 haze=0.5
+left  broad   w=190 wmax=300 share=0.2 out=40 foot=-44 lift=0 sink=0.06 most=190 pan=0.13 haze=0.42
+drift tower   w=170 x=-0.02 y=-900 every=4300 near=0.1 haze=0.5
+land  range   foot=50 min=960 sink=0.12 most=420 pan=0.2 haze=0.33 mist=0.45 misttop=190 mistfoot=0 mistdown=1
+drift broad   w=170 x=0.97 y=-1500 every=3300 near=0.15 haze=0.45
+drift wisp    w=360 x=0.3 y=-420 every=2600 near=0.17 haze=0.55 speed=1.5 a=0.75
+drift broad   w=250 x=0.04 y=-250 every=2900 near=0.2 haze=0.34
+drift tower   w=230 x=1.01 y=-750 every=3700 near=0.26 haze=0.27
+left  head_l  front=1 share=0.4 w=330 wmax=560 out=80 foot=70 sink=0.43 pan=0.44
+right head_r  front=1 share=0.36 w=300 wmax=500 out=70 foot=80 sink=0.46 pan=0.46

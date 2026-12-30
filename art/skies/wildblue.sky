@@ -1,0 +1,28 @@
+# THE WILD BLUE, the fourth sky of Earth. Night, very high above the clouds: a crescent moon on the right, the last light of the day along the
+# curved edge of the Earth, and the first faint aurora.
+# (wildblue_earth is the strip of wildblue_land with the green taken out of its soft, lit edge, which the cutter cannot do)
+air wildblue_sky
+cut veil    aurora_light   870 440  630 440  glow sides=30 melttop=30 max=560
+cut rim     aurora_light     0 892 1536 121  glow sides=480 melt=34 max=1024
+cut far     wildblue_earth   0   8 1536 220  melt=60
+cut range   wildblue_land    0 500 1536 524  key=green melt=130 max=1400
+cut head_l  wildblue_near    4  26  768 494  key=green melt=90 max=700
+cut head_r  wildblue_near  815  84  714 436  key=green melt=90 max=640
+cut tower   wildblue_near    0 600  360 356  key=green
+cut broad   wildblue_near  386 668  506 242  key=green
+cut wisp    wildblue_near  908 732  624 128  key=green max=520
+
+
+glow  veil    wide=0.9 min=620 top=0.12 a=0.5 haze=0.2 pulse=0.5 beat=17 sway=16 sink=0.02 most=260
+land  rim     foot=-150 wide=1.7 min=1320 sink=0.03 most=95 pan=0.06 a=0.8 haze=0.12
+land  far     foot=-60 min=900 sink=0.03 most=95 pan=0.08 mist=0.5 mistmore=0.25 misttop=80 mistfoot=110
+right tower   w=112 wmax=190 share=0.13 out=-34 foot=-52 lift=0 sink=0.05 most=170 pan=0.11 haze=0.5
+left  broad   w=190 wmax=300 share=0.2 out=40 foot=-44 lift=0 sink=0.06 most=190 pan=0.13 haze=0.42
+drift tower   w=170 x=-0.02 y=-900 every=4300 near=0.1 haze=0.5
+land  range   foot=50 min=960 sink=0.12 most=420 pan=0.2 haze=0.33 mist=0.45 misttop=190 mistfoot=0 mistdown=1
+drift broad   w=170 x=0.97 y=-1500 every=3300 near=0.15 haze=0.45
+drift wisp    w=360 x=0.3 y=-420 every=2600 near=0.17 haze=0.55 speed=1.5 a=0.75
+drift broad   w=250 x=0.04 y=-250 every=2900 near=0.2 haze=0.34
+drift tower   w=230 x=1.01 y=-750 every=3700 near=0.26 haze=0.27
+left  head_l  front=1 share=0.4 w=330 wmax=560 out=80 foot=70 sink=0.43 pan=0.44
+right head_r  front=1 share=0.36 w=300 wmax=500 out=70 foot=80 sink=0.46 pan=0.46

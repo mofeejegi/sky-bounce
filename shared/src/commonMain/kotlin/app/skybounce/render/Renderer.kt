@@ -43,16 +43,13 @@ import app.skybounce.game.CHASE_FOCUS_SHORT
 import app.skybounce.game.FOCUS_LINE
 import app.skybounce.game.FiendMode
 import app.skybounce.game.GameController
-import app.skybounce.game.GHOST_TAIL
 import app.skybounce.game.KeeperRig
 import app.skybounce.game.NetBag
 import app.skybounce.game.Sack
 import app.skybounce.game.Palette
 import app.skybounce.game.ParticleKind
-import app.skybounce.game.Pose
 import app.skybounce.game.Rig
 import app.skybounce.game.RigShape
-import app.skybounce.game.SIGHT_DEPTH
 import app.skybounce.game.Scene
 import app.skybounce.game.TRAIL_SECONDS
 import app.skybounce.game.Under
@@ -75,7 +72,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 // Art tuning (world units). Sprites are anchored at their centre; see GameArt.
-private const val PLAYER_SPRITE_SIZE = 114f   // pose canvases are square
 private const val BED_SPRITE_SCALE = 1.1f    // sprite width relative to the bed's collision width
 private const val PICKUP_SIZE = 46f
 internal const val RAD = (180.0 / PI).toFloat()
@@ -91,6 +87,8 @@ object RenderDebug {
     const val ALTIMETER = 512; const val HUD = 1024; const val PLAYER = 2048; const val FIEND = 8192
     /** Not a part to skip: makes the frame fail on purpose, to check that a failure is reported. */
     const val FAIL = 4096
+    /** All that is in the sky: with the buttons left out too, only the sky itself is drawn (for its flat picture, see art/flat.sh). */
+    const val WORLD = 16384
     var skip = 0
     fun off(bit: Int) = skip and bit != 0
 
@@ -134,6 +132,8 @@ internal class Frame(
     val bank: Float, val warm: Float, val space: Float,
     /** 0..1: how pale text written on the sky is here (it is [ink]); its [halo] is the opposite. */
     val pale: Float = night,
+    /** The light on the clouds here (see Depth.kt). */
+    val light: Light,
 ) {
     /** Length of a zone in metres. */
     val zoneMeters = c.run.cfg.zoneLengthMeters.toFloat()
@@ -145,6 +145,8 @@ internal class Frame(
     val cam get() = c.scene.cam
     val cam0X get() = c.scene.camX
     fun sy(y: Float): Float = y - cam + focusY
+    /** How far the view is above the start of zone number [slot] of the run, in world units. */
+    fun climb(slot: Int): Float = max(0f, -cam - slot * zoneMeters * 10f)
     fun sy(y: Double): Float = sy(y.toFloat())
 }
 
@@ -214,8 +216,9 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     // text written on the sky is pale wherever it is dark: at night, and under Jupiter's deep teal sky
     val deep = ZONE_DEEP[here] + (ZONE_DEEP[next] - ZONE_DEEP[here]) * blend
     val pale = max(max(night, deep), if (live) c.scene.air.dark else 0f) // (and in a gale)
-    val f = Frame(c, art, text, w, h, fullW, meters, night, lerp(Palette.ink, Color(0xFFEAEFFF), pale), scene.time, focusY, reserve, bank, warm, space, pale)
+    val f = Frame(c, art, text, w, h, fullW, meters, night, lerp(Palette.ink, Color(0xFFEAEFFF), pale), scene.time, focusY, reserve, bank, warm, space, pale, lightAt(here, next, z - slot, blend))
 
+    Shrink.scale = k
     withTransform({ scale(k, k, Offset.Zero) }) {
         // Not all at once: every picture together is about 290 MB of textures, more than the graphics engine keeps at
         // a time (an Android phone, some 100 MB) and than some phones' browsers will give a page (see Textures).
@@ -225,13 +228,16 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         if (!RenderDebug.off(RenderDebug.BACKDROP)) drawBackdrops(f) else drawRect(Color(0xFFCFE3D6), Offset.Zero, Size(fullW, h))
         if (RenderDebug.off(RenderDebug.FAIL)) error("test failure")
         RenderDebug.stage = "far clouds"
-        if (!RenderDebug.off(RenderDebug.CLOUDS)) drawClouds(f, front = false)
+        if (!RenderDebug.off(RenderDebug.CLOUDS)) drawClouds(f, 0)
+        if (!RenderDebug.off(RenderDebug.BACKDROP)) drawForelands(f)
+        if (!RenderDebug.off(RenderDebug.CLOUDS)) drawClouds(f, 1)
         RenderDebug.stage = "sights"
-        drawSights(f)
-        if (live) drawGaleSky(f)
+        val bare = RenderDebug.off(RenderDebug.WORLD)
+        if (!bare) drawSights(f)
+        if (live && !bare) drawGaleSky(f)
         val shakeX = if (scene.shake > 0) (scene.rand() - 0.5f) * scene.shake else 0f
         val shakeY = if (scene.shake > 0) (scene.rand() - 0.5f) * scene.shake else 0f
-        withTransform({ translate(ox + shakeX, shakeY) }) {
+        if (!bare) withTransform({ translate(ox + shakeX, shakeY) }) {
             RenderDebug.stage = "side walls"
             if (fullW != w && !c.demo) drawSideWalls(f) // (behind a menu there is no playfield to edge)
             RenderDebug.stage = "gates, ribbon"
@@ -264,6 +270,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             if (live) drawRaceGhost(f)
             RenderDebug.stage = "her"
             if (!RenderDebug.off(RenderDebug.PLAYER)) drawPlayer(f)
+            drawHoops(f, near = true)
             if (live && !RenderDebug.off(RenderDebug.FIEND)) drawFiend(f, front = true)
             if (live) drawMist(f)
             RenderDebug.stage = "particles and popups"
@@ -271,19 +278,19 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             if (live) drawHailMarks(f)
         }
         RenderDebug.stage = "near clouds and cloud bank"
-        if (!RenderDebug.off(RenderDebug.CLOUDS)) { drawClouds(f, front = true); drawCloudBank(f) }
+        if (!RenderDebug.off(RenderDebug.CLOUDS)) { drawClouds(f, 2); drawCloudBank(f) }
         RenderDebug.stage = "screen tint"
         if (!RenderDebug.off(RenderDebug.TINT)) drawScreenTint(f)
         RenderDebug.stage = "speed lines"
-        drawSpeedLines(f)
+        if (!bare) drawSpeedLines(f)
         // The altimeter hugs the visible right edge: the playfield's edge when pillarboxed, the screen's when zoomed.
         RenderDebug.stage = "altimeter"
-        if (live && !RenderDebug.off(RenderDebug.ALTIMETER)) drawAltimeter(f, min(fullW, ox + w) - 22f)
+        if (live && !bare && !RenderDebug.off(RenderDebug.ALTIMETER)) drawAltimeter(f, min(fullW, ox + w) - 22f)
         RenderDebug.stage = "banner"
-        drawBanner(f)
-        drawHailWarning(f)
+        if (!bare) { drawBanner(f); drawHailWarning(f) }
         RenderDebug.stage = "done"
     }
+    Shrink.scale = 0f
 }
 
 // ---------------------------------------------------------------- helpers
@@ -319,6 +326,11 @@ internal object Textures {
     private val planned = HashSet<Int>()
     private var world = -1
 
+    /** These have just been loaded and are about to be shown. */
+    fun arrived(images: List<ImageBitmap>) { waiting.addAll(0, images.filter { it !in sent }); idle = false }
+    /** This one is not kept any more. */
+    fun dropped(img: ImageBitmap) { sent.remove(img); waiting.remove(img) }
+
     /** The graphics card has let go of everything (the window changed size: see `Rehearsal`): send it all again. */
     fun forget() { sent.clear(); waiting.clear(); planned.clear(); idle = false }
 
@@ -331,6 +343,7 @@ internal object Textures {
             val img = waiting.removeFirstOrNull() ?: break
             if (!sent.add(img)) continue
             prewarm(img)
+            for (copy in Shrink.all(img)) prewarm(copy)
             pixels -= img.width * img.height
         }
         idle = waiting.isEmpty()
@@ -339,15 +352,14 @@ internal object Textures {
     private fun plan(art: GameArt, run: Run, zone: Int, next: Int) {
         val worlds = listOf(run.worldOfZone(zone), run.worldOfZone(next)).distinct()
         val want = ArrayList<ImageBitmap>()
-        want += art.backgrounds[zone]
-        want += art.backgrounds[next]
+        for (z in listOf(zone, next)) want += SkyShelf[z]?.all ?: listOf(art.airs[z])
         for (w in worlds) { want += art.beds[w].values; want += art.brokenBeds[w] }
         want += art.run
         if (!sparing) {
-            want += art.poses.values
-            want += art.sights
-            for (z in art.backgrounds.indices) if (run.worldOfZone(z) == worlds[0]) want += art.backgrounds[z]
+            want += art.sights; want += art.isles
+            for (z in art.airs.indices) if (run.worldOfZone(z) == worlds[0]) want += art.airs[z]
         }
+        for (z in listOf(zone, next)) want += art.airs[z]
         waiting.addAll(0, want.filter { it !in sent })
     }
 }
@@ -380,16 +392,19 @@ internal fun DrawScope.sprite(
     scaleX: Float = 1f, scaleY: Float = 1f, alpha: Float = 1f, colorFilter: ColorFilter? = null, dy: Float = 0f,
 ) {
     if (img.width <= 2 || alpha <= 0f) return
-    val s = width / img.width
+    val pic = Shrink.of(img, width * max(abs(scaleX), abs(scaleY)))
+    val s = width / pic.width
+    // (a copy of an odd-sized picture is a hair out of proportion: it is drawn as tall as the picture itself would be)
+    val tall = width * img.height / img.width / pic.height
     withTransform({
         translate(cx, cy)
         if (rotation != 0f) rotate(rotation * RAD, Offset.Zero)
         translate(0f, dy)
-        scale(s * scaleX * (if (flipX) -1f else 1f), s * scaleY, Offset.Zero)
-        translate(-img.width / 2f, -img.height / 2f)
+        scale(s * scaleX * (if (flipX) -1f else 1f), tall * scaleY, Offset.Zero)
+        translate(-pic.width / 2f, -pic.height / 2f)
     }) {
         drawImage(
-            img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(img.width, img.height),
+            pic, IntOffset.Zero, IntSize(pic.width, pic.height), IntOffset.Zero, IntSize(pic.width, pic.height),
             alpha, Fill, colorFilter, BlendMode.SrcOver, FilterQuality.Medium,
         )
     }
@@ -464,20 +479,6 @@ internal fun DrawScope.label(
 
 // ---------------------------------------------------------------- background
 
-private fun DrawScope.backdrop(img: ImageBitmap, f: Frame, pan: Float, alpha: Float) {
-    if (alpha <= 0.003f || img.width <= 2) return
-    val s = max(f.fullW / img.width, f.h / img.height)
-    val drawnH = img.height * s
-    val travel = drawnH - f.h
-    val top = -travel * (1f - pan.coerceIn(0f, 1f))   // pan 0 = bottom of the painting, pan 1 = top
-    val margin = (img.width * s - f.fullW) / 2f
-    val left = -margin - ((f.cam0X - f.w / 2) * 0.25f).coerceIn(-margin, margin)
-    withTransform({ translate(left, top); scale(s, s, Offset.Zero) }) {
-        drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(img.width, img.height), alpha, Fill, null, BlendMode.SrcOver, FilterQuality.Medium)
-    }
-}
-
-
 // Light per zone id (see Worlds in core): how much night, sunset warmth and open space each zone has.
 // Home sky: Lowlands, Canopy, Drift Gardens (sunset), Wild Blue and Aurora Veil (night), Moonward and
 // Starlit Deep (space). Then the Moon (space), Mars (two warm zones and its blue dusk), Jupiter (two warm
@@ -491,51 +492,81 @@ private val ZONE_DEEP = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f
 /** How dark the sky of zone [zone] is, 0 (day) to 1 (night or open space): for text laid over it outside the game view. */
 fun skyDarkness(zone: Int): Float = max(ZONE_NIGHT[zone], ZONE_SPACE[zone])
 
-/** Painted zone backdrops: each pans slowly through its zone and cross-fades into the next at the end. */
+/** The skies: each goes down slowly behind her through its zone and gives way to the next at the end. */
 private fun DrawScope.drawBackdrops(f: Frame) {
-    val bg = f.art.backgrounds
     val z = f.meters / f.zoneMeters
     val slot = z.toInt()
     val t = z - slot
     val fade = smooth(0.94f, 1f, t)
     val run = f.c.run
     drawRect(lerp(Color(0xFFDCEBDD), Color(0xFF0B1030), f.night), Offset.Zero, Size(f.fullW, f.h))
-    if (fade < 1f) backdrop(bg[run.zoneIdOfSlot(slot)], f, t * 0.9f, 1f)
-    if (fade > 0f) backdrop(bg[run.zoneIdOfSlot(slot + 1)], f, 0f, fade)
-    // twinkling stars over the night paintings
-    if (f.night > 0.05f) {
-        for (n in 0 until 46) {
-            val x = wrap(n * 173.3f + 31f, f.fullW)
-            val y = wrap(n * 97.7f + f.cam * 0.02f, f.h)
-            val tw = 0.5f + 0.5f * sin(f.t * 2.2f + n * 1.7f)
-            drawCircle(Color.White, 0.6f + (n % 3) * 0.45f, Offset(x, y), alpha = f.night * tw * 0.8f * (1f - y / f.h * 0.7f))
-        }
+    fun sky(slot: Int, along: Float, alpha: Float) {
+        val zone = run.zoneIdOfSlot(slot)
+        SkyShelf.want(zone)
+        val cover = SkyShelf.cover(zone, f.t)
+        // (until its pictures are in, the same air from a very small one: the land then comes up out of the haze)
+        if (cover < 1f) drawAir(f.art.airs[zone], f, along, alpha)
+        val sky = SkyShelf[zone]
+        if (sky != null) drawAir(sky.air, f, along, alpha * cover)
+        drawTwinkle(f, alpha)
+        if (sky != null) drawScenery(sky, f, f.climb(slot), along, alpha * cover, SkyPart.Heavens)
+        // the moons and the craft in orbit are above all this: behind the land, never before it
+        drawFarSights(f, alpha)
+        if (sky != null) drawScenery(sky, f, f.climb(slot), along, alpha * cover, SkyPart.Land)
     }
+    if (fade < 1f) sky(slot, t, 1f)
+    if (fade > 0f) sky(slot + 1, 0f, fade) else if (t > SKY_AHEAD) SkyShelf.want(run.zoneIdOfSlot(slot + 1))
 }
 
-private class CloudSpec(val index: Int, val x: Float, val y: Float, val speed: Float, val factor: Float, val width: Float, val alpha: Float, val front: Boolean)
+/** How far through a zone the next one's sky is asked for. */
+private const val SKY_AHEAD = 0.6f
 
+/** The near part of the layered skies (see Depth.kt): what stands in front of the furthest clouds. */
+private fun DrawScope.drawForelands(f: Frame) {
+    val z = f.meters / f.zoneMeters
+    val slot = z.toInt()
+    val fade = smooth(0.94f, 1f, z - slot)
+    fun near(slot: Int, alpha: Float) {
+        val zone = f.c.run.zoneIdOfSlot(slot)
+        SkyShelf[zone]?.let { drawScenery(it, f, f.climb(slot), 0f, alpha * SkyShelf.cover(zone, f.t), SkyPart.Front) }
+    }
+    if (fade < 1f) near(slot, 1f - fade)
+    if (fade > 0f) near(slot + 1, fade)
+}
+
+/**
+ * A drifting cloud: which picture, where, how fast it drifts, and how far off it is. [factor] is how much of the climb it
+ * passes by (0 is as far as the sky, 1 is where she is, more is nearer than she is); the further, the more [haze] is over it.
+ */
+private class CloudSpec(val index: Int, val x: Float, val y: Float, val speed: Float, val factor: Float, val width: Float, val alpha: Float, val haze: Float, val depth: Int)
+
+/** Furthest first. [CloudSpec.depth]: 0 behind the trees of a layered sky, 1 in front of them, 2 nearer than she is. */
 private val CLOUDS: List<CloudSpec> = buildList {
     var seed = 4242L
     fun r(): Float { seed = (seed * 1103515245L + 12345L) and 0xFFFFFFFFL; return (seed.toDouble() / 4294967296.0).toFloat() }
-    repeat(7) { add(CloudSpec(it % 6, r() * 960 - 100, r() * 1700, (r() * 5 + 2) * (if (r() < 0.5f) -1 else 1), 0.2f, 150 + r() * 90, 0.55f, false)) }
-    repeat(6) { add(CloudSpec((it + 2) % 6, r() * 960 - 100, r() * 1700, (r() * 7 + 3) * (if (r() < 0.5f) -1 else 1), 0.45f, 230 + r() * 130, 0.85f, false)) }
-    repeat(3) { add(CloudSpec((it + 4) % 6, r() * 960 - 100, r() * 1700, (r() * 9 + 5) * (if (r() < 0.5f) -1 else 1), 1.3f, 420 + r() * 160, 0.4f, true)) }
+    fun drift(slow: Float, more: Float) = (r() * more + slow) * (if (r() < 0.5f) -1 else 1)
+    val far = intArrayOf(1, 5, 0, 6, 3); val middling = intArrayOf(3, 1, 5, 2, 0, 6); val nearer = intArrayOf(0, 2, 4, 1, 6)
+    // (spread out up the sky by their number, each a little off its place, so that no two sit in a heap)
+    for ((k, i) in far.withIndex()) add(CloudSpec(i, r() * 960 - 100, 1700f / far.size * (k + r() * 0.7f), drift(1.5f, 2f), 0.09f, 190 + r() * 90, 0.85f, 0.62f, 0))
+    for ((k, i) in middling.withIndex()) add(CloudSpec(i, r() * 960 - 100, 1700f / middling.size * (k + r() * 0.7f), drift(2f, 5f), 0.22f, 200 + r() * 110, 0.92f, 0.36f, 0))
+    for ((k, i) in nearer.withIndex()) add(CloudSpec(i, r() * 960 - 100, 1700f / nearer.size * (k + r() * 0.7f), drift(3f, 7f), 0.45f, 260 + r() * 130, 0.95f, 0.12f, 1))
+    repeat(3) { add(CloudSpec(5 + it % 2, r() * 960 - 100, r() * 1700, drift(5f, 9f), 1.3f, 460 + r() * 160, 0.3f, 0f, 2)) }
 }
 
-private fun DrawScope.drawClouds(f: Frame, front: Boolean) {
+private fun DrawScope.drawClouds(f: Frame, depth: Int) {
     val period = max(1700f, f.h + 600f)
-    // clouds pick up the light of each zone: warm at sunset, cool and dim at night
     if (f.space >= 1f) return // no weather in open space
-    val tint = lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night)
-    val filter = if (f.warm > 0.02f || f.night > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
+    val storm = f.c.scene.air.dark
+    val pan = f.cam0X - f.w / 2
+    var haze = -1f; var lit: ColorFilter? = null
     for (cl in CLOUDS) {
-        if (cl.front != front) continue
-        val img = f.art.clouds[cl.index]
+        if (cl.depth != depth) continue
+        val img = f.art.vapour[cl.index]
         val y = wrap(cl.y - f.cam * cl.factor, period) - 250f
-        if (y < -200f || y > f.h + 200f) continue
-        val x = wrap(cl.x + f.t * cl.speed, f.fullW + 500f) - 250f
-        sprite(img, x, y, cl.width, alpha = cl.alpha * (1f - f.night * 0.35f) * (1f - f.space) * (if (front) 1f - 0.7f * f.c.scene.air.dark else 1f), colorFilter = filter)
+        if (y < -200f || y > f.h - f.bank * 0.7f + cl.width * 0.25f) continue // (below that the bank of cloud hides it)
+        val x = wrap(cl.x + f.t * cl.speed - pan * cl.factor * 0.8f, f.fullW + 500f) - 250f
+        if (haze != cl.haze || lit == null) { haze = cl.haze; lit = f.light.on(haze, 1f - 0.15f * storm) }
+        sprite(img, x, y, cl.width, alpha = cl.alpha * (1f - f.night * 0.25f) * (1f - f.space) * (if (depth == 2) 1f - 0.7f * storm else 1f), colorFilter = lit)
     }
 }
 
@@ -547,19 +578,7 @@ private fun DrawScope.drawClouds(f: Frame, front: Boolean) {
 private fun DrawScope.drawSights(f: Frame) {
     val scene = f.c.scene
     val zone = f.c.run.zoneIdOfSlot((f.meters / f.zoneMeters).toInt())
-    if (!scene.reducedMotion && (zone == 5 || zone == 6)) {
-        // one streak every seven seconds, for the first 0.6 s of each spell
-        val spell = (f.t / 7f).toInt()
-        val q = (f.t - spell * 7f) / 0.6f
-        if (q < 1f) {
-            val x0 = wrap(spell * 311.7f, f.fullW * 0.8f) + f.fullW * 0.1f
-            val y0 = wrap(spell * 173.3f, f.h * 0.35f) + f.h * 0.05f
-            val dir = if (spell % 2 == 0) 1f else -1f
-            val hx = x0 + dir * 260f * q
-            val hy = y0 + 110f * q
-            drawLine(Color.White, Offset(hx - dir * 70f, hy - 30f), Offset(hx, hy), 1.8f, StrokeCap.Round, alpha = 0.7f * sin(q * PI.toFloat()))
-        }
-    }
+    if (!scene.reducedMotion && (zone == 5 || zone == 6)) drawShootingStar(f)
     if (!scene.reducedMotion && zone == 15) {
         val spell = (f.t / 4.3f).toInt()
         val q = (f.t - spell * 4.3f) / 0.5f
@@ -569,12 +588,27 @@ private fun DrawScope.drawSights(f: Frame) {
         }
     }
     if (!scene.reducedMotion) drawMotes(f, zone)
-    if (scene.sights.isEmpty()) return
+    drawSights(f, far = false, 1f)
+}
+
+/** The sights a long way off (moons, craft in orbit), as part of the sky she sees at [alpha]. */
+private fun DrawScope.drawFarSights(f: Frame, alpha: Float) { if (!RenderDebug.off(RenderDebug.WORLD)) drawSights(f, far = true, alpha) }
+
+private fun DrawScope.drawSights(f: Frame, far: Boolean, alpha: Float) {
+    val scene = f.c.scene
+    if (alpha <= 0.003f || scene.sights.none { Sights.all[it.id].far == far }) return
     val still = scene.reducedMotion
     // dimmed and cooled a little in a night sky that still has air; left as painted in open space
     val dusk = f.night * (1f - f.space)
-    val filter = if (dusk > 0.02f) ColorFilter.tint(lerp(Color.White, Color(0xFFAEB8E0), dusk), BlendMode.Modulate) else null
-    for (s in scene.sights) drawSight(f, s, Sights.all[s.id], filter, dusk, still)
+    // and paler with distance, by the colour of the air (there is none in space)
+    val tint = lerp(Color.White, Color(0xFFAEB8E0), dusk)
+    val air = 1f - f.space
+    val filter = f.light.distance((if (far) 0.36f else 0.16f) * air, tint)
+    // (the moons first: whatever flies is nearer than they are)
+    for (moons in listOf(true, false)) for (s in scene.sights) {
+        val spec = Sights.all[s.id]
+        if (spec.far == far && (spec.life == SightLife.Still) == moons) drawSight(f, s, spec, filter, dusk, still, alpha)
+    }
 }
 
 /** Where each bird of a flock of swallows flies, as a share of the flock's width and height from its middle. */
@@ -584,15 +618,18 @@ private val FLOCK = floatArrayOf(0.42f, -0.05f, 0.18f, -0.34f, 0.12f, 0.22f, -0.
  * One sight, alive: what it does depends on its [SightLife]. All of it follows from the time and the
  * sight's own phase, so nothing is stored per frame. With reduced motion it is just its picture.
  */
-private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filter: ColorFilter?, dusk: Float, still: Boolean) {
+private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filter: ColorFilter?, dusk: Float, still: Boolean, strength: Float) {
     val img = f.art.sights[s.id]
-    val alpha = (if (spec.far) 0.72f else 0.86f) * s.fade
+    val fade = s.fade * strength
+    val alpha = (if (spec.far) 0.72f else 0.86f) * fade
     val t = f.t + s.phase
     val dir = if (s.vx < 0f) -1f else 1f
     val flip = spec.faces && s.vx < 0f
     val size = spec.size
     val x = s.x
     val y = s.y
+    // some stand on a piece of ground of their own, afloat like the rovers'
+    GROUNDS[s.id]?.let { drawStanding(f.art, s.id, it, x, y + (if (still) 0f else sin(t * 0.6f) * 2.5f), size, if (still) null else t, filter, alpha, fade); return }
     if (still) { sprite(img, x, y, size, flipX = flip, alpha = alpha, colorFilter = filter); return }
     when (spec.life) {
         SightLife.Flock, SightLife.Skein -> {
@@ -641,31 +678,23 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
             // turning slowly, and now and then a panel catches the sun
             sprite(img, x, y, size, rotation = t * spec.spin, flipX = flip, alpha = alpha, colorFilter = filter)
             val glint = sin(t * 0.9f)
-            if (glint > 0.94f) glow(x + cos(t * spec.spin) * size * 0.22f, y + sin(t * spec.spin) * size * 0.22f, size * 0.3f, Color.White, (glint - 0.94f) / 0.06f * 0.75f * s.fade)
+            if (glint > 0.94f) glow(x + cos(t * spec.spin) * size * 0.22f, y + sin(t * spec.spin) * size * 0.22f, size * 0.3f, Color.White, (glint - 0.94f) / 0.06f * 0.75f * fade)
         }
         SightLife.Thrust -> {
             // coming down on its engine: the flame under it flickers and it trembles a little
             val flicker = 0.75f + 0.25f * sin(t * 31f) * sin(t * 17f)
-            glow(x, y + size * 0.46f, size * 0.3f * flicker, Color(0xFFFFE2A8), 0.55f * flicker * s.fade)
+            glow(x, y + size * 0.46f, size * 0.3f * flicker, Color(0xFFFFE2A8), 0.55f * flicker * fade)
             sprite(img, x + sin(t * 23f) * 0.5f, y, size, rotation = sin(t * 2.1f) * 0.02f, flipX = flip, alpha = alpha, colorFilter = filter)
         }
         SightLife.Trundle -> {
             // jolting over the ground it drives on, with puffs of dust left behind its wheels
             for (k in 0 until 3) {
                 val q = (t * 1.4f + k / 3f) % 1f
-                drawCircle(Color(0xFFE9DCC6), 2.5f + q * 5f, Offset(x - dir * (size * 0.34f + q * 16f), y + size * 0.08f - q * 7f), alpha = 0.3f * (1f - q) * s.fade)
+                drawCircle(Color(0xFFE9DCC6), 2.5f + q * 5f, Offset(x - dir * (size * 0.34f + q * 16f), y + size * 0.08f - q * 7f), alpha = 0.3f * (1f - q) * fade)
             }
             sprite(img, x, y + abs(sin(t * 5.3f)) * -0.8f, size, rotation = sin(t * 3.1f) * 0.02f + sin(t * 7.7f) * 0.008f, flipX = flip, alpha = alpha, colorFilter = filter)
         }
-        SightLife.Whirl -> {
-            // twisting and leaning, with dust spiralling up it
-            sprite(img, x, y, size, rotation = sin(t * 0.7f) * 0.09f, scaleX = 0.88f + 0.12f * sin(t * 2.6f), scaleY = 1f + 0.03f * sin(t * 1.9f), alpha = alpha, colorFilter = filter)
-            for (k in 0 until 7) {
-                val q = (t * 0.4f + k / 7f) % 1f
-                val turn = t * 5f + k * 0.9f
-                drawCircle(Color(0xFFE9C79A), 1.6f, Offset(x + sin(turn) * size * (0.06f + 0.2f * q), y + size * 0.45f - q * size * 0.9f), alpha = 0.6f * sin(q * PI.toFloat()) * s.fade)
-            }
-        }
+        SightLife.Whirl -> Unit // (see drawStanding)
         SightLife.Rotor -> {
             // tilted into its flight, under two blurred discs of blades
             val tilt = 0.12f * dir + sin(t * 1.7f) * 0.03f
@@ -673,7 +702,7 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
             withTransform({ rotate(tilt * RAD, Offset(x, y)) }) {
                 for (k in 0 until 2) {
                     val blur = 0.3f + 0.2f * sin(t * 47f + k * 2f)
-                    drawOval(Color.White, Offset(x - size * 0.5f, y - size * (0.36f - k * 0.1f) + sin(t * 2.2f) * 1.5f), Size(size, size * 0.07f), alpha = blur * s.fade)
+                    drawOval(Color.White, Offset(x - size * 0.5f, y - size * (0.36f - k * 0.1f) + sin(t * 2.2f) * 1.5f), Size(size, size * 0.07f), alpha = blur * fade)
                 }
             }
         }
@@ -684,7 +713,7 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
             for (k in 0 until 6) {
                 val q = (t * 0.5f + k / 6f) % 1f
                 val across = sin(k * 2.4f) * size * 0.22f * (0.3f + q)
-                drawCircle(Color.White, 1.4f, Offset(x + across, y + size * 0.2f - q * size * 0.6f), alpha = 0.7f * sin(q * PI.toFloat()) * s.fade)
+                drawCircle(Color.White, 1.4f, Offset(x + across, y + size * 0.2f - q * size * 0.6f), alpha = 0.7f * sin(q * PI.toFloat()) * fade)
             }
         }
         SightLife.Still -> sprite(img, x, y, size, flipX = flip, alpha = alpha, colorFilter = filter)
@@ -692,52 +721,41 @@ private fun DrawScope.drawSight(f: Frame, s: ActiveSight, spec: SightSpec, filte
 }
 
 /**
- * What is adrift in a zone's air: how many, their colour, size and drift (view units a second),
- * whether each trails a thread like a seed, and whether it glints like ice. Earth's first three zones
- * have floating seeds; Mars has blowing dust; Jupiter has amber motes on its wind; Europa has ice
- * crystals sinking slowly. High on Earth, in open space and at the Moon there is no air to carry anything.
+ * A piece of floating ground and how a sight stands on it: which of [GameArt.isles], how [wide] it is as a share of the sight's
+ * own size, the place on it ([x], [y], shares of its picture) where the sight has its foot, and where that foot is in the
+ * sight's own picture. [lean] is how far sideways the sight goes on its way up, as a share of its size.
  */
-private class Motes(val count: Int, val color: Color, val size: Float, val vx: Float, val vy: Float, val alpha: Float, val thread: Boolean = false, val glint: Boolean = false)
+internal class Ground(val isle: Int, val wide: Float, val x: Float, val y: Float, val footX: Float, val footY: Float, val lean: Float = 0f)
 
-private val SEEDS = Motes(11, Color(0xFFFFFBEA), 2.1f, 9f, -7f, 0.6f, thread = true)
-private val MARS_DUST = Motes(16, Color(0xFFE9C79A), 1.5f, 46f, 3f, 0.4f)
-private val JOVE_MOTES = Motes(16, Color(0xFFFFE2B0), 1.7f, 70f, -2f, 0.36f)
-private val ICE = Motes(13, Color.White, 2.2f, -5f, 12f, 0.75f, glint = true)
-private val ZONE_MOTES: List<Motes?> = listOf(
-    SEEDS, SEEDS, SEEDS, null, null, null, null, /**/ null, null, null, /**/ MARS_DUST, MARS_DUST, MARS_DUST, /**/ JOVE_MOTES, JOVE_MOTES, JOVE_MOTES, /**/ ICE, ICE, ICE,
-)
+/** By the sight's number (Sights.all): the two dust devils and the ice plume. The rovers were painted on theirs. */
+internal val GROUNDS = mapOf(16 to Ground(1, 0.85f, 0.52f, 0.24f, 0.45f, 0.965f), 23 to Ground(1, 0.95f, 0.47f, 0.24f, 0.36f, 0.9f, 0.42f), 30 to Ground(0, 1.05f, 0.44f, 0.42f, 0.47f, 0.95f))
 
-/** The small things adrift in this zone. Each one's place follows from its number and the time, so nothing is stored. */
-private fun DrawScope.drawMotes(f: Frame, zone: Int) {
-    val m = ZONE_MOTES[zone] ?: return
-    val spanX = f.fullW + 80f
-    val spanY = f.h + 80f
-    for (n in 0 until m.count) {
-        val seed = n * 37.7f
-        // each drifts at its own pace and wanders a little, in the same layer of the sky as the sights
-        // and the mid-distance clouds: when the view moves they slide past with those
-        val pace = 0.6f + (n % 5) * 0.2f
-        val x = wrap(n * 211.3f + f.t * m.vx * pace + sin(f.t * 0.5f + seed) * 14f, spanX) - 40f
-        val y = wrap(n * 137.9f + f.t * m.vy * pace - f.cam * SIGHT_DEPTH + cos(f.t * 0.4f + seed) * 9f, spanY) - 40f
-        val size = m.size * (0.75f + (n % 3) * 0.25f)
-        if (m.glint) {
-            val tw = 0.35f + 0.65f * abs(sin(f.t * 1.7f + seed))
-            drawLine(m.color, Offset(x - size * 1.6f, y), Offset(x + size * 1.6f, y), 1f, StrokeCap.Round, alpha = m.alpha * tw)
-            drawLine(m.color, Offset(x, y - size * 1.6f), Offset(x, y + size * 1.6f), 1f, StrokeCap.Round, alpha = m.alpha * tw)
-        } else {
-            if (m.thread) drawLine(m.color, Offset(x, y), Offset(x - 2.5f, y + size * 3.4f), 0.8f, StrokeCap.Round, alpha = m.alpha * 0.7f)
-            drawCircle(m.color, size, Offset(x, y), alpha = m.alpha)
+/** Sight [id] on its [ground], the two of them about ([cx], [cy]): alive at the time [t], or as a still picture without one. */
+internal fun DrawScope.drawStanding(art: GameArt, id: Int, ground: Ground, cx: Float, cy: Float, size: Float, t: Float?, filter: ColorFilter?, alpha: Float, fade: Float) {
+    val isle = art.isles[ground.isle]; val img = art.sights[id]
+    val wide = size * ground.wide; val tall = wide * isle.height / isle.width
+    val foot = cy + (size * ground.footY - tall * (1f - ground.y)) / 2
+    sprite(isle, cx + (0.5f - ground.x) * wide, foot + (0.5f - ground.y) * tall, wide, alpha = alpha, colorFilter = filter)
+    val x = cx + (0.5f - ground.footX) * size; val y = foot + (0.5f - ground.footY) * size
+    if (t == null) { sprite(img, x, y, size, alpha = alpha, colorFilter = filter); return }
+    if (Sights.all[id].life == SightLife.Whirl) {
+        // twisting and leaning about its foot, with dust spiralling up it
+        withTransform({
+            translate(cx, foot); rotate(sin(t * 0.7f) * 0.07f * RAD, Offset.Zero); scale(0.88f + 0.12f * sin(t * 2.6f), 1f + 0.03f * sin(t * 1.9f), Offset.Zero); translate(-cx, -foot)
+        }) { sprite(img, x, y, size, alpha = alpha, colorFilter = filter) }
+        for (k in 0 until 7) {
+            val q = (t * 0.4f + k / 7f) % 1f
+            val turn = t * 5f + k * 0.9f
+            drawCircle(Color(0xFFE9C79A), 1.6f, Offset(cx + q * ground.lean * size + sin(turn) * size * (0.06f + 0.2f * q), foot - q * size * 0.9f), alpha = 0.6f * sin(q * PI.toFloat()) * fade)
+        }
+    } else {
+        // bursting out of the ice: it swells and sinks a little, with bright specks thrown up
+        withTransform({ scale(1f + 0.025f * sin(t * 2.3f), 1f + 0.05f * sin(t * 1.7f), Offset(cx, foot)) }) { sprite(img, x, y, size, alpha = alpha * (0.9f + 0.1f * sin(t * 3.3f)), colorFilter = filter) }
+        for (k in 0 until 8) {
+            val q = (t * 0.6f + k / 8f) % 1f
+            drawCircle(Color.White, 1.3f, Offset(cx + sin(k * 2.4f) * size * 0.32f * q, foot - size * 0.1f - (1.7f * q - 0.75f * q * q) * size * 0.85f), alpha = 0.75f * sin(q * PI.toFloat()) * fade)
         }
     }
-}
-
-/** Soft edges marking the playfield walls when the view is wider than the world. */
-private fun DrawScope.drawSideWalls(f: Frame) {
-    val edge = lerp(Color.White, Color(0xFFB8C4FF), f.night)
-    drawRect(Brush.horizontalGradient(listOf(edge.copy(alpha = 0f), edge.copy(alpha = 0.16f)), -60f, 0f), Offset(-60f, 0f), Size(60f, f.h))
-    drawRect(Brush.horizontalGradient(listOf(edge.copy(alpha = 0.16f), edge.copy(alpha = 0f)), f.w, f.w + 60f), Offset(f.w, 0f), Size(60f, f.h))
-    drawLine(edge.copy(alpha = 0.35f), Offset(0f, 0f), Offset(0f, f.h), 1f)
-    drawLine(edge.copy(alpha = 0.35f), Offset(f.w, 0f), Offset(f.w, f.h), 1f)
 }
 
 /**
@@ -748,103 +766,41 @@ private fun DrawScope.drawSideWalls(f: Frame) {
  */
 private fun DrawScope.drawCloudBank(f: Frame) {
     val band = f.bank
-    val storm = f.c.scene.air.dark // (it is dimmer under a gale)
-    fun lit(c: Color) = Color(c.red * (1f - 0.3f * storm), c.green * (1f - 0.27f * storm), c.blue * (1f - 0.22f * storm))
-    val tint = lit(lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF6A62A8), f.space))
-    val filter = if (f.warm > 0.02f || f.night > 0.02f || storm > 0f) ColorFilter.tint(tint, BlendMode.Modulate) else null
+    val dark = 1f - 0.28f * f.c.scene.air.dark // (it is dimmer under a gale)
+    fun lit(c: Color) = Color(c.red * dark, c.green * dark, c.blue * dark)
     // soft haze so nothing shows through between the clouds
-    val haze = lit(lerp(lerp(lerp(Color(0xFFFDF8EE), Color(0xFFFFE9D6), f.warm), Color(0xFF8E9AD0), f.night), Color(0xFF6E66B0), f.space))
+    val haze = lit(lerp(f.light.air, f.light.dim, 0.12f))
     drawRect(
-        Brush.verticalGradient(0f to haze.copy(alpha = 0f), 0.55f to haze.copy(alpha = 0.7f), 1f to haze.copy(alpha = 0.95f), startY = f.h - band * 1.2f, endY = f.h),
-        Offset(0f, f.h - band * 1.2f), Size(f.fullW, band * 1.2f),
+        Brush.verticalGradient(0f to haze.copy(alpha = 0f), 0.55f to haze.copy(alpha = 0.7f), 1f to haze.copy(alpha = 0.95f), startY = f.h - band * 1.25f, endY = f.h),
+        Offset(0f, f.h - band * 1.25f), Size(f.fullW, band * 1.25f),
     )
     val drift = f.cam * 0.05f // a little parallax as the camera climbs
-    // back row, then a larger front row sitting lower
-    for (row in (if (band < 60f) 1 else 0)..1) { // a short bank is a single row
-        val width = if (row == 0) (band * 1.9f).coerceIn(110f, 520f) else (band * 2.3f).coerceIn(130f, 600f)
-        val spacing = width * (if (band < 90f) 0.78f else 0.62f)
+    val pan = f.cam0X - f.w / 2
+    // rows from the back to the front: each lower, bigger and clearer than the one behind it, and quicker to pass as the view pans
+    for (row in (if (band < 60f) 2 else if (band < 90f) 1 else 0)..2) {
+        val width = max(band * BANK_WIDTH[row], 210f + 40f * row) // (a short bank is the tops of clouds as big as any)
+        val spacing = width * (if (band < 90f) 0.66f else 0.56f)
         val count = ((f.fullW + width * 2f) / spacing).toInt() + 1
         val span = count * spacing
-        val centre = f.h - band * (if (row == 0) 0.6f else 0.16f)
-        val speed = if (row == 0) 5f else -7f
+        val centre = f.h - band * BANK_HEIGHT[row] + (width - band * BANK_WIDTH[row]) * 0.17f
+        val light = f.light.on(BANK_HAZE[row], dark)
         for (n in 0 until count) {
-            val x = wrap(n * spacing + f.t * speed + drift * (row + 1) + row * spacing * 0.5f, span) - width
+            val x = wrap(n * spacing + f.t * BANK_SPEED[row] + drift * (row + 1) - pan * (0.35f + 0.3f * row) + row * spacing * 0.37f, span) - width
             val y = centre + sin(f.t * 0.35f + n * 1.7f + row) * band * 0.02f
-            sprite(f.art.clouds[if ((n + row) % 2 == 0) 1 else 3], x, y, width, alpha = 0.96f, colorFilter = filter)
+            sprite(f.art.heaps[(n + row * 2) % f.art.heaps.size], x, y, width, alpha = 0.98f, colorFilter = light)
         }
     }
 }
+
+// the rows of the cloud bank, back to front: how wide a heap is and how high its middle stands, as shares of the bank's height
+private val BANK_WIDTH = floatArrayOf(1.7f, 2.1f, 2.6f)
+private val BANK_HEIGHT = floatArrayOf(0.80f, 0.52f, 0.12f)
+private val BANK_HAZE = floatArrayOf(0.42f, 0.2f, 0f)
+private val BANK_SPEED = floatArrayOf(3f, 5f, -7f)
 
 // ---------------------------------------------------------------- lines in world space
 
-private val ribbonPath = Path()
-private val RIBBON_GOLD = SolidColor(Palette.gold)
 
-/**
- * Your best height, as a gold ribbon strung across the sky. Passing it is the moment of a run: the
- * ribbon lets go and drifts away (the scene adds the confetti).
- */
-private fun DrawScope.drawBestRibbon(f: Frame) {
-    val best = f.c.bestToBeat
-    if (best < 10) return
-    val gone = f.c.scene.bestT
-    val alpha = if (gone < 90f) 1f - smooth(0f, 1.4f, gone) else 1f
-    if (alpha <= 0f) return
-    val y0 = f.sy(-best * 10f) + (if (gone < 90f) gone * gone * 60f else 0f)
-    if (y0 < -30f || y0 > f.h + 30f) return
-    fun wave(x: Float) = y0 + sin(x * 0.021f + f.t * 1.5f) * 5f + sin(x * 0.006f - f.t * 0.7f) * 3f
-    val path = ribbonPath
-    path.rewind()
-    path.moveTo(0f, wave(0f) - 3.5f)
-    var x = 20f
-    while (x <= f.w) { path.lineTo(x, wave(x) - 3.5f); x += 20f }
-    x = f.w
-    while (x >= 0f) { path.lineTo(x, wave(x) + 3.5f); x -= 20f }
-    path.close()
-    fillRough(path, RIBBON_GOLD, 0.9f * alpha)
-    waveLine(f, Palette.gold, 1.4f, 0.9f * alpha, 20f) { wave(it) - 3.4f }
-    waveLine(f, Palette.gold, 1.4f, 0.9f * alpha, 20f) { wave(it) + 3.4f }
-    waveLine(f, Color(0xFFFFF4CC), 1.2f, 0.8f * alpha, 20f) { wave(it) - 1.2f }
-    // a pennant at the left, and the height
-    val py = wave(22f)
-    drawPath(Path().apply { moveTo(14f, py - 3f); lineTo(14f, py + 22f); lineTo(22f, py + 16f); lineTo(30f, py + 22f); lineTo(30f, py - 3f); close() }, Palette.amber, alpha = alpha)
-    label(f, "${f.c.ribbonLabel} · $best m", 38f, py - 12f, 10f, f.ink.copy(alpha = 0.9f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.6f, alpha = alpha)
-}
-
-private val GATE_GOLD = ColorFilter.tint(Color(0xFFFFE9A8), BlendMode.Modulate)
-
-/**
- * A gate hangs at every zone boundary (each 2,000 m). Landing beyond it pays stars; the gate into
- * another world is gilded and pays more. Gates already passed fade back.
- */
-private fun DrawScope.drawGates(f: Frame) {
-    val run = f.c.run
-    val img = f.art.gate
-    if (img.width <= 2) return
-    val first = (f.meters / f.zoneMeters).toInt()
-    for (n in first..first + 1) {
-        if (n < 1) continue
-        val y = f.sy(-n * f.zoneMeters * 10f)
-        if (y < -220f || y > f.h + 120f) continue
-        val zone = run.zoneIdOfSlot(n)
-        val world = run.worldOfZone(zone)
-        val newWorld = world != run.worldOfZone(run.zoneIdOfSlot(n - 1))
-        val passed = run.zoneSlot() >= n
-        val a = if (passed) 0.45f else 1f
-        val width = 730f
-        val height = width * img.height / img.width
-        // the garland hangs along the top of the painting: put it on the gate's altitude
-        if (newWorld && !passed) glow(f.w / 2, y + 20f, 260f, Color(0xFFFFE9A8), 0.22f + 0.08f * sin(f.t * 2f))
-        sprite(img, f.w / 2, y + height * 0.36f, width, alpha = a, colorFilter = if (newWorld) GATE_GOLD else null)
-        val name = if (newWorld) run.cfg.worlds[world].name else run.zoneName(run.slotStartLevel(n))
-        label(f, name, f.w / 2, y - 14f, 12f, f.ink, weight = FontWeight.ExtraBold, spacing = 1.6f, outline = f.halo, alpha = a * 0.9f)
-        val reward = if (newWorld) run.cfg.worldStars else run.cfg.gateStars
-        if (!passed) {
-            sprite(f.art.star, f.w / 2 - 22f, y - 34f, 13f)
-            label(f, "+$reward", f.w / 2 - 12f, y - 34f, 11f, Palette.amber, align = -1, weight = FontWeight.ExtraBold, outline = Color.White)
-        }
-    }
-}
 
 /**
  * Set pieces, where the trampolines stop: the rising air of a thermal (a pale column with streaks
@@ -862,18 +818,7 @@ private fun DrawScope.drawSetPieces(f: Frame) {
         val height = (run.pieceLevels(piece) - 1) * gap // the air rises as far as the cushion
         val top = bottom - height
         if (bottom < -20f || top > f.h + 20f) continue
-        val y0 = max(top, -20f)
-        val y1 = min(bottom, f.h + 20f)
-        drawRect(Color.White, Offset(0f, y0), Size(f.w, y1 - y0), alpha = 0.07f)
-        for (i in 0 until (height / 24f).toInt()) { // as many streaks as its height needs; only those in view are drawn
-            val along = wrap(i * 211f + f.t * (150f + (i % 5) * 45f), height) // 0 at the bottom, rising
-            val y = bottom - along
-            if (y < -50f || y > f.h + 50f) continue
-            val x = wrap(i * 127.3f + 40f, f.w) + sin(f.t * 1.3f + i) * 6f
-            val len = 26f + (i * 17) % 40
-            val ends = sin(along / height * PI.toFloat()) // fades in at the bottom and out at the top
-            drawLine(Color.White, Offset(x, y), Offset(x, y + len), 1.6f, StrokeCap.Round, alpha = 0.45f * ends)
-        }
+        drawRisingAir(f, bottom, top, b.i)
         label(f, "THERMAL · RISING AIR", f.w / 2, bottom - 14f, 9.5f, f.ink.copy(alpha = 0.85f), weight = FontWeight.ExtraBold, spacing = 1.6f, outline = f.halo)
     }
     // Hot air balloons. The painting's round envelope is the circle she bounces off (HOTAIR in
@@ -917,22 +862,7 @@ private fun DrawScope.drawSetPieces(f: Frame) {
             sprite(img, 0f, (img.height / 2f - HOTAIR_CY) * unit, img.width * unit, alpha = alpha)
         }
     }
-    // Hoops. The painting's ring is as wide as the image; it is drawn a little wider than the reach of
-    // the hoop, so that brushing the inside of the rim still counts.
-    val rim = (run.cfg.hoopRadius.toFloat() + 14f) * 2f
-    val rearm = run.cfg.hoopRearm.toFloat()
-    for (hp in run.hoops) {
-        var y = f.sy(hp.y)
-        if (y < -70f || y > f.h + 70f) continue
-        val x = hp.x.toFloat()
-        val phase = x * 0.03f
-        if (!reduced) y += sin(f.t * 1.1f + phase) * 2f
-        // just flown through: it swells and rings with light, then settles as it comes back to life
-        val used = if (hp.cool > 0.0) 1f - (hp.cool.toFloat() / rearm) else -1f
-        val swell = if (used >= 0f) 0.16f * sin(used * PI.toFloat()) else 0f
-        glow(x, y, rim * 0.34f, Color(0xFFFFE9A8), if (used >= 0f) 0.5f * (1f - used) else 0.12f + 0.05f * sin(f.t * 2.2f + phase))
-        sprite(f.art.hoop, x, y, rim * (1f + swell), rotation = if (reduced) 0f else sin(f.t * 0.8f + phase) * 0.02f)
-    }
+    drawHoops(f, near = false)
 }
 
 /**
@@ -949,7 +879,6 @@ internal val TAIL = Path().apply {
 internal val TAIL_FADE = Brush.verticalGradient(0f to Color.Transparent, 0.55f to Color(0x99FFFFFF), 1f to Color.White, startY = -1f, endY = 0f)
 /** The colour of the tail of each meteor picture: pale stone, ember, rust, ice. */
 internal val TAIL_TINT = listOf(Color(0xFFFFF3DC), Color(0xFFFFC27A), Color(0xFFFFB78C), Color(0xFFCFEFFF)).map { ColorFilter.tint(it, BlendMode.Modulate) }
-private val TAIL_SPARK = listOf(Color(0xFFFFF3DC), Color(0xFFFFD08A), Color(0xFFFFC7A0), Color(0xFFE2F6FF))
 
 /** The share of a meteor picture's width that is its trampoline (art/build.mjs), and which picture each world uses. */
 private const val METEOR_MAT_SHARE = 0.71f
@@ -1091,11 +1020,10 @@ private fun DrawScope.drawSlingsAndMeteors(f: Frame) {
 
     // Meteors: the middle of the picture is the mat's surface line. They come out of the cushion's
     // cloud at the top and sink into the cloud of the cushion at the foot (which is drawn over them,
-    // with the trampolines), fading as they go under. Each trails a few streaks back along the slant
-    // it is falling on, which turns over when it rebounds off a side wall.
+    // with the trampolines), fading as they go under.
     val now = run.time
     val sink = cfg.meteorSink.toFloat()
-    for (m in run.meteors) {
+    for (pass in 0..1) for (m in run.meteors) {
         val my = m.y(now).toFloat()
         var y = f.sy(my)
         if (y < -60f || y > f.h + 200f) continue
@@ -1107,29 +1035,19 @@ private fun DrawScope.drawSlingsAndMeteors(f: Frame) {
         // drawn smaller than it plays, so the edge of the painted mat is safely inside what counts
         val width = m.w.toFloat() / METEOR_MAT_SHARE * 0.86f
         val kind = METEOR_ART[run.worldAt(m.level - 1) % METEOR_ART.size]
-        // Its tail: a soft, tapering streak of light back along the slant it is falling on (turning over
-        // when it rebounds off a wall), a brighter core inside it, and sparks shed along it. The faster
-        // the rock, the longer the tail. It is drawn first, so the rock sits on its head.
-        if (!still) {
-            val slope = (m.heading(now) * abs(m.slope)).toFloat()
-            val lean = -kotlin.math.atan(slope)
-            val flick = 0.94f + 0.06f * sin(f.t * 9f + m.offset.toFloat())
-            val len = min(320f, 130f + m.speed.toFloat() * 1.5f) * flick
-            val headY = y + width * 0.34f
-            withTransform({ translate(x, headY); rotate(lean * RAD, Offset.Zero) }) {
-                withTransform({ scale(width * 0.64f, len, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.3f * alpha, colorFilter = TAIL_TINT[kind]) }
-                withTransform({ scale(width * 0.28f, len * 1.2f, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.4f * alpha, colorFilter = TAIL_TINT[kind]) }
-                for (k in 0 until 5) {
-                    val q = (f.t * 0.9f + k * 0.2f + m.offset.toFloat() * 0.01f) % 1f
-                    val side = sin(k * 2.4f + m.offset.toFloat()) * width * 0.3f * (1f - q)
-                    drawCircle(TAIL_SPARK[kind], 0.8f + 1.8f * (1f - q), Offset(side, -width * 0.2f - q * len * 0.85f), alpha = 0.8f * (1f - q) * alpha)
-                }
-            }
+        // The blaze of its fall, back along the slant it is on (turning over when it rebounds off a wall); the faster the
+        // rock, the longer. All of them are drawn before any rock, so that no fire hides a mat.
+        val lean = -kotlin.math.atan((m.heading(now) * abs(m.slope)).toFloat()) * RAD
+        if (pass == 0) {
+            if (!still) withTransform({ translate(x, y + width * 0.33f); rotate(lean, Offset.Zero) }) { drawTail(f, kind, width, min(1.3f, 0.6f + m.speed.toFloat() * 0.0075f), m.offset.toFloat(), alpha) }
+            continue
         }
         // it dips under her and comes back
         val key = scene.rockKey(m)
         y += scene.give(Under.Rock, key)
         sprite(f.art.meteors[kind], x, y, width, rotation = scene.tip(Under.Rock, key, x, m.w.toFloat() / 2), alpha = alpha)
+        if (!still) withTransform({ translate(x, y + width * 0.33f); rotate(lean, Offset.Zero) }) { drawBow(f, kind, width, m.offset.toFloat(), alpha) }
+        withTransform({ translate(x, y) }) { herShadow(scene.displayX - x, y - f.sy(scene.displayY) - HER_FEET, m.w.toFloat() / 2, 0.55f * alpha) }
     }
 
     // Slingshot bodies
@@ -1190,8 +1108,10 @@ private fun DrawScope.drawLifts(f: Frame) {
     val rest = cfg.liftRest.toFloat()
     val padH = cfg.liftPadHeight.toFloat()
     val tint = lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF8E86C8), f.space)
+    val lit = f.light.on(0f)
     val cloudFilter = if (f.warm > 0.02f || f.night > 0.02f || f.space > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
     val spentFilter = ColorFilter.tint(lerp(tint, Color(0xFF9AA0BA), 0.4f), BlendMode.Modulate)
+    val spentLight = f.light.on(0f, 0.9f)
     val shade = lerp(Color(0xFF7C86B4), Color(0xFF2A2F55), max(f.night, f.space))
     for (l in run.lifts) {
         val plane = -l.level * gap
@@ -1228,16 +1148,17 @@ private fun DrawScope.drawLifts(f: Frame) {
         val baseH = baseW / LAUNCHER_BASE
         val baseY = f.sy(plane) + 1f
         // a soft shadow behind it, so that white on white it still has an outline
-        drawOval(shade, Offset(px - plateW * 0.56f, plateTop + plateH * 0.25f), Size(plateW * 1.12f, baseY - plateTop + baseH * 0.2f), alpha = 0.2f - 0.1f * max(f.night, f.space))
-        sprite(f.art.launcher[2], px, baseY, baseW, colorFilter = filter)
+        softShade(px, (plateTop + plateH * 0.25f + baseY) / 2f + baseH * 0.1f, plateW * 0.72f, (baseY - plateTop) * 0.78f, shade, 0.4f - 0.16f * max(f.night, f.space))
+        val cloud = if (up) spentLight else lit
+        sprite(f.art.air.launcherBase, px, baseY, baseW, colorFilter = cloud)
         val coilTop = plateTop + plateH * 0.62f
         val coilH = max(5f, baseY - baseH * 0.18f - coilTop)
-        val coil = f.art.launcher[1]
+        val coil = f.art.air.launcherSpring
         if (coil.width > 2) withTransform({ translate(px, coilTop); scale(27f / coil.width, coilH / coil.height, Offset.Zero); translate(-coil.width / 2f, 0f) }) {
-            drawImage(coil, IntOffset.Zero, IntSize(coil.width, coil.height), IntOffset.Zero, IntSize(coil.width, coil.height), 1f, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
+            drawImage(coil, IntOffset.Zero, IntSize(coil.width, coil.height), IntOffset.Zero, IntSize(coil.width, coil.height), 1f, Fill, cloud, BlendMode.SrcOver, FilterQuality.Medium)
         }
         if (!up) glow(px, plateTop + plateH * 0.5f, plateW * 0.8f, Palette.gold, 0.26f + 0.16f * pulse)
-        sprite(f.art.launcher[0], px, plateTop + plateH / 2, plateW, scaleY = 1f - 0.14f * spent, colorFilter = filter)
+        for (part in 0..1) sprite(if (part == 0) f.art.air.launcherPlate else f.art.air.launcherGold, px, plateTop + plateH / 2, plateW, scaleY = 1f - 0.14f * spent, colorFilter = if (part == 0) cloud else filter)
         // ready: a gold arrow floats over it
         if (!up) {
             val ay = plateTop - 15f - (if (still) 0f else 3f * sin(f.t * 3.2f + l.k * 1.3f))
@@ -1246,7 +1167,7 @@ private fun DrawScope.drawLifts(f: Frame) {
             drawPath(arrow, Palette.gold, style = Stroke(4.5f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         // a tuft of the cloud floor across its foot, so that it stands in the cloud, not on it
-        sprite(f.art.clouds[5], px, baseY + baseH * 0.78f, baseW * 1.4f, alpha = 0.96f, colorFilter = cloudFilter)
+        sprite(f.art.vapour[3], px, baseY + baseH * 0.78f, baseW * 1.4f, alpha = 0.96f, colorFilter = lit)
 
         // the trampoline on its puff of cloud; it dips under her like any mat
         val y = f.sy(plane - h)
@@ -1255,7 +1176,7 @@ private fun DrawScope.drawLifts(f: Frame) {
         val width = l.w.toFloat() * BED_SPRITE_SCALE
         val kind = BedType.Normal
         val light = bedGlow(kind)
-        sprite(f.art.clouds[if (l.k % 2 == 0) 1 else 3], x, y + 30f + bob + give * 0.7f, l.w.toFloat() * 1.45f, alpha = 0.96f, colorFilter = cloudFilter)
+        sprite(f.art.heaps[if (l.k % 2 == 0) 1 else 3], x, y + 30f + bob + give * 0.7f, l.w.toFloat() * 1.6f, alpha = 0.97f, colorFilter = lit)
         withTransform({ translate(x, y + bob + give); rotate(scene.tip(Under.Lift, key, x, l.w.toFloat() / 2) * RAD, Offset.Zero) }) {
             withTransform({ translate(0f, width * 0.2f); scale(1f, 0.3f, Offset.Zero) }) { glow(0f, 0f, width * 0.5f, light, 0.22f + pulse * 0.12f) }
             sprite(f.art.beds[world].getValue(kind), 0f, 0f, width, scaleX = 1f + give * 0.002f, scaleY = 1f - give * 0.005f)
@@ -1267,6 +1188,10 @@ private fun DrawScope.drawLifts(f: Frame) {
         }
     }
 }
+
+/** A soft shadow with no edge behind something, [rx] by [ry] from its middle to where it has gone. */
+private fun DrawScope.softShade(x: Float, y: Float, rx: Float, ry: Float, color: Color, alpha: Float) =
+    withTransform({ translate(x, y); scale(1f, ry / rx, Offset.Zero) }) { glow(0f, 0f, rx, color, alpha) }
 
 /** The launcher's cushion and mound as painted: width against height (printed by art/build.mjs). */
 /**
@@ -1360,9 +1285,10 @@ private fun DrawScope.drawSeesaws(f: Frame) {
     val tint = lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF8E86C8), f.space)
     val filter = if (f.warm > 0.02f || f.night > 0.02f || f.space > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
     val shade = lerp(Color(0xFF7C86B4), Color(0xFF2A2F55), max(f.night, f.space))
-    val shadeFilter = ColorFilter.tint(lerp(tint, Color(0xFFA9B0D6), 0.55f), BlendMode.Modulate)
-    val plank = f.art.seesaw[0]
-    val rock = f.art.seesaw[1]
+    val lit = f.light.on(0f)
+    val shaded = f.light.on(0f, 0.86f)
+    val plank = f.art.air.seesawWood
+    val rock = f.art.air.seesawRock
     // the plank reaches exactly to the ends of the line when it is tilted all the way
     val plankW = 2f * hypot(half, swing) + 8f
     val plankH = plankW * plank.height / max(1, plank.width)
@@ -1382,8 +1308,8 @@ private fun DrawScope.drawSeesaws(f: Frame) {
         // (it is in the plank's shade, which also sets it off from the cloud floor behind it)
         val moundH = pivot - plankH * (1f - SEESAW_BOARD_TOP) + 16f
         val moundW = moundH * LAUNCHER_BASE * 0.9f
-        drawOval(shade, Offset(x - moundW * 0.62f, py + 2f), Size(moundW * 1.24f, moundH * 1.1f), alpha = 0.26f - 0.1f * max(f.night, f.space))
-        sprite(f.art.launcher[2], x, f.sy(plane) - moundH / 2f + 5f, moundW, scaleY = 1.12f, colorFilter = shadeFilter)
+        softShade(x, py + 2f + moundH * 0.55f, moundW * 0.8f, moundH * 0.85f, shade, 0.46f - 0.16f * max(f.night, f.space))
+        sprite(f.art.air.launcherBase, x, f.sy(plane) - moundH / 2f + 5f, moundW, scaleY = 1.12f, colorFilter = shaded)
 
         // the rock: on its end, or in the air with a ring closing on the place where it will land
         val rockX = x + side * rockAt * half
@@ -1406,15 +1332,18 @@ private fun DrawScope.drawSeesaws(f: Frame) {
 
         // the plank, turning on the pivot
         withTransform({ translate(x, py); rotate(turn, Offset.Zero); translate(-plankW / 2f, -boardTop); scale(plankW / plank.width, plankH / plank.height, Offset.Zero) }) {
-            drawImage(plank, IntOffset.Zero, IntSize(plank.width, plank.height), IntOffset.Zero, IntSize(plank.width, plank.height), 1f, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
+            for (part in 0..1) drawImage(
+                if (part == 0) plank else f.art.air.seesawCushions, IntOffset.Zero, IntSize(plank.width, plank.height), IntOffset.Zero, IntSize(plank.width, plank.height), 1f, Fill,
+                if (part == 0) filter else lit, BlendMode.SrcOver, FilterQuality.Medium,
+            )
         }
         // (it rolls once over while it is up, and comes down the way it left)
         val since = (run.time - s.tossedAt).toFloat()
         val roll = if (flying && !s.rockRide && !still) 360f * side * (since / s.flight.toFloat()).coerceIn(0f, 1f) else 0f
-        sprite(rock, rockX, f.sy(plane - rockH) - rockTall / 2f + SEESAW_SINK + 2f, rockW, rotation = (turn + roll) / RAD, colorFilter = filter)
+        sprite(rock, rockX, f.sy(plane - rockH) - rockTall / 2f + SEESAW_SINK + 2f, rockW, rotation = (turn + roll) / RAD, colorFilter = lit)
 
         // a tuft of the cloud floor across the mound's foot, so that it stands in the cloud
-        sprite(f.art.clouds[5], x, f.sy(plane) + 12f, moundW * 1.25f, alpha = 0.96f, colorFilter = filter)
+        sprite(f.art.vapour[3], x, f.sy(plane) + 12f, moundW * 1.25f, alpha = 0.96f, colorFilter = f.light.on(0f))
 
         // ready (the rock is resting and her end is up): a gold arrow floats over her end
         if (!flying && s.a >= 1.0 && s.ride == 0) {
@@ -1451,9 +1380,7 @@ private fun DrawScope.drawCushion(f: Frame, b: Bed) {
     val scene = f.c.scene
     val give = scene.give(Under.Bed, b.i)
     val landX = scene.gaveAt(Under.Bed, b.i) // where she last landed on it
-    val tint = lerp(lerp(lerp(Color.White, Color(0xFFFFE2CC), f.warm), Color(0xFF7C8AC4), f.night), Color(0xFF8E86C8), f.space)
-    val filter = if (f.warm > 0.02f || f.night > 0.02f || f.space > 0.02f) ColorFilter.tint(tint, BlendMode.Modulate) else null
-    val haze = lerp(lerp(lerp(Color(0xFFFDF8EE), Color(0xFFFFE9D6), f.warm), Color(0xFF8E9AD0), f.night), Color(0xFF8A82C4), f.space)
+    val haze = lerp(f.light.air, f.light.dim, 0.1f)
     // a soft band so no sky shows through between the clouds, fading out underneath
     drawRect(
         Brush.verticalGradient(0f to haze.copy(alpha = 0f), 0.3f to haze.copy(alpha = 0.85f), 0.6f to haze.copy(alpha = 0.7f), 1f to haze.copy(alpha = 0f), startY = y - 14f, endY = y + 74f),
@@ -1461,18 +1388,20 @@ private fun DrawScope.drawCushion(f: Frame, b: Bed) {
     )
     // a back row, then a front row sitting a little lower; each cloud sinks more the nearer it is to where she landed
     for (row in 0..1) {
-        val width = if (row == 0) 250f else 290f
+        val width = if (row == 0) 290f else 340f
         val spacing = width * 0.56f
         val count = ((f.w + width) / spacing).toInt() + 1
         val start = -width * 0.25f + row * spacing * 0.5f - spacing * 0.5f
+        val light = f.light.on(if (row == 0) 0.16f else 0f)
         for (n in 0 until count) {
             val x = start + n * spacing + sin(f.t * 0.4f + n * 1.9f + row) * 4f
             val near = exp(-((x - landX) / 150f) * ((x - landX) / 150f))
             val dip = give * (0.3f + 0.7f * near)
             val cy = y + (if (row == 0) 20f else 34f) + dip + sin(f.t * 0.5f + n * 1.3f + row * 2f) * 1.5f
-            sprite(f.art.clouds[if ((n + row) % 2 == 0) 1 else 3], x, cy, width, scaleY = 1f - give * 0.005f * near, alpha = 0.97f, colorFilter = filter)
+            sprite(f.art.heaps[(n + row * 2) % f.art.heaps.size], x, cy, width, scaleY = 1f - give * 0.005f * near, alpha = 0.98f, colorFilter = light)
         }
     }
+    withTransform({ translate(0f, y + 2f + give) }) { herShadow(scene.displayX, y - f.sy(scene.displayY) - HER_FEET, f.w, 0.42f, lerp(Color(0xFF6A5A74), Color(0xFF0A1030), f.night)) }
     label(f, if (f.c.run.seesawCloud(b.i)) "LAND ON THE HIGH END · BE ON YOUR END WHEN THE ROCK LANDS" else if (f.c.run.liftCloud(b.i)) "THROW THEM UP A FEW SECONDS APART · CLIMB AS THEY SINK" else "CLOUD CUSHION · SAFE", f.w / 2, y + 58f, 9f, f.ink.copy(alpha = 0.8f), weight = FontWeight.ExtraBold, spacing = 1.4f, outline = f.halo)
 }
 
@@ -1498,9 +1427,9 @@ private fun DrawScope.drawStars(f: Frame) {
             }
             s.value > 1 -> {
                 glow(x, y, 30f, Color(0xFFFFF0B0), 0.4f + 0.15f * sin(f.t * 3f + phase))
-                sprite(art.bigStar, x, y, 30f, rotation = sin(f.t * 1.5f + phase) * 0.16f)
+                turning(art.bigStarTurn, 6, 4, if (f.c.scene.reducedMotion) 0f else starTurn(f.t * 0.8f, phase), x, y, 34f)
             }
-            else -> sprite(art.star, x, y, 17f, rotation = sin(f.t * 2f + phase) * 0.2f)
+            else -> turning(art.starTurn, 6, 4, if (f.c.scene.reducedMotion) 0f else starTurn(f.t, phase), x, y, 21f)
         }
     }
 }
@@ -1598,7 +1527,7 @@ private fun DrawScope.drawFiend(f: Frame, front: Boolean) {
     if (!front) {
         // the lamp on his chest: a little warm light, so that he reads against a night sky too
         glow(x, y - 4f, 75f, Color(0xFFFFC56B), 0.14f * s.fiendLive)
-        keeperBody(p, s.keeper, x, y, s.fiendTilt, s.fiendSquash, s.fiendFace, s.fiendFlame, s.fiendLive, f.t, netArm = false)
+        keeperBody(p, s.keeper, x, y, s.fiendTilt, s.fiendSquash, s.fiendFace, s.fiendFlame, s.fiendLive, f.t, netArm = false, jet = f.art.air.jet)
         if (caught) keeperSack(p, s.sack, s.hoopX, f.sy(s.hoopY), s.capture, s.fiendLive, back = true)
         else {
             keeperBag(p, s.netBag, 0f, up, s.fiendLive)
@@ -1677,7 +1606,7 @@ private fun DrawScope.keeperSack(p: KeeperParts, sack: Sack, x: Float, y: Float,
  * the bag of his net can go between them: everything but the arm that holds the net ([netArm] false),
  * then that arm with the net's frame.
  */
-private fun DrawScope.keeperBody(p: KeeperParts, rig: KeeperRig, x: Float, y: Float, tilt: Float, squash: Float, facing: Int, fire: Float, live: Float, time: Float, netArm: Boolean) {
+private fun DrawScope.keeperBody(p: KeeperParts, rig: KeeperRig, x: Float, y: Float, tilt: Float, squash: Float, facing: Int, fire: Float, live: Float, time: Float, netArm: Boolean, jet: ImageBitmap? = null) {
     val a = rig.angle
     // half-way through a turn he is seen from the front: his body and head cross-fade to that view and back
     val sideOn = rig.cues.sideOn
@@ -1705,7 +1634,7 @@ private fun DrawScope.keeperBody(p: KeeperParts, rig: KeeperRig, x: Float, y: Fl
         )
         // back to front: the jetpack's flame, his free arm (from the front, both are before him), his legs, his body, his head, then the net and the arm that holds it
         withTransform(lean) {
-            jetFlame(KeeperRig.NOZZLE_X * sideOn, KeeperRig.NOZZLE_Y, fire * live, time)
+            if (jet != null) drawJet(jet, KeeperRig.NOZZLE_X * sideOn, KeeperRig.NOZZLE_Y, fire * live, time) else jetFlame(KeeperRig.NOZZLE_X * sideOn, KeeperRig.NOZZLE_Y, fire * live, time)
             if (front < 0.5f) freeArm()
         }
         keeperLeg(p, rig.mix(KeeperRig.HIP_R_X, KeeperRig.HIP_FRONT), a[KeeperRig.LEG_R_U], a[KeeperRig.LEG_R_L], rig.boot[1], rig.sole[1], live)
@@ -1792,6 +1721,9 @@ private fun blinkAlpha(run: app.skybounce.core.Run, b: Bed, t: Double): Float {
     }
 }
 
+/** How far below the middle of her body her feet are when she stands on something. */
+private const val HER_FEET = 13f
+
 private fun DrawScope.drawBed(f: Frame, b: Bed) {
     val run = f.c.run
     val x = (b.prevX + (b.x - b.prevX) * f.c.alpha).toFloat()
@@ -1822,6 +1754,7 @@ private fun DrawScope.drawBed(f: Frame, b: Bed) {
         // soft hover light under the frame
         if (fx) withTransform({ translate(0f, width * 0.2f); scale(1f, 0.3f, Offset.Zero) }) { glow(0f, 0f, width * 0.5f, glowColor, (0.22f + pulse * 0.12f) * solid) }
         sprite(img, 0f, 0f, width, scaleX = 1f + give * 0.002f, scaleY = 1f - give * 0.005f, alpha = solid)
+        herShadow(f.c.scene.displayX - x, y - f.sy(f.c.scene.displayY) - HER_FEET, b.w.toFloat() / 2, 0.5f * solid)
         // sweet spot: exactly the perfect-landing zone (wider, for its size, on a bumper)
         val hw = b.w.toFloat() * run.perfectShare(b).toFloat()
         if (fx && solid > 0.5f) drawOval(
@@ -1868,21 +1801,6 @@ private fun DrawScope.drawPickups(f: Frame) {
     }
 }
 
-private fun DrawScope.drawPrediction(f: Frame) {
-    val p = f.c.prediction ?: return
-    val n = p.points.size
-    var i = 1
-    while (i < n) {
-        val pt = p.points[i]
-        drawCircle(f.ink, 2.3f, Offset(pt.x.toFloat(), f.sy(pt.y)), alpha = 0.55f * (1f - i.toFloat() / n))
-        i += 2
-    }
-    p.landing?.let {
-        val cy = f.sy(it.y) + 12f
-        drawOval(if (it.perfect) Palette.amber else f.ink.copy(alpha = 0.6f), Offset(it.x.toFloat() - 12f, cy - 4f), Size(24f, 8f), style = Stroke(2f))
-    }
-}
-
 // ---------------------------------------------------------------- player
 
 private val tapePath = Path()
@@ -1892,9 +1810,9 @@ private var tapeY = FloatArray(128)
 /**
  * A ribbon through the first [count] points of [xs] and [ys], [rootWidth] wide at the first and [tipWidth] at
  * the last and fuller by [belly] in between. One smooth outline, filled once, so it has no joins and does not
- * darken where it crosses itself.
+ * darken where it crosses itself. [point] is the share of its length over which it opens from nothing at the first (0: it starts blunt).
  */
-internal fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, belly: Float): Path {
+internal fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, belly: Float, point: Float = 0f): Path {
     if (edgeX.size < count * 2) { edgeX = FloatArray(count * 2); edgeY = FloatArray(count * 2) }
     // the left edge from first to last, then the right edge back again
     for (i in 0 until count) {
@@ -1905,7 +1823,7 @@ internal fun tape(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, 
         val len = hypot(dx, dy).coerceAtLeast(0.001f)
         dx /= len; dy /= len
         val along = i.toFloat() / (count - 1)
-        val w = (rootWidth + (tipWidth - rootWidth) * along) * (1f - belly / 2 + belly * sin(along * PI.toFloat() * 0.9f)) / 2f
+        val w = (rootWidth + (tipWidth - rootWidth) * along) * (1f - belly / 2 + belly * sin(along * PI.toFloat() * 0.9f)) / 2f * (if (along < point) smooth(0f, point, along) else 1f)
         edgeX[i] = xs[i] - dy * w; edgeY[i] = ys[i] + dx * w
         edgeX[count * 2 - 1 - i] = xs[i] + dy * w; edgeY[count * 2 - 1 - i] = ys[i] - dx * w
     }
@@ -1924,35 +1842,6 @@ private var edgeX = FloatArray(256)
 private var edgeY = FloatArray(256)
 
 /**
- * The trail behind her: a ribbon drawn out to a point. Three of them, one inside the other and each shorter
- * than the last, so that it is brightest near her and thins away to nothing.
- */
-private fun DrawScope.drawTrail(f: Frame) {
-    val tr = f.c.scene.trail
-    val n = tr.size
-    if (n < 3) return
-    if (tapeX.size < n) { tapeX = FloatArray(n * 2); tapeY = FloatArray(n * 2) }
-    val color = if (f.c.run.charged > 0) Color(0xFFFFCD6E) else Color.White
-    for (layer in 0..2) {
-        val life = TRAIL_SECONDS * (1f - 0.28f * layer)
-        // from her back to where this layer ends
-        var count = 0
-        while (count < n && tr[n - 1 - count].age <= life) { val t = tr[n - 1 - count]; tapeX[count] = t.x; tapeY[count] = f.sy(t.y); count++ }
-        if (count < 3) return
-        drawPath(tape(tapeX, tapeY, count, 11f - 3f * layer, 0f, 0f), color, alpha = 0.19f)
-    }
-}
-
-private fun DrawScope.drawGhosts(f: Frame) {
-    val filter = ColorFilter.tint(Color(0xFF8FE8F2), BlendMode.SrcIn)
-    for (g in f.c.scene.ghosts) {
-        sprite(f.art.poses.getValue(g.pose), g.x, f.sy(g.y), PLAYER_SPRITE_SIZE, flipX = g.face < 0, alpha = g.life * 0.4f, colorFilter = filter)
-    }
-}
-
-private val RACE_GHOST = ColorFilter.tint(Color(0xFFFFE9A8), BlendMode.SrcIn)
-
-/**
  * The 90-Second Dash's ghost: where whoever is at the top of the board was at this moment of their own
  * turn. A pale gold shape of her with their initials over it, faint enough never to be taken for her.
  */
@@ -1961,14 +1850,8 @@ private fun DrawScope.drawRaceGhost(f: Frame) {
     val y = f.sy(at.second)
     if (y < -60f || y > f.h + 60f) return
     // where it was a moment ago, fading: a streak that shows which way it is going and how fast
-    val tail = f.c.ghostTail
-    for (k in GHOST_TAIL - 1 downTo 0) {
-        val tx = tail[k * 2]; val ty = tail[k * 2 + 1]
-        if (tx.isNaN()) continue
-        drawCircle(Color(0xFFFFE9A8), 9f - k * 1.6f, Offset(tx, f.sy(ty)), alpha = 0.22f - k * 0.045f)
-    }
-    // the same paintings as her own jump cycle, chosen by what the ghost is doing at this moment of its turn
-    sprite(f.art.poses.getValue(f.c.ghostPose), at.first, y, PLAYER_SPRITE_SIZE, rotation = f.c.ghostLean, flipX = f.c.ghostFace < 0, alpha = 0.45f, colorFilter = RACE_GHOST)
+    drawWake(f, at.first, y, f.c.ghostTail)
+    drawRival(f, at.first, y)
     label(f, f.c.ghostName, at.first, y - 44f, 11f, f.ink.copy(alpha = 0.85f), weight = FontWeight.ExtraBold, spacing = 1.2f, outline = f.halo)
 }
 
@@ -1978,24 +1861,16 @@ private fun DrawScope.drawPlayer(f: Frame) {
     val x = scene.displayX
     val y = f.sy(scene.displayY)
 
-    // safety balloons carried overhead: up to three, fanned out, each on its own string, behind her whichever way she turns
+    // safety balloons carried overhead: up to three, behind her whichever way she turns
     val facing = scene.drawFace * scene.sideOn
-    for (k in 0 until run.balloon) {
-        val fan = k - (run.balloon - 1) / 2f
-        val bx = x - 18f * facing + fan * 15f
-        val by = y - 60f + sin(f.t * 2.2f + k * 1.3f) * 3f - (if (k == 1 && run.balloon == 3) 7f else 0f)
-        drawPath(Path().apply { moveTo(x - 4f * facing, y - 14f); quadraticTo(bx + 5f, by + 34f, bx, by + 16f) }, Color(0xB35A3A40), style = Stroke(1f))
-        drawOval(Brush.radialGradient(listOf(Color(0xFFFFD9D0), Color(0xFFD9604C)), Offset(bx - 4f, by - 6f), 17f), Offset(bx - 11.5f, by - 14.5f), Size(23f, 29f))
-        drawPath(Path().apply { moveTo(bx - 2.5f, by + 16.5f); lineTo(bx + 2.5f, by + 16.5f); lineTo(bx, by + 12.5f); close() }, Color(0xFFC4523F))
-        drawOval(Color.White.copy(alpha = 0.55f), Offset(bx - 8f, by - 11f), Size(6f, 9f))
-    }
+    drawSafetyBalloons(f, x, y, facing, run.balloon)
     // held after a fall in the Dash: sat on a small cloud, with the wait running out in a ring round her
     val hold = f.c.raceHold
     if (hold > 0f) {
         val left = (hold / Dash.HOLD.toFloat()).coerceIn(0f, 1f)
         drawCircle(Palette.ink, 47f, Offset(x, y), alpha = 0.22f, style = Stroke(5f))
         drawArc(Color.White, -90f, 360f * left, false, Offset(x - 47f, y - 47f), Size(94f, 94f), alpha = 0.95f, style = Stroke(5f, cap = StrokeCap.Round))
-        sprite(f.art.clouds[1], x, y + 36f, 112f)
+        sprite(f.art.vapour[2], x, y + 38f, 124f, colorFilter = f.light.on(0f))
         label(f, "${ceil(hold).toInt()}", x, y - 70f, 28f, Color.White, weight = FontWeight.ExtraBold, outline = Palette.ink)
     }
     // slow-sky bubble
@@ -2011,16 +1886,13 @@ private fun DrawScope.drawPlayer(f: Frame) {
 
     drawScarf(f, scene)
     // The jointed character: every joint moves continuously, so she animates at the display's frame rate.
-    drawRig(f, scene, x, y)
+    drawFigure(f, scene, x, y)
     if (charges > 0) drawCharge(f, x, y, charges, front = true)
     if (run.stunned > 0 && run.status != RunStatus.Over) {
         val pop = 1f + 0.5f * exp(-9f * scene.stunT)
         label(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f * pop, Palette.coral, weight = FontWeight.ExtraBold, outline = Color.White, alpha = smooth(0f, 0.08f, scene.stunT))
     }
 }
-
-/** All of a painting in plain white: her, in the white half of a blink. */
-private val WHITE_OUT = ColorFilter.tint(Color.White, BlendMode.SrcIn)
 
 // Scarf and jacket colours: a grey mask of the garment is drawn over the painting, multiplied by the colour.
 internal val COWL_TINT = Catalog.scarves.map { ColorFilter.tint(it.tint, BlendMode.Modulate) }
@@ -2036,150 +1908,10 @@ internal val FAR_LIMB = ColorFilter.tint(FAR_SHADE, BlendMode.Modulate)
  */
 internal fun DrawScope.part(img: ImageBitmap, height: Float, pivotX: Float, pivotY: Float, filter: ColorFilter? = null, alpha: Float = 1f) {
     if (img.width <= 2) return
-    val s = height / img.height
-    withTransform({ scale(s, s, Offset.Zero); translate(-pivotX * img.width, -pivotY * img.height) }) {
-        drawImage(img, IntOffset.Zero, IntSize(img.width, img.height), IntOffset.Zero, IntSize(img.width, img.height), alpha, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
-    }
-}
-
-/** Her head with one face. The everyday head and the reaction faces are cut on different canvases. */
-private fun DrawScope.head(p: RigParts, face: Expression, alpha: Float, filter: ColorFilter?) {
-    if (face == Expression.Calm) part(p.heads[0], RigShape.HEAD_HEIGHT, RigShape.HEAD_PIVOT_X, RigShape.HEAD_PIVOT_Y, filter, alpha)
-    else part(p.heads[face.ordinal], RigShape.FACE_HEIGHT, RigShape.FACE_PIVOT_X, RigShape.FACE_PIVOT_Y, filter, alpha)
-}
-
-/** An arm: upper arm from the shoulder, forearm from the elbow, and the hand, which comes out from under the cuff. Angles as in [Rig], from joint [first]. */
-private fun DrawScope.arm(p: RigParts, x: Float, y: Float, a: FloatArray, first: Int, filter: ColorFilter?, jacket: ColorFilter?) {
-    withTransform({ translate(x, y); rotate(-a[first], Offset.Zero) }) {
-        part(p.upperArm, 16f, 0.5f, 0.12f, filter)
-        if (jacket != null) part(p.upperArmJacket, 16f, 0.5f, 0.12f, jacket)
-        withTransform({ translate(0f, RigShape.UPPER_ARM); rotate(-a[first + 1], Offset.Zero) }) {
-            withTransform({ translate(-0.1f, RigShape.FOREARM); rotate(-a[first + 2], Offset.Zero) }) { part(p.hand, 7.09f, 0.398f, 0.145f, filter) }
-            part(p.forearm, 18.3f, 0.42f, 0.07f, filter)
-            if (jacket != null) part(p.forearmJacket, 18.3f, 0.42f, 0.07f, jacket)
-        }
-    }
-}
-
-/**
- * A bone of her leg from ([x], [y]), [deg] degrees forward of straight down, seen with [sideOn] of her side
- * showing: as she turns to the front, what points forward points at the viewer, and looks shorter. [painted] is
- * the way the bone runs in its picture, if that is not straight down.
- */
-private inline fun DrawScope.bone(x: Float, y: Float, deg: Float, sideOn: Float, painted: Float = 0f, draw: DrawScope.() -> Unit) {
-    val across = sideOn * sin(deg / RAD)
-    val down = cos(deg / RAD)
-    withTransform({
-        translate(x, y)
-        rotate(-atan2(across, down) * RAD, Offset.Zero)
-        if (sideOn < 1f) scale(1f, max(0.35f, hypot(across, down)), Offset.Zero)
-        if (painted != 0f) rotate(painted, Offset.Zero)
-    }) { draw() }
-}
-
-/** A leg: thigh from the hip, lower leg from the knee (which bends backwards), and the boot from the ankle. In the frame of her body, upright: [lean] is her torso's. */
-internal fun DrawScope.leg(p: RigParts, near: Boolean, a: FloatArray, lean: Float, sideOn: Float, filter: ColorFilter?) {
-    val first = if (near) Rig.HIP_F else Rig.HIP_B
-    val thigh = a[first] - lean
-    val shin = thigh - a[first + 1]
-    val foot = shin + a[first + 2]
-    val front = RigShape.FRONT_HIP_X * (if (near) -1f else 1f)
-    val x = front + (Rig.hipX(near, lean) - front) * sideOn
-    val y = Rig.hipY(near, lean)
-    val kneeX = x + RigShape.THIGH * sin(thigh / RAD) * sideOn
-    val kneeY = y + RigShape.THIGH * cos(thigh / RAD)
-    val ankleX = kneeX + RigShape.SHIN * sin(shin / RAD) * sideOn
-    val ankleY = kneeY + RigShape.SHIN * cos(shin / RAD)
-    bone(x, y, thigh, sideOn) { part(p.thigh, 21.9f, 0.5f, 0.1f, filter) }
-    bone(kneeX, kneeY, shin, sideOn) { part(p.shin, 28.9f, 0.46f, 0.09f, filter) }
-    bone(ankleX, ankleY, foot + Rig.TOE, sideOn, Rig.TOE) { part(p.foot, 9.19f, 0.474f, 0.191f, filter) }
-}
-
-/**
- * Her, from her painted parts. Turning round, she turns toward the viewer: her head and torso change to the ones
- * painted from the front, her shoulders and hips square up, and her legs are seen end on. At that moment
- * the picture is the same whichever side it is drawn from, and there she changes sides ([Rig.swapSides]).
- * Blinking ([Scene.white]) she is the same shape in plain white.
- */
-private fun DrawScope.drawRig(f: Frame, scene: Scene, x: Float, y: Float) {
-    val p = f.art.parts
-    val a = scene.rig.angle
-    val scarf = if (scene.white) 0 else f.c.profile.scarf
-    val sideOn = scene.sideOn
-    val lean = a[Rig.TORSO]
-    // how much of the front view shows, and how much darker the far arm and leg are
-    val front = smooth(0.72f, 0.42f, sideOn)
-    val white = if (scene.white) WHITE_OUT else null
-    val farFilter = white ?: if (sideOn < 1f) ColorFilter.tint(lerp(Color.White, FAR_SHADE, sideOn), BlendMode.Modulate) else FAR_LIMB
-    val jacket = Catalog.jackets.getOrNull(f.c.profile.jacket)?.takeIf { f.c.profile.jacket > 0 && white == null }
-    val jacketNear = if (jacket != null) JACKET_TINT[f.c.profile.jacket] else null
-    val jacketFar = if (jacket != null) ColorFilter.tint(lerp(jacket, Color.Black, 0.2f * sideOn), BlendMode.Modulate) else null
-    fun mix(side: Float, facing: Float) = facing + (side - facing) * sideOn
-
-    withTransform({
-        translate(x, y)
-        rotate(scene.bodyTurn * RAD, Offset.Zero)
-        scale(scene.scaleX * scene.drawFace, scene.scaleY, Offset.Zero)
-    }) {
-        // she leans about the hips
-        fun DrawScope.torso(draw: DrawScope.() -> Unit) = withTransform({ rotate(lean * sideOn, Offset(RigShape.PIVOT_X * sideOn, RigShape.PIVOT_Y)) }) { draw() }
-        fun DrawScope.nearArm() = arm(p, mix(RigShape.SHOULDER_NEAR_X, -RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_NEAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_B, white, jacketNear)
-        // her body and her jacket's lining cross-fade from the side view to the front one
-        val sideAlpha = 1f - smooth(0.5f, 1f, front)
-        val frontAlpha = smooth(0f, 0.5f, front)
-        // back to front: far arm, the inside of her jacket, far leg, near leg, torso, head, near arm (seen from the
-        // front, both arms are behind). Her legs go up into the jacket: its inside is behind them and its cloth before them.
-        torso {
-            arm(p, mix(RigShape.SHOULDER_FAR_X, RigShape.FRONT_SHOULDER_X), mix(RigShape.SHOULDER_FAR_Y, RigShape.FRONT_SHOULDER_Y), a, Rig.SHOULDER_F, farFilter, jacketFar)
-            if (front >= 0.5f) nearArm()
-            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) { part(p.torsoInside, 27f, 0f, 0f, white, sideAlpha) }
-            if (front > 0f) withTransform({ translate(0f, -19f) }) { part(p.torsoFrontInside, 27f, 0.5f, 0f, white, frontAlpha) }
-        }
-        leg(p, near = false, a, lean, sideOn, farFilter)
-        leg(p, near = true, a, lean, sideOn, white)
-        torso {
-            if (front < 1f) withTransform({ translate(-8.2f, -19f) }) {
-                part(p.torso, 27f, 0f, 0f, white, sideAlpha)
-                if (jacketNear != null) part(p.torsoJacket, 27f, 0f, 0f, jacketNear, sideAlpha)
-                if (scarf > 0) part(p.torsoScarf, 27f, 0f, 0f, COWL_TINT[scarf], sideAlpha)
-            }
-            if (front > 0f) withTransform({ translate(0f, -19f) }) {
-                part(p.torsoFront, 27f, 0.5f, 0f, white, frontAlpha)
-                if (jacketNear != null) part(p.torsoFrontJacket, 27f, 0.5f, 0f, jacketNear, frontAlpha)
-                if (scarf > 0) part(p.torsoFrontScarf, 27f, 0.5f, 0f, COWL_TINT[scarf], frontAlpha)
-            }
-            // every face is painted on the same canvas, so the pivot (where her neck meets her collar) is shared
-            withTransform({ translate(RigShape.NECK_X * sideOn, RigShape.NECK_Y); rotate(a[Rig.HEAD] * sideOn, Offset.Zero) }) {
-                // a change of face is a cross-fade: the old head underneath, the new one fading in over it
-                if (front < 1f && scene.faceBlend < 1f) head(p, scene.lastExpression, sideAlpha, white)
-                if (front < 1f) head(p, scene.expression, scene.faceBlend * sideAlpha, white)
-                if (front > 0f) part(p.headFront, RigShape.FRONT_HEAD_HEIGHT, 0.5f, RigShape.FRONT_HEAD_PIVOT_Y, white, frontAlpha)
-            }
-            if (front < 0.5f) nearArm()
-        }
-    }
-}
-
-/** The scarf's loose tails: tapered ribbons following the simulated points, drawn behind the body. */
-private fun DrawScope.drawScarf(f: Frame, scene: Scene) {
-    val tails = scene.scarf.tails
-    val colors = Catalog.scarves[f.c.profile.scarf]
-    for (t in tails.indices.reversed()) { // back tail first
-        val tail = tails[t]
-        val n = tail.count
-        for (i in 0 until n) { tapeX[i] = tail.x[i]; tapeY[i] = f.sy(tail.y[i]) }
-        // widest a little way from the neck, tapering to the tip
-        drawPath(tape(tapeX, tapeY, n, tail.rootWidth, tail.tipWidth, 0.5f), if (scene.white) Color.White else if (t == 0) colors.front else colors.back)
-        if (scene.white) continue
-        // a lighter fold along one edge gives the ribbon some painted depth
-        for (i in 1 until n - 1) {
-            val a = 1f - i.toFloat() / (n - 1)
-            drawLine(
-                colors.light, Offset((edgeX[i - 1] * 3 + edgeX[n * 2 - i]) / 4, (edgeY[i - 1] * 3 + edgeY[n * 2 - i]) / 4),
-                Offset((edgeX[i] * 3 + edgeX[n * 2 - 1 - i]) / 4, (edgeY[i] * 3 + edgeY[n * 2 - 1 - i]) / 4),
-                1.1f, StrokeCap.Round, alpha = (if (t == 0) 0.55f else 0.3f) * a,
-            )
-        }
+    val width = height * img.width / img.height
+    val pic = Shrink.of(img, width)
+    withTransform({ scale(width / pic.width, height / pic.height, Offset.Zero); translate(-pivotX * pic.width, -pivotY * pic.height) }) {
+        drawImage(pic, IntOffset.Zero, IntSize(pic.width, pic.height), IntOffset.Zero, IntSize(pic.width, pic.height), alpha, Fill, filter, BlendMode.SrcOver, FilterQuality.Medium)
     }
 }
 
@@ -2194,44 +1926,11 @@ private fun star4(x: Float, y: Float, r: Float, rot: Float): Path = Path().apply
     close()
 }
 
-private fun DrawScope.drawParticles(f: Frame) {
-    for (q in f.c.scene.particles) {
-        val a = q.life.coerceIn(0f, 1f)
-        val y = f.sy(q.y)
-        when (q.kind) {
-            ParticleKind.Ring -> withTransform({ translate(q.x, y); rotate(q.angle * RAD, Offset.Zero) }) {
-                drawOval(q.color, Offset(-q.r, -q.r * q.flat), Size(q.r * 2, q.r * q.flat * 2), alpha = a * 0.8f, style = Stroke(max(0.2f, q.width * a)))
-            }
-            ParticleKind.Dust -> drawCircle(q.color, q.r * (1.6f - a * 0.6f), Offset(q.x, y), alpha = a * 0.5f)
-            ParticleKind.Smoke -> glow(q.x, y, q.r, q.color, 0.55f * a * smooth(1f, 0.85f, a))
-            ParticleKind.Star -> drawPath(star4(q.x, y, q.r * 1.9f, q.rot), q.color, alpha = a)
-            ParticleKind.Confetti -> withTransform({ translate(q.x, y); rotate(q.rot * RAD, Offset.Zero) }) {
-                drawRect(q.color, Offset(-q.r, -q.r * 0.4f), Size(q.r * 2, q.r * 0.8f), alpha = a)
-            }
-            ParticleKind.Spark -> drawLine(q.color, Offset(q.x, y), Offset(q.x - q.vx * 0.03f, y - q.vy * 0.03f), q.r * 0.8f, StrokeCap.Round, alpha = a)
-        }
-    }
-}
-
 private fun DrawScope.drawPopups(f: Frame) {
     for (p in f.c.scene.popups) {
         val a = min(1f, p.life * 2f)
         val pop = (1f - min(1f, (1f - p.life) * 7f)) * 10f // starts slightly low and settles upward
         label(f, p.text, p.x, f.sy(p.y) + pop, 13f, p.color, weight = FontWeight.ExtraBold, spacing = 0.4f, outline = Color.White, alpha = a)
-    }
-}
-
-private fun DrawScope.drawSpeedLines(f: Frame) {
-    val run = f.c.run
-    val speed = hypot(run.player.vx, run.player.vy).toFloat()
-    if (speed < 680f || run.status != RunStatus.Playing || f.c.scene.reducedMotion) return
-    val a = min(1f, (speed - 680f) / 300f) * 0.4f
-    for (i in 0 until 14) {
-        val x = (i * 97f + f.t * 13f) % f.fullW
-        val len = 40f + (i * 37) % 60
-        val y = wrap(i * 131f - f.t * 900f * sign(run.player.vy.toFloat()), f.h + len) - len
-        val edge = if (abs(x - (f.c.playerX + f.fullW / 2 - f.cam0X)) > 120f) 1f else 0.3f
-        drawLine(Color.White, Offset(x, y), Offset(x, y + len), 1.4f, StrokeCap.Round, alpha = a * edge)
     }
 }
 
@@ -2260,33 +1959,6 @@ private fun DrawScope.drawScreenTint(f: Frame) {
     }
     if (run.slow > 0) drawRect(Color(0xFF968CEB), Offset.Zero, full, alpha = 0.1f * min(1f, run.slow.toFloat()))
     if (scene.flash > 0) drawRect(scene.flashColor, Offset.Zero, full, alpha = scene.flash)
-}
-
-private fun DrawScope.drawAltimeter(f: Frame, x: Float) {
-    val run = f.c.run
-    drawRoundRect(f.ink.copy(alpha = 0.1f), Offset(x - 8f, 14f), Size(22f, f.h - 28f), androidx.compose.ui.geometry.CornerRadius(11f))
-    val gap = run.cfg.gap.toFloat()
-    val bottomWorld = f.h - f.focusY + f.cam
-    val topWorld = -f.focusY + f.cam
-    val first = max(0, floor(-bottomWorld / gap).toInt())
-    val last = floor(-topWorld / gap).toInt()
-    fun level(at: Float) {
-        val y = f.sy(at)
-        if (y < 22f || y > f.h - 22f) return
-        drawLine(f.ink.copy(alpha = 0.45f), Offset(x - 4f, y), Offset(x + 6f, y), 1f)
-        label(f, "${floor(-at / 10 + 0.5f).toInt()}", x - 8f, y, 8f, f.ink.copy(alpha = 0.6f), align = 1, weight = FontWeight.SemiBold)
-    }
-    // (in a gale the levels are its rows of sails, which are further apart in a light world)
-    for (i in first..last) if (run.galeAt(-i * run.cfg.gap) == null) level(-i * gap)
-    for (g in run.gales) for (row in 1..g.rows) level(g.heightOf(row).toFloat())
-    fun mark(yy: Float, color: Color, text: String?) {
-        if (yy < 22f || yy > f.h - 22f) return
-        drawPath(Path().apply { moveTo(x + 8f, yy); lineTo(x + 14f, yy - 4f); lineTo(x + 14f, yy + 4f); close() }, color)
-        if (text != null) label(f, text, x - 10f, yy - 9f, 8f, color, align = 1, weight = FontWeight.ExtraBold)
-    }
-    mark(f.sy(-run.peak * 10), Palette.amber, "PEAK")
-    mark(f.sy(run.dangerLineY), Palette.coral, null)
-    mark(f.sy(f.c.playerY), f.ink.copy(alpha = 0.9f), null)
 }
 
 /** The warning of a hailstorm: a small caution sign and two words, above where the banners show. */

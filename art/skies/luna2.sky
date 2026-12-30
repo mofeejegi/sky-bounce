@@ -1,0 +1,26 @@
+# CRATER RIM, the second sky of the Moon. Tall spires and the broken wall of a crater in gold light, under a violet nebula.
+# (luna2_blade is luna2_near with only the long blade left: the tooth beside it reaches into its box; luna2_field is luna2_land
+# without the green that the background had bled into its pale far haze)
+air luna2_sky
+cut far       luna2_field    0  42 1536 424  key=green melt=120 max=1300 q=88
+cut wall      luna2_land     0 520 1536 489  key=green melt=90 max=1400 q=88
+cut spires_l  luna2_near     0  30  540 961  key=green melt=120 max=440
+cut spires_r  luna2_near  1006 362  530 629  key=green melt=100 max=440
+cut blade     luna2_blade  574  22  264 452  key=green
+cut wedge     luna2_near   944  61  462 292  key=green max=400
+cut tooth     luna2_near   714 378  254 302  key=green
+cut splinters luna2_near   557 711  424 216  key=green max=360
+cut veil      luna1_light  590  80  946 330  glow sides=60 max=640 q=70
+cut wave      luna1_light   60 550  900 340  glow sides=50 max=600 q=70
+
+land  far       min=780 wide=1.18 foot=-14 sink=0.03 most=80 pan=0.08 haze=0.14 mist=0.42 mistmore=0.2 misttop=120 mistdown=1
+drift wave      w=700 x=0.45 y=330 every=3300 near=0.09 a=0.42
+drift splinters w=170 x=0.92 y=420 every=2700 near=0.13 haze=0.55 sway=2 bob=5
+drift blade     w=92 x=0.05 y=1446 every=2600 near=0.17 haze=0.48 sway=3 bob=6
+land  wall      min=800 wide=1.12 foot=46 lift=30 sink=0.12 most=420 pan=0.22 mist=0.2 misttop=110 mistfoot=0 mistdown=1
+drift tooth     w=150 x=0.96 y=1110 every=3100 near=0.21 haze=0.42 sway=3 bob=7
+drift veil      w=800 x=0.6 y=2300 every=4000 near=0.16 a=0.55
+drift splinters w=300 x=0.98 y=1175 every=4400 near=0.25 haze=0.34 sway=2 bob=8
+drift wedge     w=300 x=0.0 y=2643 every=3700 near=0.29 haze=0.36 sway=2 bob=8
+right spires_r  front=1 share=0.27 w=210 wmax=360 out=56 foot=10 lift=60 sink=0.4 pan=0.42
+left  spires_l  front=1 share=0.28 w=230 wmax=370 out=66 foot=16 lift=60 sink=0.44 pan=0.46

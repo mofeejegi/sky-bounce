@@ -1,0 +1,14 @@
+glow  long    min=900 wide=1.05 top=0.2 a=0.34 haze=0.35 pulse=0.5 beat=19 sway=-14 pan=0.03 sink=0.012 most=200
+right violet  share=0.4 w=330 wmax=560 out=110 foot=-330 lift=0 a=0.7 pulse=0.45 beat=11 sway=1.6 sink=0.02 most=260 pan=0.1
+left  green   share=0.45 w=390 wmax=640 out=130 foot=-190 lift=0 a=0.75 pulse=0.4 beat=14 sway=1.3 sink=0.03 most=300 pan=0.14
+glow  long    min=1150 wide=1.45 top=-0.03 a=0.85 pulse=0.3 beat=9 sway=30 pan=0.12
+drift violet  w=300 x=0.08 y=-1000 every=3600 near=0.16 a=0.7 pulse=0.4 beat=8 sway=2
+drift green   w=280 x=0.95 y=-1900 every=4100 near=0.2 a=0.7 pulse=0.4 beat=12 sway=2
+land  rim     foot=-128 wide=1.7 min=1606 sink=0.03 most=110 pan=0.06 a=0.9
+land  far     foot=12 min=1100 sink=0.03 most=110 pan=0.08 mist=0.6 mistmore=0.2 misttop=85 mistfoot=60 mistdown=1
+right head_r  w=210 wmax=360 share=0.24 out=70 foot=-6 lift=0 haze=0.45 sink=0.09 most=380 pan=0.2
+left  tower   w=150 wmax=260 share=0.17 out=24 foot=2 lift=0 haze=0.4 sink=0.11 most=420 pan=0.24
+drift tower   w=190 x=0.98 y=-500 every=3300 near=0.2 haze=0.45
+drift tower   w=250 x=0.0 y=-1500 every=3200 near=0.28 haze=0.32
+left  head_l  front=1 share=0.38 w=320 wmax=520 out=80 foot=58 sink=0.43 pan=0.44
+right head_r  front=1 share=0.34 w=290 wmax=460 out=70 foot=66 sink=0.46 pan=0.46

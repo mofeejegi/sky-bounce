@@ -1,0 +1,18 @@
+land  dome    foot=-40 sink=0.028 most=100 pan=0.1 haze=0.32 mist=0.42 mistmore=0.2 misttop=100 mistfoot=40
+drift tower   w=130 x=0.86 y=-194 every=2700 near=0.10 haze=0.52
+drift bank    w=250 x=0.87 y=-140 every=2700 near=0.10 haze=0.35 a=0.6
+drift tower   w=105 x=0.13 y=1988 every=3000 near=0.12 haze=0.56
+drift bank    w=210 x=0.14 y=2031 every=3000 near=0.12 haze=0.35 a=0.6
+land  scarp   foot=70 min=780 sink=0.12 most=420 pan=0.24 haze=0.12 mist=0.34 misttop=140 mistfoot=0 mistdown=1
+drift island  w=290 x=0.04 y=2816 every=3400 near=0.2 haze=0.47 bob=4
+drift tower   w=320 x=0.05 y=1223 every=3000 near=0.27 haze=0.4
+drift bank    w=560 x=0.08 y=1355 every=3000 near=0.27 haze=0.3 a=0.75
+drift slabs   w=300 x=0.97 y=3281 every=7000 near=0.33 haze=0.42
+drift bank    w=640 x=0.9 y=3466 every=7000 near=0.33 haze=0.3 a=0.75
+drift cliff   w=310 x=0.07 y=2260 every=7000 near=0.32 haze=0.42
+drift bank    w=600 x=0.08 y=2479 every=7000 near=0.32 haze=0.3 a=0.75
+drift island  w=320 x=0.98 y=2829 every=7000 near=0.26 haze=0.42 bob=5
+drift stream  w=560 x=0.7 y=1551 every=2600 near=0.3 a=0.5 speed=5
+drift stream  w=430 x=0.25 y=-45 every=2300 near=0.22 a=0.4 speed=3
+right slabs   front=1 haze=0.05 share=0.3 w=250 wmax=390 out=70 foot=60 sink=0.42 pan=0.42
+left  cliff   front=1 haze=0.07 share=0.34 w=260 wmax=460 out=90 foot=130 sink=0.445 pan=0.46

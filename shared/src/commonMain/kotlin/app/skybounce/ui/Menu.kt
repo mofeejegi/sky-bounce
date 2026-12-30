@@ -78,6 +78,14 @@ import app.skybounce.game.Palette
 import app.skybounce.game.Screen
 import app.skybounce.game.Sights
 import app.skybounce.render.GameArt
+import app.skybounce.render.Shrink
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import app.skybounce.render.drawStanding
+import app.skybounce.render.GROUNDS
 import app.skybounce.platform.safeArea
 
 /** Subscribes the caller to profile changes and returns the profile. */
@@ -851,17 +859,30 @@ fun JournalScreen(controller: GameController, art: GameArt) {
         Grid(sights.size, columns, 12.dp) { i ->
             val id = sights[i]
             val seen = profile.spotted(id)
-            Finding(art.sights[id], if (seen) Sights.all[id].name else "Not spotted", if (seen) Sights.all[id].note else title(sightZone(id, controller)), seen, shadow)
+            // (what stands on a floating piece of ground is shown on it, as in the sky)
+            val standing: (@Composable () -> Unit)? = GROUNDS[id]?.let { ground ->
+                {
+                    Canvas(Modifier.size(60.dp)) {
+                        // (one shadow for the two of them: it is see-through, and would be darker where they meet)
+                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { if (!seen) colorFilter = shadow })
+                        Shrink.scale = size.width / 100f
+                        scale(Shrink.scale, Offset.Zero) { drawStanding(art, id, ground, 50f, 50f, 70f, null, null, 1f, 1f) }
+                        Shrink.scale = 0f
+                        drawContext.canvas.restore()
+                    }
+                }
+            }
+            Finding(art.sights[id], if (seen) Sights.all[id].name else "Not spotted", if (seen) Sights.all[id].note else title(sightZone(id, controller)), seen, shadow, standing)
         }
     }
 }
 
 /** One thing in the journal: its picture (a shadow until it is found), its name, and a note or where to look. */
 @Composable
-private fun Finding(picture: ImageBitmap, name: String, note: String, found: Boolean, shadow: ColorFilter) {
+private fun Finding(picture: ImageBitmap, name: String, note: String, found: Boolean, shadow: ColorFilter, drawn: (@Composable () -> Unit)? = null) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(76.dp).clip(RoundedCornerShape(20.dp)).background(if (found) Color(0x33F2A541) else PaperWell), contentAlignment = Alignment.Center) {
-            Image(picture, null, Modifier.size(60.dp), colorFilter = if (found) null else shadow)
+            if (drawn != null) drawn() else Image(picture, null, Modifier.size(60.dp), colorFilter = if (found) null else shadow)
         }
         Spacer(Modifier.height(6.dp))
         Text(name, color = if (found) Ink else Muted, fontSize = 12.sp, fontWeight = if (found) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1)

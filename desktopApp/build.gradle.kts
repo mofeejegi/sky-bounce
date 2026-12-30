@@ -43,3 +43,18 @@ tasks.register<JavaExec>("snapshots") {
     if (project.hasProperty("only")) args("only=" + project.property("only")) // e.g. -Ponly=tutorial,actions
     jvmArgs("-Djava.awt.headless=true")
 }
+// Everything needed to draw the game without Gradle, in one folder: art/preview.sh runs it (several can at once).
+tasks.register("previewKit") {
+    group = "verification"
+    description = "Puts the built game into desktopApp/build/preview, for art/preview.sh."
+    val parts = sourceSets["main"].runtimeClasspath
+    val kit = layout.buildDirectory.dir("preview")
+    inputs.files(parts)
+    outputs.dir(kit)
+    doLast {
+        val dir = kit.get().asFile.apply { deleteRecursively(); mkdirs() }
+        // (numbered, because libraries of different makers can have files of the same name; folders of classes are kept as folders)
+        val names = parts.files.filter { it.exists() }.mapIndexed { i, f -> f.copyRecursively(File(dir, "$i-${f.name}")); "$i-${f.name}" }
+        File(dir, "classpath").writeText(names.joinToString("\n"))
+    }
+}
