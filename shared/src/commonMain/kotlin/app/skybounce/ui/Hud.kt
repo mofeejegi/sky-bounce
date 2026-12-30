@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import app.skybounce.core.Profile
 import app.skybounce.core.RunSummary
 import app.skybounce.core.grouped
 import app.skybounce.game.Catalog
@@ -90,6 +93,10 @@ import app.skybounce.game.Palette
 import app.skybounce.platform.safeArea
 
 enum class HudIcon { Pause, Play, Restart, Left, Right }
+
+/** The mark of a mission that begins again with the next run. */
+@Composable
+internal fun StartsOver() = Canvas(Modifier.size(16.dp).semantics { contentDescription = "Starts over" }) { drawHudIcon(HudIcon.Restart, Muted) }
 
 private fun DrawScope.drawHudIcon(icon: HudIcon, color: Color) {
     val w = size.minDimension
@@ -321,6 +328,20 @@ private fun OverlayCard(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+/** A card whose [buttons] stay in sight at its foot: on a short screen the [content] scrolls above them, under a line that says there is more. */
+@Composable
+private fun FootedCard(buttons: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.padding(20.dp).widthIn(max = 420.dp).paper(RoundedCornerShape(28.dp))) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(start = 22.dp, end = 22.dp, top = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, content = content,
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (scroll.canScrollForward) Color(0x3323392F) else Color.Transparent))
+        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 13.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
+    }
+}
+
 /** What a card is about, on a small tab over its number. */
 @Composable
 internal fun KickerPill(text: String) {
@@ -459,19 +480,42 @@ private fun MiniCard(o: Overlay.MiniOver, controller: GameController) {
     }
 }
 
-/** What the run paid: height, stars (with the rank multiplier), finished missions, and the next ones. */
+/** How near the run came to the best it had to beat, or by how much it passed it. (A first run had none.) */
+@Composable
+private fun BestLine(s: RunSummary) {
+    if (s.bestBefore <= 0) return
+    val whose = if (s.daily) "today's best" else if (s.noBoost) "your no-boost best" else "your best"
+    Spacer(Modifier.height(12.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (s.short > 0) "${grouped(s.short)} m from $whose" else if (s.newBest) "${grouped(s.score - s.bestBefore)} m past $whose" else "Level with $whose",
+            color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+        )
+        Text("${grouped(s.bestBefore)} m", color = Muted, fontSize = 11.5.sp, maxLines = 1)
+    }
+    Spacer(Modifier.height(6.dp))
+    Box(Modifier.fillMaxWidth().height(8.dp).clip(PillShape).background(Color(0xFFE6DCC6))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(min(1f, s.score.toFloat() / s.bestBefore)).clip(PillShape).background(if (s.short > 0) Palette.amber else Leaf))
+    }
+}
+
+/** How a run ended: its height and how near that came to the best, what it paid, the way to the next world, finished missions and the next ones. */
 @Composable
 private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt) {
     val profile = controller.observedProfile()
-    OverlayCard {
+    FootedCard(buttons = {
+        BigButton("Play again", Modifier.weight(1.35f)) { controller.restart() } // (the wider of the two, so that its words fit on the smallest phone)
+        BigButton("Menu", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Menu) }
+    }) {
         KickerPill(
             when {
                 s.newBest && s.daily -> "Today's best"
                 s.newBest && s.noBoost -> "New no-boost best"
                 s.newBest -> "New personal best"
-                s.daily -> "Daily sky"
+                s.daily -> if (s.close) "Daily sky, so close!" else "Daily sky"
                 controller.scene.fiendMode == FiendMode.Caught -> "The Keeper caught you. Go again."
                 controller.scene.crushed -> "The rock landed on you. Go again."
+                s.close -> "So close!"
                 else -> "A little fall. A fresh start."
             },
         )
@@ -481,6 +525,7 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
             "${Catalog.worlds[s.world].title}${if (s.noBoost) ", no boost" else ""}, ${s.bounces} ${if (s.bounces == 1) "bounce" else "bounces"}, ${s.pickups} ${if (s.pickups == 1) "power-up" else "power-ups"}",
             color = Muted, fontSize = 12.5.sp, textAlign = TextAlign.Center,
         )
+        BestLine(s)
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().well().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -495,9 +540,13 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
                 Text("Daily streak, day ${s.streak}", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Stars("+${s.streakBonus}", art)
             }
+            if (s.missionStars > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (s.missionsCompleted.size == 1) "Mission" else "${s.missionsCompleted.size} missions", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Stars("+${s.missionStars}", art)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Banked", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Stars(grouped(s.starsBanked), art, color = Gold, size = 18.dp, fontSize = 17)
+                Text("Your stars now", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Stars(grouped(s.starsNow), art, color = Gold, size = 18.dp, fontSize = 17)
             }
         }
         // the next world: how far along the way there is, or that it is open now
@@ -525,13 +574,15 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
             for (m in s.missionsCompleted) MissionRow(m, m.target, true, art)
         }
         Spacer(Modifier.height(12.dp))
-        CardLabel(if (s.missionsCompleted.isEmpty()) "Missions" else "Next missions")
-        MissionList(profile, art)
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigButton("Play again", Modifier.weight(1f)) { controller.restart() }
-            BigButton("Menu", Modifier.weight(1f), kind = ButtonKind.Quiet) { controller.open(Screen.Menu) }
+        // (the missions that have to be done in one run begin again with the next: those that had got somewhere are marked)
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Heading(if (s.missionsCompleted.isEmpty()) "Missions" else "Next missions", 16.sp, Modifier.weight(1f))
+            if ((0 until Profile.SLOTS).any { startsOver(profile, it) }) {
+                StartsOver()
+                Text("starts over", color = Muted, fontSize = 11.5.sp, maxLines = 1)
+            }
         }
+        MissionList(profile, art, over = true)
     }
 }
 

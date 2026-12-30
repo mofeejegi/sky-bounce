@@ -278,6 +278,38 @@ class ProgressTest {
         assertEquals(1, old("best=900").worlds)
     }
 
+    @Test fun aRunIsMeasuredAgainstTheBestThereWasBeforeIt() {
+        val p = Profile()
+        fun play(score: Int, daily: Boolean = false, day: Long = 100, noBoost: Boolean = false, stars: Int = 0): RunSummary {
+            val prog = Progression(p)
+            val cfg = prog.configFor(Config(), 0, daily, day, 0, noBoost)
+            assertTrue(prog.begin(cfg, daily, day, 0))
+            val run = Run(cfg).also { it.start() }
+            run.peak = score.toDouble(); run.starCount = stars
+            return prog.end(run)!!
+        }
+        fun RunSummary.told() = listOf(bestBefore, short, if (close) 1 else 0, if (newBest) 1 else 0)
+        assertEquals(listOf(0, 0, 0, 1), play(1000).told(), "a first run has nothing to be measured against")
+        assertEquals(listOf(1000, 101, 0, 0), play(899).told(), "more than a tenth short")
+        assertEquals(listOf(1000, 100, 1, 0), play(900).told(), "a tenth short is close")
+        assertEquals(listOf(1000, 0, 0, 0), play(1000).told(), "level is neither short nor a new best")
+        assertEquals(listOf(1000, 0, 0, 1), play(1200).told(), "past it: the old best is still told")
+        // the day's sky and the no-boost mode have bests of their own
+        assertEquals(listOf(0, 0, 0, 1), play(300, daily = true).told())
+        assertEquals(listOf(300, 10, 1, 0), play(290, daily = true).told())
+        assertEquals(listOf(0, 0, 0, 1), play(300, daily = true, day = 101).told(), "a new day begins from nothing")
+        assertEquals(listOf(0, 0, 0, 1), play(500, noBoost = true).told())
+        assertEquals(listOf(500, 20, 1, 0), play(480, noBoost = true).told())
+        // every star there is, and what the finished missions put in on the way
+        val before = p.stars
+        val paid = play(100, stars = 12)
+        assertEquals(p.stars, paid.starsNow); assertEquals(before + paid.starsBanked, paid.starsNow)
+        val q = Profile(); val (prog, run) = started(q)
+        prog.onEvents(listOf(landed(perfect = true, combo = 1), landed(perfect = true, combo = 2)), run); run.starCount = 5
+        val s = assertNotNull(prog.end(run))
+        assertEquals(listOf(40, 45), listOf(s.missionStars, s.starsNow))
+    }
+
     @Test fun metresAddUpOverRunsAndOpenTheNextWorld() {
         val p = Profile()
         fun climb(score: Int, world: Int = 0, daily: Boolean = false, day: Long = 100, skip: Int = 0): RunSummary {

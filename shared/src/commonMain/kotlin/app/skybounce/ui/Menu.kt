@@ -115,9 +115,9 @@ internal fun StarBalance(stars: Int, art: GameArt) {
     ) { Stars(grouped(stars), art, size = 18.dp, fontSize = 15) }
 }
 
-/** One mission: its text, how far along it is, and what it pays. */
+/** One mission: its text, how far along it is, and what it pays. [over] marks one whose progress is gone with the next run. */
 @Composable
-internal fun MissionRow(mission: Mission, progress: Int, done: Boolean, art: GameArt) {
+internal fun MissionRow(mission: Mission, progress: Int, done: Boolean, art: GameArt, over: Boolean = false) {
     val shown = if (done) mission.target else progress.coerceIn(0, mission.target)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -125,11 +125,12 @@ internal fun MissionRow(mission: Mission, progress: Int, done: Boolean, art: Gam
                 Text(mission.title, color = Ink, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 if (done) Box(Modifier.size(16.dp).clip(CircleShape).background(Leaf), contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Tick, Color.White, 9.dp) }
-                else Text("${grouped(shown)} / ${grouped(mission.target)}", color = Muted, fontSize = 11.5.sp, maxLines = 1)
+                else if (over) StartsOver()
+                if (!done) Text("${grouped(shown)} / ${grouped(mission.target)}", color = Muted, fontSize = 11.5.sp, maxLines = 1)
             }
             Spacer(Modifier.height(6.dp))
             Box(Modifier.fillMaxWidth().height(6.dp).clip(PillShape).background(Color(0xFFE6DCC6))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(shown.toFloat() / mission.target).clip(PillShape).background(if (done) Leaf else Palette.amber))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(shown.toFloat() / mission.target).clip(PillShape).background(if (done) Leaf else if (over) Palette.amber.copy(alpha = 0.45f) else Palette.amber))
             }
         }
         Spacer(Modifier.width(14.dp))
@@ -154,9 +155,13 @@ internal fun WayTo(world: Int, profile: Profile, label: String? = null) {
     }
 }
 
+/** True for a mission that has to be done in one run, was begun and not finished: the next run begins it again. */
+internal fun startsOver(profile: Profile, slot: Int): Boolean = profile.mission(slot).kind.perRun && !profile.slotDone[slot] && profile.slotProgress[slot] > 0
+
+/** The three missions. [over] marks those that start over with the next run: at the end of one. */
 @Composable
-internal fun MissionList(profile: Profile, art: GameArt) {
-    for (s in 0 until Profile.SLOTS) MissionRow(profile.mission(s), profile.slotProgress[s], profile.slotDone[s], art)
+internal fun MissionList(profile: Profile, art: GameArt, over: Boolean = false) {
+    for (s in 0 until Profile.SLOTS) MissionRow(profile.mission(s), profile.slotProgress[s], profile.slotDone[s], art, over && startsOver(profile, s))
 }
 
 /** Sound effects and music, each on or off: on the pause card. */

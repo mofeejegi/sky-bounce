@@ -405,7 +405,18 @@ class RunSummary(
     val opened: List<Int> = emptyList(),
     /** The world the run was on its way to if that is not open yet, or -1. */
     val nextWorld: Int = -1,
-)
+    /** The best this run had to beat (the day's, the no-boost mode's or the world's own), as it was before the run; 0 if there was none. */
+    val bestBefore: Int = 0,
+    /** Every star the player has, with what this run paid. */
+    val starsNow: Int = 0,
+) {
+    /** How many metres short of the best it ended, or 0. */
+    val short: Int get() = max(0, bestBefore - score)
+    /** Within a tenth of the best, and not past it. */
+    val close: Boolean get() = !newBest && short > 0 && short * 10 <= bestBefore
+    /** What the missions finished on the way paid, there and then. */
+    val missionStars: Int get() = missionsCompleted.sumOf { it.reward }
+}
 
 /**
  * Connects runs to the [Profile]: builds each run's rules from what the player owns, follows the
@@ -570,6 +581,7 @@ class Progression(val profile: Profile) {
         val p = profile
         val score = run.score
         val mult = p.multiplier
+        val bestBefore = bestFor(world, daily, day, hard)
         var banked = jsRound(run.starCount * mult)
         add(MissionKind.TotalClimb, score, null)
 
@@ -619,6 +631,7 @@ class Progression(val profile: Profile) {
             world, finished, rankAtStart, p.rank, hard,
             opened = (1 until Profile.WORLDS).filter { p.worldUnlocked(it) && worldsAtStart and (1 shl it) == 0 },
             nextWorld = if (last + 1 < Profile.WORLDS && !p.worldUnlocked(last + 1)) last + 1 else -1,
+            bestBefore = bestBefore, starsNow = p.stars,
         )
     }
 

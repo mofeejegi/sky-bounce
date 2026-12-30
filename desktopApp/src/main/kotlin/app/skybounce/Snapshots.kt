@@ -1,5 +1,9 @@
 package app.skybounce
 
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -46,6 +50,17 @@ import org.jetbrains.skia.Surface
 import java.io.File
 
 /**
+ * Everything the scene has to do between two pictures waits here and is done on the thread that draws them, as in a real
+ * window. (Left to itself, a scene without a window works on whichever thread a picture was loaded on, which broke its
+ * layout now and then on a busy machine.)
+ */
+private class OneThread : CoroutineDispatcher() {
+    private val waiting = ConcurrentLinkedQueue<Runnable>()
+    override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+    fun catchUp() { while (true) (waiting.poll() ?: return).run() }
+}
+
+/**
  * Renders the real game screen offscreen and writes PNGs, driven by the deterministic autopilot.
  * Used to check visuals without a window: `./gradlew :desktopApp:snapshots` -> desktopApp/build/snapshots.
  */
@@ -72,13 +87,15 @@ internal class Shot(
         event = event,
         crowd = crowd,
     )
-    private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density)) {
+    private val thread = OneThread()
+    private val scene = ImageComposeScene((widthDp * density).toInt(), (heightDp * density).toInt(), Density(density), coroutineContext = thread) {
         Box(Modifier.fillMaxSize()) {
             GameScreen(controller, touchControls = touch, staged = false)
             overlay?.invoke()
         }
     }
     private var nanos = 0L
+    private fun draw(): org.jetbrains.skia.Image { thread.catchUp(); return scene.render(nanos) }
     private var step = 0
 
     /** One frame of the scripted pilot's input. */
@@ -95,7 +112,7 @@ internal class Shot(
     fun frame(auto: Boolean = true): org.jetbrains.skia.Image {
         if (auto) input()
         nanos += 16_666_667L
-        return scene.render(nanos)
+        return draw()
     }
 
     /** Advances [frames] rendered frames at 60 fps; the autopilot plays when [auto] is true. */
@@ -104,7 +121,7 @@ internal class Shot(
             if (until != null && until()) return
             if (auto) input()
             nanos += 16_666_667L
-            scene.render(nanos)
+            draw()
         }
     }
 
@@ -133,7 +150,7 @@ internal class Shot(
 
     fun save(name: String) {
         nanos += 16_666_667L
-        val image = scene.render(nanos)
+        val image = draw()
         val file = File(out, "$name.png")
         file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         println("wrote ${file.name} ${image.width}x${image.height}")
@@ -145,7 +162,7 @@ internal class Shot(
         repeat(count) { i ->
             run(every, auto)
             nanos += 16_666_667L
-            val image = scene.render(nanos)
+            val image = draw()
             val k = controller.viewScale
             val cx = controller.viewOffsetX + controller.playerX * k
             val cy = (controller.playerY - controller.scene.cam + controller.focusY) * k
@@ -184,7 +201,7 @@ internal class Shot(
         repeat(count) { i ->
             run(every)
             nanos += 16_666_667L
-            val image = scene.render(nanos)
+            val image = draw()
             val (vx, vy) = at() ?: return@repeat
             val k = controller.viewScale
             surface.canvas.drawImageRect(
@@ -203,7 +220,7 @@ internal class Shot(
         repeat(count) { i ->
             run(every - 1, auto)
             nanos += 16_666_667L
-            val image = scene.render(nanos)
+            val image = draw()
             val w = image.width / 2f; val h = image.height / 2f
             val s = surface ?: Surface.makeRasterN32Premul((w * count).toInt(), h.toInt()).also { surface = it }
             s.canvas.drawImageRect(image, Rect.makeXYWH(0f, 0f, image.width.toFloat(), image.height.toFloat()), Rect.makeXYWH(i * w, 0f, w, h))
@@ -353,6 +370,28 @@ private fun spaceShots(out: File) {
         for ((k, level) in listOf(1, 10, 100, 180, 300, 540).withIndex()) { teleport(level); run(70); save("space_${k + 2}_$level") }
         controller.open(Screen.Dash); controller.chooseDashWorld(1); run(30, auto = false); save("space_dash_menu")
         controller.playRace(1, world = 1); skip(60 * 40); save("space_dash"); close()
+    }
+}
+
+/** The card at the end of a run (-Ponly=result, or one size: result_small), on a phone, in a phone's browser, on a small phone and in a window: short of the best, near it, past it, and with everything on it that it can have. */
+private fun resultShots(out: File, only: List<String>?) {
+    for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("browser", 390, 664), Triple("small", 320, 568), Triple("wide", 1280, 720))) {
+        if (only != null && "result" !in only && "result_$name" !in only) continue
+        fun card(tag: String, level: Int, daily: Boolean = false, noBoost: Boolean = false, profile: Profile.() -> Unit) = Shot(out, w, h, touch = name != "wide", profile = { stars = 1240; profile() }).apply {
+            if (noBoost) controller.toggleNoBoost()
+            controller.play(daily); skip(420); if (!daily) teleport(level); skip(30)
+            controller.run.balloon = 0; controller.run.player.y = controller.run.dangerLineY + 60
+            skip(900, auto = false, until = { controller.overlay is Overlay.GameOver }); run(40, auto = false); save("result_${tag}_$name"); close()
+        }
+        card("1_first", 12) { climbed[0] = 0; stars = 0 }
+        // (three missions well on their way: one height and one count of stars in a run, one height over all of them)
+        fun Profile.midway() { slotIndex[0] = 45; slotIndex[1] = 46; slotIndex[2] = 44; slotProgress[2] = 3100; nextMission = 47 }
+        card("2_far", 30) { best[0] = 2140; climbed[0] = 3100; midway() }
+        card("3_close", 60) { best[0] = 731; climbed[0] = 4200; midway() }
+        card("4_past", 60) { best[0] = 480; climbed[0] = 4200 }
+        card("5_daily", 0, daily = true) { dailyDay = 20772; dailyBest = 320; streak = 3; streakDay = 20771; missionsDone = 7; worlds = 0b111111 }
+        card("6_hard", 40, noBoost = true) { best[0] = 2140; bestNoBoost[0] = 505; worlds = 0b111111 }
+        card("7_all", 60) { best[0] = 480; climbed[0] = 7900; missionsDone = 5 }
     }
 }
 
@@ -1689,6 +1728,7 @@ fun main(args: Array<String>) {
     if (only == null || "tiers" in only) tierShots(out)
     if (only == null || "noboost" in only) noBoostShots(out)
     if (only == null || "space" in only) spaceShots(out)
+    if (only == null || only.any { it.startsWith("result") }) resultShots(out, only)
     if (only == null || "stages" in only) stageShots(out)
     if (only == null || "sky" in only) skyShots(out)
     if (only != null && "speed" in only) skySpeed(out)
