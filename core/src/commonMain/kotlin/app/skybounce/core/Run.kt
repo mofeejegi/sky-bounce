@@ -1790,13 +1790,10 @@ class Run(cfg: Config = Config()) {
                 events += GameEvent.HailBroken(x, y, HailBreak.Dash, d)
             } else if (d < r.hailTouch + size && n !in hailMissed && time >= hailSafe && balloonGrace <= 0) {
                 hailBroken += n
-                // (a safety balloon takes it for her: it bursts, and she goes on as she was)
-                val pops = balloon > 0
-                if (pops) balloon-- else {
-                    stunUntil = time + r.hailStun * cfg.tempo; hailStruck = span.top
-                    if (orbitSling == null) { p.vx = 0.0; p.vy = max(0.0, p.vy) }
-                }
-                events += GameEvent.HailHit(x, y, pops)
+                // (a safety balloon she carries is not touched: it is there if she falls)
+                stunUntil = time + r.hailStun * cfg.tempo; hailStruck = span.top
+                if (orbitSling == null) { p.vx = 0.0; p.vy = max(0.0, p.vy) }
+                events += GameEvent.HailHit(x, y)
             }
         }
     }

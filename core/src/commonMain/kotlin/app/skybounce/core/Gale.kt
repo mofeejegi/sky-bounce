@@ -19,15 +19,16 @@ import kotlin.math.sqrt
  * she can make her way against it: more slowly the harder the gale.
  *
  * Where they are: in the last balloon field before each new world (never the Keeper's, see [ChaseRules]), and in
- * a long world, which is Earth, in the second balloon field of two earlier zones as well ([galeEarly]).
+ * a long world, which is Earth or Space, in the second balloon field of an earlier zone as well ([galeEarly]), where that
+ * zone has one the Keeper does not chase her through.
  */
 data class GaleRules(
     val gales: Boolean = true,
     /** The levels (of [GALE_LEVELS]) of a run's gales, in order; those after the last have the last. */
     val galeSteps: List<Int> = listOf(2, 4, 6, 8),
     /** A world with at least [galeLong] zones has a gale in these too (0 is its first), in the second balloon field. */
-    val galeEarly: List<Int> = listOf(1, 3),
-    val galeLong: Int = 5,
+    val galeEarly: List<Int> = listOf(1),
+    val galeLong: Int = 4,
     /** How fast the sails drift between gusts. */
     val galeDrift: Double = 22.0,
     /**

@@ -45,7 +45,7 @@ internal class Rehearsal(val sparing: Boolean) {
     private val moments = listOf(
         Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90), Moment(0, 308, GUST),
         Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1), Moment(0, 6, 140, steer = 1), Moment(0, 6, 170, steer = 1), Moment(0, 60, 60),
-        Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4), Moment(2, 308, GUST),
+        Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4), Moment(5, 4), Moment(3, 308, GUST),
     ).let { if (sparing) it.filter { m -> m.world == 0 && m.level < 500 } else it }
 
     val controller = GameController(MemoryStore(), guest = true)

@@ -38,7 +38,7 @@ private fun sights(out: File, only: Int?) {
     val w = 907; val h = 495; val phone = 254
     val sheet = if (only == null) Surface.makeRasterN32Premul(w + phone + 6, (h + 6) * 5) else Surface.makeRasterN32Premul((w + 6) * 2, (h + 6) * 4)
     fun paste(picture: Image, x: Float, y: Float, wide: Int) = sheet.canvas.drawImageRect(picture, Rect.makeWH(picture.width.toFloat(), picture.height.toFloat()), Rect.makeXYWH(x, y, wide.toFloat(), h.toFloat()), SamplingMode.MITCHELL, null, true)
-    fun open(world: Int, menu: Boolean) = Shot(out, if (menu) w * 2 else 390, if (menu) h * 2 else 760, touch = !menu, density = if (menu) 1f else 2f, profile = { worlds = 0b11111; this.world = world }).apply {
+    fun open(world: Int, menu: Boolean) = Shot(out, if (menu) w * 2 else 390, if (menu) h * 2 else 760, touch = !menu, density = if (menu) 1f else 2f, profile = { worlds = 0b111111; this.world = world }).apply {
         if (menu) { controller.open(Screen.Dash); controller.chooseDashWorld(world) } else { controller.play(false); run(60) }
         run(5, auto = false)
     }
@@ -46,7 +46,7 @@ private fun sights(out: File, only: Int?) {
         val shot = open(only, true)
         for (k in 0 until 8) { shot.skip(600, auto = false); shot.run(2, auto = false); paste(shot.frame(), k % 2 * (w + 6f), k / 2 * (h + 6f), w) }
         shot.close()
-    } else for (world in 0 until 5) for (menu in listOf(true, false)) {
+    } else for (world in FAR.indices) for (menu in listOf(true, false)) {
         val shot = open(world, menu); val c = shot.controller
         c.scene.sights.clear()
         FAR[world].forEachIndexed { k, id -> c.scene.sights += ActiveSight(id, c.viewWidth * (if (menu) 0.14f + 0.17f * k else 0.16f + 0.32f * k), c.viewHeight * (0.12f + 0.16f * k), 2f, 0f, 0f, 1f + k) }
@@ -59,7 +59,7 @@ private fun sights(out: File, only: Int?) {
 }
 
 /** Three of what may pass in each world's first sky (see Sights.kt): moons, craft, and what stands on ground of its own. */
-private val FAR = listOf(intArrayOf(5, 4, 5), intArrayOf(14, 13, 14), intArrayOf(16, 17, 23), intArrayOf(27, 26, 24), intArrayOf(27, 30, 29))
+private val FAR = listOf(intArrayOf(5, 4, 5), intArrayOf(8, 7, 11), intArrayOf(14, 13, 14), intArrayOf(16, 17, 23), intArrayOf(27, 26, 24), intArrayOf(27, 30, 29))
 
 /** The ghost of the best turn, close up, beside her: a turn is played for it first. */
 private fun ghost(out: File) {
@@ -95,8 +95,8 @@ private fun thing(out: File, name: String, only: Int?) {
     val across = name == "gate" || name == "ribbon"
     val wide = if (across) 900 else 390; val tall = if (across) 620 else 700
     val shots = ArrayList<Pair<String, Image>>()
-    for (world in if (only != null) listOf(only) else (0..4).toList()) {
-        val shot = Shot(out, wide, tall, touch = !across, density = density, profile = { worlds = 0b11111; this.world = world; if (name == "ribbon") best[world] = 160 })
+    for (world in if (only != null) listOf(only) else (0..5).toList()) {
+        val shot = Shot(out, wide, tall, touch = !across, density = density, profile = { worlds = 0b111111; this.world = world; if (name == "ribbon") best[world] = 160 })
         val c = shot.controller
         c.play(false)
         val run = c.run
@@ -116,10 +116,10 @@ private fun thing(out: File, name: String, only: Int?) {
             }
             "gate" -> { at((2000 / 11.5).toInt() - 3, 30); shot.run(400, until = { run.peak > 1992 }); series(20) }
             "ribbon" -> { at((160 / 11.5).toInt() - 3, 30); shot.run(400, until = { run.peak > 154 }); series(14) }
-            "stars" -> { at(((if (world == 0) 5 else 1) * 2000 / 11.5).toInt() + 20, 60); series(9) }
+            "stars" -> { at(((if (world == 0) 6 else 1) * 2000 / 11.5).toInt() + 20, 60); series(9) }
             "landing" -> { at(6, 20); shot.run(60); val before = run.bounces; shot.run(300, until = { run.bounces > before }); shot.run(5); series(4) }
             // (from the start of a spell: see drawShootingStar)
-            "shooting" -> { if (world > 0) continue; at((5 * 2000 / 11.5).toInt() + 100, 20); shot.run(500, until = { c.scene.time % 7f < 0.02f }); for (k in 0 until 6) { keep("${k * 10} frames"); shot.run(9) } }
+            "shooting" -> { if (world > 0) continue; at((6 * 2000 / 11.5).toInt() + 100, 20); shot.run(500, until = { c.scene.time % 7f < 0.02f }); for (k in 0 until 6) { keep("${k * 10} frames"); shot.run(9) } }
             "motes" -> { at(9, 60); series(20) }
             "catch" -> { run.balloon = 3; at(9, 40); series(12) }
             // (the Keeper is met in his mini-game at once; the card a turn of the Dash ends with is let settle)

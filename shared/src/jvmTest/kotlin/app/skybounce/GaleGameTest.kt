@@ -1,5 +1,6 @@
 package app.skybounce
 
+import app.skybounce.core.Profile
 import app.skybounce.core.RunStatus
 import app.skybounce.core.autopilot
 import app.skybounce.game.GameController
@@ -44,9 +45,9 @@ class GaleGameTest {
     }
 
     @Test fun itsMiniGameIsWonOnTheCloudInEveryWorld() {
-        for (world in 0..4) {
+        for (world in 0 until Profile.WORLDS) {
             val c = GameController(MemoryStore(), now = { 0L })
-            c.profile.worlds = 0b11111; c.profile.world = world
+            c.profile.worlds = 0b111111; c.profile.world = world
             c.playMini(MiniGame.Gale)
             assertEquals(world, c.run.cfg.startWorld)
             val cloud = c.run.gales.single().last
@@ -75,7 +76,7 @@ class GaleGameTest {
 
     /** The web draws a gust once behind its loading screen, so that the first real one does not stumble: there has to be one in view. */
     @Test fun aGustIsRehearsedBehindTheLoadingScreen() {
-        for (world in listOf(0, 2)) {
+        for (world in listOf(0, 1, 3)) {
             val c = GameController(MemoryStore(), guest = true)
             c.rehearse(world, 308, Rehearsal.GUST, 0)
             val g = c.run.gales.single()

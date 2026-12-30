@@ -479,6 +479,32 @@ for (const { sheet: sheetName, prefix } of BED2_SHEETS) {
   }
 }
 
+// ---- The trampolines of Space ------------------------------------------------------------------
+// The Moon's, in the colours of the station: a frame of midnight blue steel, and cream enamel on the rim of the plain one.
+/** Gives the grey of a picture the colour of [tones] (dark, middle, light), where [where] says how much. */
+function enamel(img, tones, where) {
+  const rgb = tones.map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < img.width; x++) {
+    const o = (y * img.width + x) * 4, d = img.data; if (!d[o + 3]) continue;
+    const k = where(x, y, d, o); if (k <= 0) continue;
+    const v = (0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2]) / 255, [a, b, q] = v < 0.5 ? [rgb[0], rgb[1], v * 2] : [rgb[1], rgb[2], v * 2 - 1];
+    for (let i = 0; i < 3; i++) d[o + i] += (a[i] + (b[i] - a[i]) * q - d[o + i]) * k;
+  }
+  return img;
+}
+const greyness = (d, o) => { const hi = Math.max(d[o], d[o + 1], d[o + 2]), lo = Math.min(d[o], d[o + 1], d[o + 2]); return Math.max(0, Math.min(1, (0.34 - (hi - lo) / (hi + 1)) / 0.14)); };
+if (want('trampolines') || want('beds_space')) {
+  console.log('beds_space');
+  for (const kind of ['normal', 'power', 'drift', 'rotate', 'crumble', 'blink', 'bumper', 'crumble_broken']) {
+    const img = readPng(path.join(OUT, `bed_luna_${kind}.png`)), W = img.width, mat = img.height / 2;
+    // the rim's lower edge is part of an ellipse; the frame is what is under it
+    const under = (x, y) => { const u = (x / W) * 2 - 1, edge = mat + W * (0.022 + 0.072 * Math.sqrt(Math.max(0, 1 - u * u))); return Math.max(0, Math.min(1, (y - edge) / 5 + 0.5)); };
+    enamel(img, ['0A1028', '38558E', 'DEEAF8'], (x, y, d, o) => under(x, y) * greyness(d, o));
+    if (kind === 'normal') enamel(img, ['4A3420', 'E2CFA2', 'FFFDF2'], (x, y, d, o) => (1 - under(x, y)) * greyness(d, o) * Math.min(1, Math.max(0, (Math.max(d[o], d[o + 1], d[o + 2]) - 70) / 50)));
+    save(`bed_space_${kind}`, img);
+  }
+}
+
 // ---- Pickups ------------------------------------------------------------------------
 const PICKUPS = { out: 192, names: [['pickup_spring', 'pickup_dash'], ['pickup_bubble', 'pickup_balloon']] };
 if (want('pickups') && have('pickups')) {
@@ -511,7 +537,7 @@ const ICON_SHEETS = [
   // Earth, the Moon, Jupiter ("storm") and Europa ("frost") on one sheet; Mars was painted later, on its own
   ['planets', 2, 2, 256, ['planet_earth', 'planet_moon', 'planet_storm', 'planet_frost']],
   ['planet_mars', 1, 1, 256, ['planet_mars']],
-  // One keepsake per zone, numbered by zone id (see Worlds in Model.kt): Earth 0-6, the Moon 7-9,
+  // One keepsake per zone, in the order they were made (Low Orbit's came later: keepsake_orbit): Earth and Space 0-6, the Moon 7-9,
   // Mars 10-12, Jupiter 13-15, Europa 16-18. The second sheet holds the Moon's last two, then Jupiter's
   // and Europa's; Mars's three were painted later, on a sheet of their own.
   ['keepsakes1', 2, 4, 176, [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `keepsake_${n}`)],
@@ -1179,6 +1205,32 @@ if (want('gate') && have('gate_posts')) {
   });
 }
 
+// The gate post of Space: the Moon's in cream, with brass fittings and roof, blue banners, and blue steel under it.
+if (want('gate') || want('post_space')) {
+  console.log('gate_post_space');
+  const post = readPng(path.join(OUT, 'gate_post_1.png')), H = post.height, src = Uint8ClampedArray.from(post.data);
+  const ease = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+  // (from the picture as it was: what is blue in it is a banner or a panel; the fittings are told by their height)
+  const blue = (o) => ease(0.035, 0.10, (src[o + 2] - src[o]) / (Math.max(src[o], src[o + 1], src[o + 2]) + 1));
+  const lit = (x, y) => ease(0.115, 0.135, y / H) * (1 - ease(0.205, 0.225, y / H)) * ease(0.32, 0.36, x / post.width) * (1 - ease(0.64, 0.68, x / post.width));
+  const brass = (y) => 1 - ease(0.31, 0.325, y / H) + ease(0.645, 0.66, y / H) * (1 - ease(0.80, 0.83, y / H)), under = (y) => ease(0.80, 0.83, y / H);
+  enamel(post, ['3A2F3C', 'CDB88F', 'FFFBEC'], (x, y, d, o) => 0.9 * (1 - blue(o)));
+  enamel(post, ['4E2A0C', 'C98F36', 'FFF0BE'], (x, y, d, o) => 0.9 * brass(y) * (1 - blue(o)) * (1 - lit(x, y)));
+  enamel(post, ['0E1734', '4A639A', 'E2ECFA'], (x, y, d, o) => 0.9 * under(y));
+  enamel(post, ['0E1A40', '3E63AC', 'E8F2FF'], (x, y, d, o) => 0.9 * blue(o) * (1 - under(y)));
+  save('gate_post_space', post);
+}
+
+// ---- What art/blender/orbit_sky.py and station.py made for the menus: the globe of Space, and Low Orbit's keepsake ----
+if (want('orbit')) {
+  console.log('orbit');
+  const square = (name, out, room) => {
+    const img = readPng(path.join(RAW, 'render', `${name}.png`)), b = bounds(img, 12, { x: 0, y: 0, w: img.width, h: img.height }), side = Math.round(Math.max(b.w, b.h) * room);
+    save(name, resize(crop(img, Math.round(b.x + b.w / 2 - side / 2), Math.round(b.y + b.h / 2 - side / 2), side, side), out, out));
+  };
+  square('planet_space', 256, 1.02); square('keepsake_orbit', 192, 1.06);
+}
+
 // ---- The solid things rendered with Blender ('sky'; the skies themselves are cut by sky.mjs) -----------------------------
 // The clouds and the turning stars come from Blender (art/blender/render.sh), already cut out.
 /** The steps of a turn, [cols] to a row, each [cell] pixels square, in one picture. */
@@ -1199,11 +1251,11 @@ if (want('sky')) {
   if (drawn('star_23')) save('star_turn', turnSheet('star', 24, 6, 96));
   if (drawn('bigstar_23')) save('bigstar_turn', turnSheet('bigstar', 24, 6, 128));
   // a hoop for each world (art/blender/hoop.py; drawn in Hoops.kt): the far half over the near one, and rows of pennants and lamps
-  const HOOPS = ['earth', 'moon', 'mars', 'storm', 'frost'];
-  if (drawn('hoop_frost_lamp')) {
+  const HOOPS = ['earth', 'space', 'moon', 'mars', 'storm', 'frost'];
+  if (drawn('hoop_frost_lamp') && drawn('hoop_space_lamp')) {
     HOOPS.forEach((w, i) => save(`hoop_ring_${i}`, turnSheet(`hoop_${w}`, 2, 1, 560, 180, ['back', 'front'])));
-    save('hoop_flags', turnSheet('hoop', 80, 16, 72, 72, HOOPS.flatMap((w) => Array.from({ length: 16 }, (_, k) => `${w}_flag_${String(k).padStart(2, '0')}`))));
-    save('hoop_lamps', turnSheet('hoop', 5, 5, 64, 96, HOOPS.map((w) => `${w}_lamp`)));
+    save('hoop_flags', turnSheet('hoop', 96, 16, 72, 72, HOOPS.flatMap((w) => Array.from({ length: 16 }, (_, k) => `${w}_flag_${String(k).padStart(2, '0')}`))));
+    save('hoop_lamps', turnSheet('hoop', 6, 6, 64, 96, HOOPS.map((w) => `${w}_lamp`)));
   }
   // vapour and fire (art/blender/air_*.py and fire.py; drawn in Vapour.kt)
   const steps = (n) => Array.from({ length: n }, (_, k) => String(k).padStart(2, '0'));

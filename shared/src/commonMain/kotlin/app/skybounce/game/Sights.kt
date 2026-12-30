@@ -96,11 +96,12 @@ object Sights {
     )
 
     /**
-     * The sights of each zone, by zone id (Earth 0-6, the Moon 7-9, Mars 10-12, Jupiter 13-15, Europa 16-18).
+     * The sights of each zone, by zone id (Earth 0-3, Space 4-7, the Moon 8-10, Mars 11-13, Jupiter 14-16, Europa 17-19).
      * Each zone has at least four, so that [AT_ONCE] different ones can be up together.
      */
     val zones: List<IntArray> = listOf(
-        intArrayOf(0, 1, 2, 3), intArrayOf(2, 3, 0, 1, 4), intArrayOf(4, 6, 3, 0), intArrayOf(5, 6, 7, 4), intArrayOf(7, 5, 11, 6), intArrayOf(8, 11, 9, 10), intArrayOf(9, 10, 11, 8),
+        intArrayOf(0, 1, 2, 3), intArrayOf(2, 3, 0, 1, 4), intArrayOf(4, 6, 3, 0), intArrayOf(5, 6, 7, 4),
+        intArrayOf(7, 11, 9, 10), intArrayOf(11, 8, 9, 10), intArrayOf(8, 11, 9, 10), intArrayOf(9, 10, 11, 8),
         intArrayOf(12, 13, 14, 15), intArrayOf(14, 12, 15, 13), intArrayOf(15, 14, 10, 13),
         intArrayOf(16, 17, 23, 18), intArrayOf(18, 22, 16, 21), intArrayOf(19, 20, 21, 22),
         intArrayOf(24, 28, 26, 27), intArrayOf(26, 27, 24, 31), intArrayOf(25, 31, 28, 24),

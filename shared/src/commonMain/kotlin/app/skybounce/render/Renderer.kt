@@ -480,14 +480,14 @@ internal fun DrawScope.label(
 // ---------------------------------------------------------------- background
 
 // Light per zone id (see Worlds in core): how much night, sunset warmth and open space each zone has.
-// Home sky: Lowlands, Canopy, Drift Gardens (sunset), Wild Blue and Aurora Veil (night), Moonward and
-// Starlit Deep (space). Then the Moon (space), Mars (two warm zones and its blue dusk), Jupiter (two warm
+// Earth: Lowlands, Canopy, Drift Gardens (sunset) and Wild Blue (night). Space: Aurora Veil (night), Low Orbit,
+// Moonward and Starlit Deep. Then the Moon (space), Mars (two warm zones and its blue dusk), Jupiter (two warm
 // zones, one night) and Europa (two bright, one night).
-private val ZONE_NIGHT = floatArrayOf(0f, 0f, 0f, 1f, 1f, 1f, 1f, /**/ 1f, 1f, 1f, /**/ 0f, 0f, 1f, /**/ 0f, 0f, 1f, /**/ 0f, 0f, 1f)
-private val ZONE_WARM = floatArrayOf(0f, 0f, 1f, 0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 1f, 1f, 0f, /**/ 1f, 1f, 0f, /**/ 0f, 0f, 0f)
-private val ZONE_SPACE = floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f, 1f, /**/ 1f, 1f, 1f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f)
+private val ZONE_NIGHT = floatArrayOf(0f, 0f, 0f, 1f, /**/ 1f, 1f, 1f, 1f, /**/ 1f, 1f, 1f, /**/ 0f, 0f, 1f, /**/ 0f, 0f, 1f, /**/ 0f, 0f, 1f)
+private val ZONE_WARM = floatArrayOf(0f, 0f, 1f, 0f, /**/ 0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 1f, 1f, 0f, /**/ 1f, 1f, 0f, /**/ 0f, 0f, 0f)
+private val ZONE_SPACE = floatArrayOf(0f, 0f, 0f, 0f, /**/ 0f, 1f, 1f, 1f, /**/ 1f, 1f, 1f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f)
 /** Zones that are not night but whose painting is dark where text is written on it: Jupiter's first two, under a deep teal sky. */
-private val ZONE_DEEP = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 1f, 1f, 0f, /**/ 0f, 0f, 0f)
+private val ZONE_DEEP = floatArrayOf(0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 0f, 0f, 0f, /**/ 1f, 1f, 0f, /**/ 0f, 0f, 0f)
 
 /** How dark the sky of zone [zone] is, 0 (day) to 1 (night or open space): for text laid over it outside the game view. */
 fun skyDarkness(zone: Int): Float = max(ZONE_NIGHT[zone], ZONE_SPACE[zone])
@@ -572,14 +572,14 @@ private fun DrawScope.drawClouds(f: Frame, depth: Int) {
 
 /**
  * Background life: small things adrift in the air of each zone, and the sights in the sky right now
- * (see Sights.kt), behind the trampolines and a little hazed, so they read as far away. In the two highest zones of Earth a shooting star crosses
+ * (see Sights.kt), behind the trampolines and a little hazed, so they read as far away. In the two highest zones of Space a shooting star crosses
  * now and then, and in Jupiter's Lightning Reach the clouds flicker.
  */
 private fun DrawScope.drawSights(f: Frame) {
     val scene = f.c.scene
     val zone = f.c.run.zoneIdOfSlot((f.meters / f.zoneMeters).toInt())
-    if (!scene.reducedMotion && (zone == 5 || zone == 6)) drawShootingStar(f)
-    if (!scene.reducedMotion && zone == 15) {
+    if (!scene.reducedMotion && (zone == 6 || zone == 7)) drawShootingStar(f)
+    if (!scene.reducedMotion && zone == 16) {
         val spell = (f.t / 4.3f).toInt()
         val q = (f.t - spell * 4.3f) / 0.5f
         if (q < 1f) {
@@ -882,12 +882,14 @@ internal val TAIL_TINT = listOf(Color(0xFFFFF3DC), Color(0xFFFFC27A), Color(0xFF
 
 /** The share of a meteor picture's width that is its trampoline (art/build.mjs), and which picture each world uses. */
 private const val METEOR_MAT_SHARE = 0.71f
-internal val METEOR_ART = intArrayOf(1, 0, 2, 0, 3)
+internal val METEOR_ART = intArrayOf(1, 1, 0, 2, 0, 3)
+/** Which body of the slingshot runs each world uses: Space has the spare. */
+private val SLING_ART = intArrayOf(0, 5, 1, 2, 3, 4)
 
 // ---------------------------------------------------------------- hail
 
 /** The streak behind a falling hailstone in each world. */
-private val HAIL_STREAK = listOf(Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0AE), Color(0xFFFFF2D2), Color(0xFFCBF4FA)).map { ColorFilter.tint(it, BlendMode.Modulate) }
+private val HAIL_STREAK = listOf(Color.White, Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0AE), Color(0xFFFFF2D2), Color(0xFFCBF4FA)).map { ColorFilter.tint(it, BlendMode.Modulate) }
 
 /**
  * The hail: small stones tumbling straight down, each with a short pale streak above it. They come out of the
@@ -1065,7 +1067,7 @@ private fun DrawScope.drawSlingsAndMeteors(f: Frame) {
         withTransform({ rotate((if (still) 0f else f.t * 14f) + phase * 40f, Offset(x, y)) }) {
             drawCircle(Color.White, reach, Offset(x, y), alpha = if (resting) 0.12f else if (mine) 0.5f else 0.32f, style = SLING_RING)
         }
-        sprite(f.art.slings[run.worldAt(s.level) % 5], x, y, body, rotation = if (still) 0f else sin(f.t * 0.5f + phase) * 0.08f, alpha = if (resting) 0.75f else 1f)
+        sprite(f.art.slings[SLING_ART[run.worldAt(s.level)]], x, y, body, rotation = if (still) 0f else sin(f.t * 0.5f + phase) * 0.08f, alpha = if (resting) 0.75f else 1f)
         if (!mine) continue
         val px = scene.displayX
         val py = f.sy(scene.displayY)

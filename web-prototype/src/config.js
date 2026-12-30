@@ -151,7 +151,8 @@ export const CONFIG = Object.freeze({
   zoneLengthMeters: 2000,
   // A world's rules are multipliers on the base (Earth, v0.2) physics. See WorldSpec in Model.kt.
   worlds: Object.freeze([
-    world('earth', 'EARTH', ['THE LOWLANDS', 'THE UPPER CANOPY', 'DRIFT GARDENS', 'THE WILD BLUE', 'AURORA VEIL', 'MOONWARD', 'THE STARLIT DEEP']),
+    world('earth', 'EARTH', ['THE LOWLANDS', 'THE UPPER CANOPY', 'DRIFT GARDENS', 'THE WILD BLUE']),
+    world('space', 'SPACE', ['AURORA VEIL', 'LOW ORBIT', 'MOONWARD', 'THE STARLIT DEEP'], { gravity: 0.85 }),
     world('moon', 'THE MOON', ['SEA OF QUIET', 'CRATER RIM', 'THE FAR SIDE'], { gravity: 0.73, launch: 0.92 }),
     world('mars', 'MARS', ['THE RED PLAINS', 'OLYMPUS RISE', 'BLUE SUNSET'], { gravity: 0.85, launch: 0.96, wind: 12, gust: 46 }),
     world('jupiter', 'JUPITER', ['AMBER CLOUDTOPS', 'THE GREAT RED SPOT', 'LIGHTNING REACH'], { gravity: 1.4, launch: 1.19, wind: 70, gust: 34, driftEvery: 2, driftAmp: 1.35 }),

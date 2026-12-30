@@ -23,10 +23,10 @@ fun main(args: Array<String>) {
     val sheet = Surface.makeRasterN32Premul(side * count, side * zones.size)
     sheet.canvas.clear(Color.WHITE)
     for ((row, zone) in zones.withIndex()) {
-        val world = if (zone < 7) 0 else (zone - 7) / 3 + 1
-        val place = if (zone < 7) zone else (zone - 7) % 3
+        val world = if (zone < 8) zone / 4 else (zone - 8) / 3 + 2
+        val place = if (zone < 8) zone % 4 else (zone - 8) % 3
         // (a small window at a high density: her at the size of a big tablet's, and little else to draw)
-        val shot = Shot(File(args[1]).parentFile, 300, 420, touch = false, density = density, profile = { worlds = 0b11111; this.world = world; jackets = 0b111111; scarves = 0b11111111; this.jacket = jacket; this.scarf = scarf })
+        val shot = Shot(File(args[1]).parentFile, 300, 420, touch = false, density = density, profile = { worlds = 0b111111; this.world = world; jackets = 0b111111; scarves = 0b11111111; this.jacket = jacket; this.scarf = scarf })
         val c = shot.controller
         c.play(false)
         shot.teleport((place * 2000 / 11.5).toInt() + 6)

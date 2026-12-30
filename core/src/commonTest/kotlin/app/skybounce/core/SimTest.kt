@@ -324,10 +324,12 @@ class SimTest {
         assertEquals("DRIFT GARDENS", run.zoneName(348))
         assertEquals("THE WILD BLUE", run.zoneName(522))
         assertEquals("AURORA VEIL", run.zoneName(696))
-        assertEquals("MOONWARD", run.zoneName(870))
-        assertEquals("THE STARLIT DEEP", run.zoneName(1044))
-        assertEquals("THE STARLIT DEEP", run.zoneName(1217))    // 13,995.5 m
-        assertEquals("SEA OF QUIET", run.zoneName(1218))        // past the last gate: the Moon
+        assertEquals(listOf(0, 1), listOf(695, 696).map { run.worldAt(it) }, "the fifth zone is another world: Space")
+        assertEquals("LOW ORBIT", run.zoneName(870))
+        assertEquals("MOONWARD", run.zoneName(1044))
+        assertEquals("THE STARLIT DEEP", run.zoneName(1218))
+        assertEquals("THE STARLIT DEEP", run.zoneName(1391))    // 15,996.5 m
+        assertEquals("SEA OF QUIET", run.zoneName(1392))        // past the last gate of Space: the Moon
     }
 
     // ---- timing

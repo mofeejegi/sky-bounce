@@ -500,6 +500,17 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
                 Stars(grouped(s.starsBanked), art, color = Gold, size = 18.dp, fontSize = 17)
             }
         }
+        // the next world: how far along the way there is, or that it is open now
+        val opened = s.opened.lastOrNull()
+        if (opened != null || s.nextWorld > 0) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().clip(WellShape).background(if (opened != null) Color(0x333FAE86) else PaperWell).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(art.planets[opened ?: s.nextWorld], null, Modifier.size(34.dp))
+                Spacer(Modifier.width(12.dp))
+                if (opened != null) Text("${Catalog.worlds[opened].title} is open! You can start there from now on.", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp)
+                else WayTo(s.nextWorld, profile, "To ${Catalog.worlds[s.nextWorld].title.replaceFirst("The ", "the ")}")
+            }
+        }
         if (s.rankAfter > s.rankBefore) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().clip(WellShape).background(Color(0x333FAE86)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

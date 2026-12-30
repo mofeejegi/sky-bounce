@@ -48,19 +48,28 @@ class RulesTest {
 
     @Test fun moonBouncesAreHigherAndLonger() {
         val (earthTop, earthSteps) = hop(0)
-        val (moonTop, moonSteps) = hop(1)
+        val (moonTop, moonSteps) = hop(2)
         assertTrue(moonTop > earthTop * 1.08 && moonTop < earthTop * 1.3, "apex $earthTop -> $moonTop")
         assertTrue(moonSteps > earthSteps * 1.2 && moonSteps < earthSteps * 1.35, "air time $earthSteps -> $moonSteps steps")
     }
 
+    /** Space is the one world where the weaker gravity is not evened out: the whole way through it is quicker for that. */
+    @Test fun everyBounceInSpaceCarriesHigher() {
+        val (earthTop, earthSteps) = hop(0)
+        val (spaceTop, spaceSteps) = hop(1)
+        assertEquals(listOf(0.85, 1.0), Worlds.space.let { listOf(it.gravity, it.launch) })
+        assertTrue(spaceTop > earthTop * 1.15 && spaceTop < earthTop * 1.21, "apex $earthTop -> $spaceTop")
+        assertTrue(spaceSteps > earthSteps * 1.12 && spaceSteps < earthSteps * 1.25, "air time $earthSteps -> $spaceSteps steps")
+    }
+
     @Test fun gravityChangesTheTempoNotTheReach() {
-        // launch is set against gravity so a plain bounce reaches about as high in every world (never
+        // launch is set against gravity so a plain bounce reaches about as high in every world but Space (never
         // lower than on Earth by more than a hair), and what changes is the time in the air
         val (earthTop, earthSteps) = hop(0)
-        val (_, moonSteps) = hop(1)
-        val (marsTop, marsSteps) = hop(2)
-        val (jupiterTop, jupiterSteps) = hop(3)
-        val (europaTop, europaSteps) = hop(4)
+        val (_, moonSteps) = hop(2)
+        val (marsTop, marsSteps) = hop(3)
+        val (jupiterTop, jupiterSteps) = hop(4)
+        val (europaTop, europaSteps) = hop(5)
         assertEquals(listOf(0.73, 0.85, 1.4, 0.7), listOf(Worlds.moon.gravity, Worlds.mars.gravity, Worlds.jupiter.gravity, Worlds.europa.gravity))
         assertTrue(marsTop > earthTop * 1.02 && marsTop < earthTop * 1.15, "Mars apex $earthTop -> $marsTop")
         assertTrue(marsSteps > earthSteps * 1.08 && marsSteps < earthSteps * 1.2, "Mars air time $earthSteps -> $marsSteps steps")
@@ -71,8 +80,8 @@ class RulesTest {
     }
 
     @Test fun marsIsStillThenGusty() {
-        val mars = playing(Config(startWorld = 2))
-        val jupiter = playing(Config(startWorld = 3))
+        val mars = playing(Config(startWorld = 3))
+        val jupiter = playing(Config(startWorld = 4))
         var marsPeak = 0.0; var jupiterPeak = 0.0; var marsTurns = 0; var jupiterTurns = 0
         var lastMars = 0.0; var lastJupiter = 0.0
         for (n in 0..4000) {
@@ -89,7 +98,7 @@ class RulesTest {
 
     @Test fun jupiterHasWindFromTheFirstBounce() {
         val earth = playing(); earth.time = 1.0
-        val storm = playing(Config(startWorld = 3)); storm.time = 1.0
+        val storm = playing(Config(startWorld = 4)); storm.time = 1.0
         assertEquals(0.0, earth.wind)
         assertTrue(abs(storm.wind) > 20, "wind ${storm.wind}")
         storm.time = 2.0
@@ -111,7 +120,7 @@ class RulesTest {
             return run to b
         }
         val (earth, earthBed) = land(0)
-        val (ice, iceBed) = land(4)
+        val (ice, iceBed) = land(5)
         assertEquals(0.0, earthBed.slideV)
         assertTrue(iceBed.slideV > 100, "the mat is pushed the way she was moving")
         assertTrue(ice.player.vx > earth.player.vx + 50, "ice keeps more sideways speed")
@@ -167,27 +176,27 @@ class RulesTest {
         assertEquals(100, run.starCount)
 
         val far = playing()
-        far.topLevel = 1217
-        far.only(bed(i = 1218, y = -1218 * 115.0, world = 1))
-        far.place(380.0 + 80.0, -1218 * 115.0 - 15.0, 0.0, 300.0)
+        far.topLevel = 1391
+        far.only(bed(i = 1392, y = -1392 * 115.0, world = 2))
+        far.place(380.0 + 80.0, -1392 * 115.0 - 15.0, 0.0, 300.0)
         val arrival = far.stepN(1).filterIsInstance<GameEvent.Zone>().single()
         assertTrue(arrival.newWorld)
-        assertEquals(listOf(7, 1, 300 + 150), listOf(arrival.zone, arrival.world, arrival.stars)) // six gates before it, 25 more for each
+        assertEquals(listOf(8, 2, 300 + 175), listOf(arrival.zone, arrival.world, arrival.stars)) // seven gates before it, 25 more for each
     }
 
     @Test fun theJourneyGoesRoundEveryWorld() {
-        val run = Run(Config(startWorld = 4))
+        val run = Run(Config(startWorld = 5))
         assertEquals("GLACIER SHELF", run.zoneName(0))
-        assertEquals(4, run.worldAt(0))
+        assertEquals(5, run.worldAt(0))
         assertEquals("THE LOWLANDS", run.zoneName(522)) // three ice zones of 2,000 m, then home again
         assertEquals(0, run.worldAt(522))
-        assertEquals(19, run.zoneCount)
-        // outward from Earth: the Moon, Mars, Jupiter, Europa
-        assertEquals(listOf("EARTH", "THE MOON", "MARS", "JUPITER", "EUROPA"), run.cfg.worlds.map { it.name })
-        val moon = Run(Config(startWorld = 1))
+        assertEquals(20, run.zoneCount)
+        // outward from Earth: Space, the Moon, Mars, Jupiter, Europa
+        assertEquals(listOf("EARTH", "SPACE", "THE MOON", "MARS", "JUPITER", "EUROPA"), run.cfg.worlds.map { it.name })
+        val moon = Run(Config(startWorld = 2))
         assertEquals(listOf("SEA OF QUIET", "THE RED PLAINS", "AMBER CLOUDTOPS", "GLACIER SHELF"), listOf(0, 3, 6, 9).map { moon.zoneName(moon.slotStartLevel(it)) })
         assertEquals(174, run.slotStartLevel(1))
-        assertEquals(1218, Run().slotStartLevel(7))
+        assertEquals(1392, Run().slotStartLevel(8))
     }
 
     @Test fun passingYourBestPaysOnce() {
@@ -285,7 +294,7 @@ class RulesTest {
         assertEquals(kinds(run, 1), kinds(run, 3))
         assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Hoops, SetPiece.Balloons), kinds(run, 5))
         // a world started on its own begins with the meteor shower too
-        assertEquals(kinds(run, 0), kinds(playing(Config(startWorld = 3)), 0))
+        assertEquals(kinds(run, 0), kinds(playing(Config(startWorld = 4)), 0))
         // slingshot runs are switched off for now; switched on, one takes the hoop run's place in those same zones
         val swings = playing(withSlings)
         assertEquals(listOf(SetPiece.Thermal, SetPiece.Balloons, SetPiece.Slings, SetPiece.Meteors), kinds(swings, 0))
@@ -460,14 +469,16 @@ class RulesTest {
         val quick = ArrayList<Double>()
         repeat(120 * 4) { for (e in again.hold(380.0, -second * c.gap - 40.0, 1).bounds()) if (e.to == e.from + 1) quick += again.chaseDur }
         assertTrue(again.chaseSlot == 5 && quick.size >= 2)
-        for (t in quick.take(2)) assertEquals(bounce / 1.2, t, 1e-9)
+        val g = c.gravity * Worlds.space.gravity // (his second chase of a run from Earth is in Space, where every bounce is longer, his too)
+        val bounceUp = c.launchNormal / g + sqrt(2 * (c.launchNormal * c.launchNormal / (2 * g) - c.gap) / g)
+        for (t in quick.take(2)) assertEquals(bounceUp / 1.2, t, 1e-9)
         // In the no-boost mode his pace does not grow: 15% in every chase.
         val bare = playing(Config(startLevel = second, boost = false, chase = untouchable))
         for (slot in listOf(2, 5, 8, 11, 14)) assertEquals(1.15, bare.chasePaceIn(slot), 1e-12)
         val plain = ArrayList<Double>()
         repeat(120 * 4) { for (e in bare.hold(380.0, -second * c.gap - 40.0, 1).bounds()) if (e.to == e.from + 1) plain += bare.chaseDur }
         assertTrue(bare.chaseSlot == 5 && plain.size >= 2)
-        for (t in plain.take(2)) assertEquals(bounce / 1.15, t, 1e-9)
+        for (t in plain.take(2)) assertEquals(bounceUp / 1.15, t, 1e-9)
 
         // Her pace changes nothing: when she pulls ahead he neither hurries nor leaps, a level a bound as before.
         val far = playing(Config(startLevel = first, chase = untouchable))
@@ -713,6 +724,7 @@ class RulesTest {
             for (i in cloud + 1 until cloud + gap) assertTrue(at(i).ghost && at(i).pickup == null && run.liftGapAt(i) && !run.liftTop(i), "level $i")
             val top = at(cloud + gap)
             val mine = run.lifts.filter { it.level == cloud }
+            val light = c.worlds[run.worldAt(cloud)].gravity // (the upper one is in Space, where things fall slower)
             assertTrue(run.liftTop(cloud + gap) && !run.liftGapAt(cloud + gap) && !run.liftTop(cloud + gap + 1) && !top.ghost && top.type == BedType.Normal && abs(top.x - mine[2].x) <= 260)
             // a row: launcher, trampoline, launcher, trampoline, launcher, trampoline, running toward the trampoline above;
             // every launcher is on the same side of its own trampoline, and all of it is inside the walls
@@ -723,14 +735,14 @@ class RulesTest {
                 if (k > 0) assertTrue(abs((l.padX - mine[k - 1].padX) * way - c.liftPitch) < 1e-9 && (l.padX - mine[k - 1].x) * way > mine[k - 1].w / 2 + c.liftPadWidth / 2)
                 assertTrue(l.x - l.w / 2 > 14 && l.x + l.w / 2 < c.worldWidth - 14 && l.padX - c.liftPadWidth / 2 > 14 && l.padX + c.liftPadWidth / 2 < c.worldWidth - 14)
                 // every one rises to the same height, and they all start at rest
-                assertTrue(l.gap == gap && l.t < 0 && l.h == c.liftRest && l.top == (if (gap == 8) c.lift.liftHeight else c.lift.liftHeightEarly) * c.gap && l.sink == c.liftSink)
+                assertTrue(l.gap == gap && l.t < 0 && l.h == c.liftRest && l.top == (if (gap == 8) c.lift.liftHeight else c.lift.liftHeightEarly) * c.gap && l.sink == c.liftSink * light)
             }
             // the gap is further than a boosted bounce off a launcher carries her, and a risen trampoline stays under the trampoline above
-            assertTrue(c.liftPadHeight + c.launchNormal * c.launchNormal / (2 * c.gravity) + c.rescueVy * c.rescueVy / (2 * c.gravity) < (gap - 1) * c.gap)
+            assertTrue(c.liftPadHeight + (c.launchNormal * c.launchNormal + c.rescueVy * c.rescueVy) / (2 * c.gravity * light) < (gap - 1) * c.gap)
             assertTrue(mine[2].top < gap * c.gap - 40)
         }
         // a light world's long bounces: they sink slower there
-        val moon = playing(Config(startWorld = 1))
+        val moon = playing(Config(startWorld = 2))
         for (i in c.initialBeds until 123) moon.generateBed(i)
         assertTrue(moon.lifts[0].sink < c.liftSink * 0.8)
 
@@ -920,7 +932,7 @@ class RulesTest {
         assertTrue(under.status == RunStatus.Over && under.balloon == 2 && end.any { it is GameEvent.SeesawCrushed } && end.last() is GameEvent.RunEnded)
 
         // The test pilot clears it on every world, with the boost and without, at seven and at eight levels.
-        for (boost in listOf(true, false)) for (world in 0..4) for (start in listOf(287, 635)) {
+        for (boost in listOf(true, false)) for (world in 0..5) for (start in listOf(287, 635)) {
             val climb = playing(Config(startLevel = start, startWorld = world, boost = boost))
             val gap = climb.seesaws[0].gap
             var n = 0

@@ -2,7 +2,7 @@
 
 An endless trampoline climb, and a ninety-second race up the same sky for one or two players, built with Kotlin Multiplatform and Compose Multiplatform for Android, iOS, desktop and the web, from one codebase and with no game engine.
 
-She bounces by herself; you only steer. Climb a sky of floating trampolines, land in the middle for a PERFECT, and keep going up, from Earth to the Moon, Mars, Jupiter and Europa.
+She bounces by herself; you only steer. Climb a sky of floating trampolines, land in the middle for a PERFECT, and keep going up, from Earth through Space to the Moon, Mars, Jupiter and Europa.
 
 **Play it in a browser:** <https://skybounce.app> · **Jam page:** <https://mofeejegi.itch.io/sky-bounce>
 
@@ -10,7 +10,7 @@ She bounces by herself; you only steer. Climb a sky of floating trampolines, lan
 
 I built Sky Bounce to find out how far Kotlin Multiplatform (KMP) and Compose Multiplatform (CMP) can be pushed for making a game: one simulation, one renderer and one set of menus, running on a phone, a desktop and a web page, drawn on Compose's own canvas. That question is the reason the project exists, and the rest of this README is mostly about how it went.
 
-The worlds are there because I love planetary bodies and other worlds. A run climbs outward through real places, from Earth to the Moon, Mars, Jupiter and Europa, and each one has its own gravity, air and ground.
+The worlds are there because I love planetary bodies and other worlds. A run climbs outward through real places, from Earth through Space to the Moon, Mars, Jupiter and Europa, and each one has its own gravity, air and ground.
 
 It is also an entry to [GitHub Game Off 2026](https://itch.io/jam/game-off-2026), whose theme is **SHIFT**. That is a happy coincidence. The game was not made for the jam: it was already being built, worlds and all, when I came across it, and my liking for planets happened to line up with the theme: the whole journey is a shift from one world to the next.
 
@@ -21,7 +21,7 @@ The Dash is Sky Bounce's entry to the [Cloud9 x JetBrains: Sky's The Limit hacka
 - **Ninety seconds, one sky.** Every turn is the same sky from the same trampoline, against a ninety-second clock after a count of three. The score is how high she got.
 - **Its own course.** The course has a balloon field, falling meteors, a run of hoops and the launcher puzzle. Some of its trampolines disappear and come back, and some are half as wide. Hail falls through the second meteor shower, and a hit cancels the jump, slows the player and freezes the boost and the dash for three seconds.
 - **The Keeper.** After the launchers a hunter with a net and a jetpack chases her, at most three trampolines behind. He gives up when she reaches the cloud above the next balloons, which has the seesaw on it. Most of the disappearing and small trampolines are on his stretch. If he catches her the turn ends there, and the height she reached is her score.
-- **Five worlds to choose from.** Earth, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
+- **Six worlds to choose from.** Earth, Space, the Moon, Mars, Jupiter and Europa are all open on the Dash's start screen, each with its own gravity and air, so each is a different turn.
 - **A fall costs two seconds.** Three trampolines down, the clouds carry her back to the highest one she reached and hold her there for two seconds while the clock runs.
 - **A funny game over screen.** A turn ends with a short cartoon of the place it ended in: flat under the seesaw's rock, head first in a cloud beside the launcher, sulking in the Keeper's net, frozen to the chin in the hail. There are eight of them. The height counts up and gets a word of praise (1,110 m is a great score, with confetti).
 - **A board for each world.** A turn that makes its world's top ten asks for two or three initials. The ten best in each world are kept on that machine, a turn nobody signs is left off, and a board can be cleared at the start of a day by holding a button down.
@@ -55,7 +55,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 - **Steering is the whole game.** She bounces automatically; you move her sideways in the air. Each trampoline's tilt shapes the next bounce.
 - **Perfects, a boost and a dash.** Landing in the middle is a PERFECT, and perfects in a row launch her higher. One mid-air boost per bounce catches a bad jump, and banked dashes dart her sideways.
 - **Room to recover.** A run ends when she drops five trampolines below her highest landing.
-- **Five worlds,** each with its own gravity and weather, reached by climbing past the top of the one before.
+- **Six worlds,** each with its own gravity and weather. The metres you climb in one add up over all your runs, and open the next.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, gales whose gusts fill the sails she bounces on and throw her up the sky, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that take one section of the sky at a time, with levels to beat.

@@ -188,13 +188,16 @@ class WorldSpec(
  * the order is true and the range is kept playable. Each [WorldSpec.launch] is set so that a plain
  * bounce still reaches about as high as on Earth (height goes with launch squared over gravity), so
  * the next trampoline is always in reach and gravity changes the tempo instead: light worlds are slow
- * and floaty, a heavy one is quick. Measured with the test pilot before choosing (README, "Worlds").
+ * and floaty, a heavy one is quick. Space alone keeps Earth's launch: there she bounces higher, by the
+ * owner's choice. Measured with the test pilot before choosing (README, "Worlds").
  */
 object Worlds {
     val earth = WorldSpec(
         "earth", "EARTH",
-        listOf("THE LOWLANDS", "THE UPPER CANOPY", "DRIFT GARDENS", "THE WILD BLUE", "AURORA VEIL", "MOONWARD", "THE STARLIT DEEP"),
+        listOf("THE LOWLANDS", "THE UPPER CANOPY", "DRIFT GARDENS", "THE WILD BLUE"),
     )
+    /** The way from Earth to the Moon. Weaker gravity under the same springs, so every bounce carries about 18% higher, the one world where it is not evened out. */
+    val space = WorldSpec("space", "SPACE", listOf("AURORA VEIL", "LOW ORBIT", "MOONWARD", "THE STARLIT DEEP"), gravity = 0.85)
     /** Low gravity and no air: long, floaty bounces that carry a little higher. */
     val moon = WorldSpec("moon", "THE MOON", listOf("SEA OF QUIET", "CRATER RIM", "THE FAR SIDE"), gravity = 0.73, launch = 0.92)
     /** Lighter than Earth, with thin air that is mostly still and then gusts: a quick, changeable crosswind. */
@@ -206,7 +209,7 @@ object Worlds {
     )
     /** Jupiter's ice moon. Low gravity on ice: bounces keep nearly all their sideways speed, and mats slide when you land on them. */
     val europa = WorldSpec("europa", "EUROPA", listOf("GLACIER SHELF", "CRYSTAL SPIRES", "POLAR CROWN"), gravity = 0.7, launch = 0.9, grip = 0.95, slide = 0.8)
-    val all = listOf(earth, moon, mars, jupiter, europa)
+    val all = listOf(earth, space, moon, mars, jupiter, europa)
 }
 
 /** Normalized input for one simulation step. Steer is -1..1; pointerX is a world-x drag target. */
@@ -298,8 +301,8 @@ sealed interface GameEvent {
     data class HailWarned(val level: Int, val top: Int) : GameEvent
     /** A hailstone broke at ([x], [y]), on [on], [away] from her. */
     data class HailBroken(val x: Double, val y: Double, val on: HailBreak, val away: Double) : GameEvent
-    /** A hailstone at ([x], [y]) hit her: it stunned her (see [HailRules]) or, if [popped], burst a safety balloon and did nothing else. */
-    data class HailHit(val x: Double, val y: Double, val popped: Boolean) : GameEvent
+    /** A hailstone at ([x], [y]) hit her and stunned her (see [HailRules]). */
+    data class HailHit(val x: Double, val y: Double) : GameEvent
     /** She is no longer stunned by a hailstone, at ([x], [y]): the boost and the dash have thawed. */
     data class HailThawed(val x: Double, val y: Double) : GameEvent
     /** She has come up through the storm's cloud, at level [top]. */

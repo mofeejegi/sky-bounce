@@ -56,13 +56,14 @@ internal class Light(val sun: Color, val sky: Color, val below: Color, val dim: 
 private val DAWN = Light(Color(0.56f, 0.42f, 0.14f), Color(0.12f, 0.12f, 0.16f), Color(0.22f, 0.11f, 0.05f), Color(0.42f, 0.43f, 0.56f), Color(0xFFEFD3A8))
 private val DAY = Light(Color(0.46f, 0.40f, 0.24f), Color(0.14f, 0.17f, 0.20f), Color(0.10f, 0.10f, 0.10f), Color(0.44f, 0.50f, 0.62f), Color(0xFFC4E0EA))
 
-/** By zone id ([SKY_KEYS]): Earth's seven, then three each for the Moon, Mars, Jupiter and Europa. */
+/** By zone id ([SKY_KEYS]): Earth's four and Space's four, then three each for the Moon, Mars, Jupiter and Europa. */
 private val ZONE_LIGHT = listOf(
     DAWN,
     Light(Color(0.54f, 0.42f, 0.2f), Color(0.12f, 0.17f, 0.21f), Color(0.14f, 0.11f, 0.09f), Color(0.42f, 0.48f, 0.65f), Color(0xFFDCECE8)), // canopy
     Light(Color(0.58f, 0.46f, 0.06f), Color(0.1f, 0.09f, 0.15f), Color(0.17f, 0.07f, 0.06f), Color(0.38f, 0.27f, 0.46f), Color(0xFFF0AE92)), // gardens
     Light(Color(0.66f, 0.48f, 0.22f), Color(0.05f, 0.09f, 0.2f), Color(0.1f, 0.05f, 0.09f), Color(0.1f, 0.16f, 0.4f), Color(0xFF525F97)), // wildblue
     Light(Color(0.47f, 0.36f, 0.36f), Color(0f, 0.35f, 0.2f), Color(0.16f, 0.04f, 0.18f), Color(0.06f, 0.07f, 0.29f), Color(0xFF35508E)), // aurora
+    Light(Color(0.62f, 0.47f, 0.26f), Color(0.05f, 0.16f, 0.32f), Color(0.05f, 0.05f, 0.15f), Color(0.09f, 0.14f, 0.33f), Color(0xFF2B4C84)), // orbit
     Light(Color(0.6f, 0.43f, 0.17f), Color(0.07f, 0.1f, 0.17f), Color(0.06f, 0.05f, 0.12f), Color(0.14f, 0.15f, 0.29f), Color(0xFF24394F)), // moon
     Light(Color(0.54f, 0.36f, 0.17f), Color(0.06f, 0.09f, 0.2f), Color(0.05f, 0.03f, 0.12f), Color(0.13f, 0.11f, 0.31f), Color(0xFF38264F)), // cosmos
     Light(Color(0.6f, 0.52f, 0.38f), Color(0.08f, 0.105f, 0.165f), Color(0.055f, 0.05f, 0.1f), Color(0.15f, 0.172f, 0.27f), Color(0xFF3C566E)), // luna1

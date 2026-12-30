@@ -41,7 +41,7 @@ private const val LAMP_TALL = 96f / HOOP_PIXELS
 /** The places the pennants hang, in sixteenths of the way round from the right: none at the ends, nor at the front where the lamp is. */
 private val PENNANTS_NEAR = intArrayOf(1, 2, 3, 5, 6, 7)
 private val PENNANTS_FAR = intArrayOf(9, 10, 11, 12, 13, 14, 15)
-private val LAMP_LIGHT = listOf(Color(0xFFFFC04E), Color(0xFFE6EEF2), Color(0xFFFFA63E), Color(0xFFFFD35C), Color(0xFF9FE4FF))
+private val LAMP_LIGHT = listOf(Color(0xFFFFC04E), Color(0xFF9CCBFF), Color(0xFFE6EEF2), Color(0xFFFFA63E), Color(0xFFFFD35C), Color(0xFF9FE4FF))
 
 /** The far half of every hoop in view, or the [near] one. The ring is a little wider than the reach of the hoop, so that brushing the inside of the rim still counts. */
 internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
@@ -74,7 +74,7 @@ internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
                     val round = p / 16f * 2f * PI.toFloat()
                     val sway = sin(t * 1.9f + p * 1.3f + phase) * 5f * stir
                     withTransform({ translate(cos(round) * PENNANT_X, sin(round) * PENNANT_Y + PENNANT_DROP); rotate(sway, Offset.Zero) }) {
-                        cell(art.flags, 16, 5, world * 16 + p, 0f, PENNANT / 2f, PENNANT, filter = hour)
+                        cell(art.flags, 16, 6, world * 16 + p, 0f, PENNANT / 2f, PENNANT, filter = hour)
                     }
                 }
             }
@@ -87,7 +87,7 @@ internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
                 pennants(PENNANTS_NEAR)
                 val burn = 0.85f + 0.15f * sin(t * 4.7f + phase) * sin(t * 3.1f) + 1.2f * flash
                 glow(0f, LAMP_DROP + LAMP_TALL * 0.56f, 26f, light, 0.42f * burn)
-                withTransform({ translate(0f, LAMP_DROP); rotate(sin(t * 1.5f + phase) * 6f * max(1f, stir * 0.6f), Offset.Zero) }) { cell(art.lamps, 5, 1, world, 0f, LAMP_TALL / 2f, LAMP_WIDE) }
+                withTransform({ translate(0f, LAMP_DROP); rotate(sin(t * 1.5f + phase) * 6f * max(1f, stir * 0.6f), Offset.Zero) }) { cell(art.lamps, 6, 1, world, 0f, LAMP_TALL / 2f, LAMP_WIDE) }
                 glow(0f, LAMP_DROP + LAMP_TALL * 0.56f, 9f, lerp(light, Color.White, 0.5f), 0.5f * burn)
             }
         }

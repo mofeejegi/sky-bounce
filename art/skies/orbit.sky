@@ -1,0 +1,18 @@
+# LOW ORBIT, the second sky of Space. Round the night side of the Earth, just before the sun comes up: city lights and thin cloud below, its blue
+# edge across the sky, and a space station in brass and cream going by. The sun is at the upper right, as in every sky.
+# Everything here is made with Blender: the air and the Earth by art/blender/orbit_sky.py, the station by art/blender/station.py.
+air orbit_sky
+cut earth   orbit_earth     0   0 1536 470  melt=60
+cut wheel   orbit_wheel   130 215  937 613  max=820
+cut cabin   orbit_cabin    63  86 1015 593  max=900
+cut wing    orbit_wing     91  81  947 862  max=840
+cut truss   orbit_truss    75 138 1041 393  max=820
+
+land  earth   foot=-70 min=1300 sink=0.025 most=130 pan=0.05
+drift wheel   w=330 x=0.46 y=640 every=2700 near=0.07 haze=0.12 sway=1.2 bob=5
+drift truss   w=210 x=0.86 y=1130 every=2100 near=0.12 haze=0.26 sway=2 bob=5
+drift wing    w=190 x=0.10 y=1700 every=2300 near=0.15 haze=0.24 sway=2 bob=5
+drift cabin   w=330 x=0.05 y=2300 every=3300 near=0.3 haze=0.08 sway=2 bob=8
+drift wing    w=330 x=0.98 y=3300 every=3900 near=0.34 haze=0.06 sway=2 bob=8
+right wing    front=1 share=0.38 w=330 wmax=520 out=190 foot=-40 sink=0.42 pan=0.44
+left  cabin   front=1 share=0.42 w=390 wmax=600 out=170 foot=-14 sink=0.45 pan=0.46

@@ -9,7 +9,7 @@ from mathutils import noise as mnoise, Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 OUT, WORLDS, PIECES = args[0], args[1], args[2]
 SAMPLES = int(args[3]) if len(args) > 3 else 128
-ALL = ['earth', 'moon', 'mars', 'storm', 'frost']
+ALL = ['earth', 'space', 'moon', 'mars', 'storm', 'frost']
 WORLDS = ALL if WORLDS == 'all' else WORLDS.split(',')
 PIECES = ['ring', 'flag', 'lamp'] if PIECES == 'all' else PIECES.split(',')
 
@@ -33,6 +33,8 @@ def srgb(h):
 W = {
     'earth': dict(metal=('8E4C14', 'E3A63C', 'FFE89C'), core=('B07A3C', 'EBCB8E', 'FFF3CF'), wrap=('35613F', '6B9A5C', 'B2D190'), rope=('B08648', 'EAD3A0', 'FFF6DA'),
                   gem=('2E9E55', '8EEB98', 'E9FFE2'), cloth=('357A54', 'F5E3B4', 'F5E3B4'), lamp=('FFF7D2', 'FFC04E', 'F08A1E')),
+    'space': dict(metal=('8A5A1E', 'DFAE54', 'FFF0BE'), core=('8E8474', 'EADFC6', 'FFFCF0'), wrap=('16244E', '34518E', '7E9CD2'), rope=('9A8A6C', 'E4D6B4', 'FFFCEE'),
+                  gem=('2A6AD8', '8CC4FF', 'F0F8FF'), cloth=('4C7CD0', 'FBE7B4', 'FFF2CC'), lamp=('F4FAFF', '9CCBFF', '4C86E0')),
     'moon': dict(metal=('625F5C', 'C9C6BD', 'FFFFFA'), core=('6C7278', 'B1B6B7', 'E6E9E8'), wrap=('16373A', '2F605D', '6A9B93'), rope=('85868A', 'D6D6D0', 'FFFFFF'),
                  gem=('8FA6C0', 'E3EEF8', 'FFFFFF'), cloth=('E8ECE8', '275A5C', '275A5C'), lamp=('FFFFFF', 'E6EEF2', 'A9BFD2')),
     'mars': dict(metal=('6A2A10', 'CB7430', 'FFC582'), core=('5E1E10', 'AC4527', 'E08452'), wrap=('2C1510', '5B2F20', '96593A'), rope=('8A5828', 'D59D55', 'F8D596'),
@@ -299,6 +301,7 @@ def leaf(cx, cz, ang, ln, wd):
 FLAG_W, FLAG_L = 13.0, 14.2
 CUT = {  # the cut of the pennant: half its width by how far down (in shares of its length), and how long it is from one side to the other
     'earth': (1.00, [(0, 1), (1, 0)], [(-1, 1), (1, 1)]),
+    'space': (0.95, [(0, 1), (0.62, 0.78), (1, 0.30)], [(-1, 1), (1, 1)]),
     'moon': (0.86, [(0, 1), (0.5, 1)] + [(0.5 + 0.44 * math.sin(a), math.cos(a) ** 0.9) for a in np.linspace(0.1, math.pi / 2, 14)], [(-1, 0.94), (1, 0.94)]),
     'mars': (0.92, [(0, 1), (1, 0.86)], [(-1, 0.98), (0, 0.72), (1, 0.98)]),
     'storm': (0.95, [(0, 1), (0.6, 0.60), (1, 0.40)], [(-1, 0.90), (-0.15, 0.78), (1, 1.0)]),
@@ -319,6 +322,9 @@ def cloth_picture(world):
     if world == 'earth':
         for a, n in ((90, 4.6), (32, 3.7), (148, 3.7)): paint(inside(leaf(0, -6.3, math.radians(a), n, 1.9), X, Z), mark)
         paint(off_line(X, Z, (0, -6.2), (0, -7.9)) < 0.33, mark)
+    if world == 'space':   # the planet and what goes round it
+        ox, oz = X * 0.90 + (Z + 5.8) * 0.44, (Z + 5.8) * 0.90 - X * 0.44; e = np.hypot(ox / 4.7, oz / 1.75)
+        paint((np.abs(e - 1) < 0.15) & ~((np.hypot(X, Z + 5.8) < 2.75) & (oz > 0)), mark); paint(np.hypot(X, Z + 5.8) < 2.1, mark); paint(np.hypot(X - 3.75, Z + 3.5) < 0.95, mark)
     if world == 'moon':
         paint((np.hypot(X, Z + 6.0) < 3.4) & (np.hypot(X - 1.5, Z + 5.1) > 2.9), mark); paint(np.hypot(X - 1.7, Z + 4.9) < 0.75, mark)
     if world == 'mars':
@@ -357,6 +363,7 @@ def kit(world):
     k = dict(metal=material('metal', w['metal'], 0.72 if world != 'moon' else 0.5, 0.26, 0.3, 0.22, contrast=0.8, bump=0.10, bump_scale=0.9, edge=0.75, dirt=0.85, snow=ice * 0.55))
     k['core'] = {
         'earth': lambda: material('core', w['core'], 0, 0.5, 0.25, 0.5, (0.10, 1.4, 1), True, 0.95, 0.12, 1.2, inlay=inlay_picture()),                       # painted wood, the grain along it
+        'space': lambda: material('core', w['core'], 0, 0.38, 0.5, 0.16, contrast=0.5, bump=0.06, bump_scale=0.8, edge=0.6, dirt=0.7),    # enamelled plates, like the station's hull
         'moon': lambda: material('core', w['core'], 0, 0.85, 0, 0.22, contrast=1.0, bump=0.25, bump_scale=0.8),                        # moon rock
         'mars': lambda: material('core', w['core'], 0, 0.8, 0, 0.20, contrast=1.1, bump=0.55, bump_scale=0.7, cracks=0.16),            # red rock with cracks
         'storm': lambda: material('core', w['core'], 0, 0.28, 0.6, 0.42, (0.2, 0.75, 1), True, marble=bands_picture(), edge=0.3),                # polished, banded like Jupiter
@@ -373,6 +380,11 @@ def finial(world, k, angle):
     up = COLLAR[1] + 0.5
     if world == 'earth':
         for a, n in ((90, 5.0), (35, 4.2), (145, 4.2)): place(slab('leaf', leaf(0, 0, math.radians(a), n, 2.0), 0.8, k['metal'], 0.22, -0.4), angle, 0, up)
+    if world == 'space':
+        # a tin satellite, its aerials swept to both sides
+        place(lathe('ball', [(0.7, -0.6), (0.6, 1.0)] + [(1.75 * math.cos(t), 2.5 + 1.75 * math.sin(t)) for t in np.linspace(-1.2, math.pi / 2, 14)], k['metal'], 24), angle, 0, up)
+        for sgn in (-1, 1):
+            for drop in (0.0, 1.0): place(tube('aerial', [(sgn * 1.2, 0, 2.7 - drop), (sgn * 3.3, 0, 1.75 - drop * 1.05)], np.array([0.34, 0.24]), k['metal']), angle, 0, up)
     if world == 'moon':
         tilt = lambda x, z: (x * math.cos(0.75) + (z - 2.9) * math.sin(0.75), 2.9 - x * math.sin(0.75) + (z - 2.9) * math.cos(0.75))
         o = [tilt(2.5 * math.cos(t), 2.9 + 2.5 * math.sin(t)) for t in np.linspace(math.radians(133), math.radians(407), 26)]; i = [tilt(2.0 * math.cos(t), 3.65 + 2.0 * math.sin(t)) for t in np.linspace(math.radians(392), math.radians(148), 24)]
@@ -482,15 +494,16 @@ def lamp(world, k):
         for i in range(ribs): t = i * 2 * math.pi / ribs + 0.26; tube('rib', [((r + 0.35) * math.cos(e) * math.cos(t), (r + 0.35) * math.cos(e) * math.sin(t), c + (r + 0.35) * math.sin(e)) for e in np.linspace(-0.85, 0.85, 20)], 0.40, M)
         return
     prof = {  # the glass: radius by height
-        'earth': [(3.4, bot), (4.6, bot + 6.4), (4.2, top)], 'mars': [(4.9, bot + 0.6), (4.9, bot + 5.6), (3.6, top)],
+        'earth': [(3.4, bot), (4.6, bot + 6.4), (4.2, top)], 'mars': [(4.9, bot + 0.6), (4.9, bot + 5.6), (3.6, top)], 'space': [(4.0, bot), (4.5, bot + 2.4), (4.5, bot + 7.6), (4.0, top)],
         'storm': [(2.6, bot - 0.2), (4.9, bot + 3.2), (4.9, bot + 5.0), (3.0, top)], 'frost': [(2.8, bot), (4.9, bot + 5.6), (3.9, top)]}[world]
-    sides = {'earth': 6, 'mars': 4, 'storm': 36, 'frost': 6}[world]; turn = {4: math.radians(28), 6: math.radians(12)}.get(sides, 0.0); pr = round_prof(prof, 2.2, 8) if world == 'storm' else prof
-    lathe('glass', pr, g, sides, world == 'storm', turn)
+    sides = {'earth': 6, 'space': 36, 'mars': 4, 'storm': 36, 'frost': 6}[world]; turn = {4: math.radians(28), 6: math.radians(12)}.get(sides, 0.0); pr = round_prof(prof, 2.2, 8) if world in ('storm', 'space') else prof
+    lathe('glass', pr, g, sides, world in ('storm', 'space'), turn)
     ribs = 6 if sides == 36 else sides
     for i in range(ribs): t = i * 2 * math.pi / ribs + turn; tube('rib', [((q + 0.1) * math.cos(t), (q + 0.1) * math.sin(t), z) for q, z in pr], 0.46, M)
     r1, r0 = prof[-1][0], prof[0][0]; rs = sides if sides != 36 else 48; sm = sides == 36
     roof = {'earth': [(r1 - .6, top - .2), (r1 + 1.7, top - .3), (r1 + 1.7, top + .5), (r1 - .4, top + 2.0), (1.1, top + 3.1), (.9, top + 3.8), (0, top + 4.0)],
             'mars': [(r1 - .6, top - .3), (r1 + 2.2, top - .5), (r1 + 2.2, top + .4), (1.2, top + 3.0), (1.0, top + 3.8), (0, top + 4.0)],
+            'space': [(r1 - .6, top - .3), (r1 + .9, top - .3), (r1 + .9, top + .7), (r1 - 1.0, top + 2.2), (1.2, top + 2.7), (.8, top + 3.8), (0, top + 4.0)],
             'storm': [(r1 - .6, top - .3), (r1 + 1.5, top - .4), (r1 + 1.6, top + .3), (1.9, top + 1.5), (1.0, top + 3.2), (.8, top + 3.8), (0, top + 4.0)],
             'frost': [(r1 - .6, top - .2), (r1 + 1.5, top - .3), (r1 + 1.5, top + .6), (r1 - .8, top + 2.2), (1.0, top + 3.2), (0, top + 4.0)]}[world]
     foot = [(r0 - .6, bot + .4), (r0 + 1.0, bot + .3), (r0 + 1.0, bot - .5), (1.3, bot - 1.5), (.8, bot - 1.9), (1.0, bot - 2.6), (0.55, bot - 3.6), (0, bot - 4.0)]

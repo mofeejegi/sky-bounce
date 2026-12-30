@@ -32,7 +32,7 @@ test('layout generation matches v0.2 bed-for-bed (500 beds)', () => {
   for (let i = 28; i < 500; i++) generateBed(run, i);
   const now = JSON.parse(JSON.stringify(run.platforms.map((t) => [t.i, t.base, t.y, t.w, t.baseA, t.phase, t.type, t.pickup])));
   // Positions, widths, angles, pickups and bed types all match: these 500 levels are inside the home
-  // world, which now runs to level 1,217 (other worlds have their own rules; Jupiter's mats drift more).
+  // world, which now runs to level 695 (other worlds have their own rules; Jupiter's mats drift more).
   assert.deepEqual(now, old);
 });
 
@@ -337,9 +337,11 @@ test('crosswind turns on at level 20', () => {
   assert.equal(zoneName(173), 'THE LOWLANDS');
   assert.equal(zoneName(174), 'THE UPPER CANOPY');
   assert.equal(zoneName(348), 'DRIFT GARDENS');
-  assert.equal(zoneName(1044), 'THE STARLIT DEEP');
-  assert.equal(zoneName(1217), 'THE STARLIT DEEP'); // 13,995.5 m
-  assert.equal(zoneName(1218), 'SEA OF QUIET');     // past the last gate: the Moon
+  assert.equal(zoneName(695), 'THE WILD BLUE');     // 7,992.5 m
+  assert.equal(zoneName(696), 'AURORA VEIL');       // past Earth's last gate: Space
+  assert.equal(zoneName(870), 'LOW ORBIT');
+  assert.equal(zoneName(1391), 'THE STARLIT DEEP'); // 15,996.5 m
+  assert.equal(zoneName(1392), 'SEA OF QUIET');     // past the last gate of Space: the Moon
 });
 
 // ---------------------------------------------------------------- timing
@@ -510,14 +512,14 @@ test('the launcher puzzle: three rising trampolines on the cloud of the hoop run
       if (k > 0) assert.ok(Math.abs((l.padX - mine[k - 1].padX) * way - c.liftPitch) < 1e-9 && (l.padX - mine[k - 1].x) * way > mine[k - 1].w / 2 + c.liftPadWidth / 2);
       assert.ok(l.x - l.w / 2 > 14 && l.x + l.w / 2 < c.worldWidth - 14 && l.padX - c.liftPadWidth / 2 > 14 && l.padX + c.liftPadWidth / 2 < c.worldWidth - 14);
       // every one rises to the same height, and they all start at rest
-      assert.ok(l.gap === gap && l.t < 0 && l.h === c.liftRest && l.top === (gap === 8 ? c.liftHeight : c.liftHeightEarly) * c.gap && l.sink === c.liftSink);
+      assert.ok(l.gap === gap && l.t < 0 && l.h === c.liftRest && l.top === (gap === 8 ? c.liftHeight : c.liftHeightEarly) * c.gap && l.sink === c.liftSink * (cloud === 809 ? 0.85 : 1)); // (the upper one is in Space, where things fall slower)
     });
     // the gap is further than a boosted bounce off a launcher carries her, and a risen trampoline stays under the trampoline above
-    assert.ok(c.liftPadHeight + c.launchNormal ** 2 / (2 * c.gravity) + c.rescueVy ** 2 / (2 * c.gravity) < (gap - 1) * c.gap);
+    assert.ok(c.liftPadHeight + (c.launchNormal ** 2 + c.rescueVy ** 2) / (2 * c.gravity * (cloud === 809 ? 0.85 : 1)) < (gap - 1) * c.gap);
     assert.ok(mine[2].top < gap * c.gap - 40);
   }
   // a light world's long bounces: they sink slower there
-  const moon = playing({ ...c, startWorld: 1 });
+  const moon = playing({ ...c, startWorld: 2 });
   for (let i = c.initialBeds; i < 123; i++) generateBed(moon, i);
   assert.ok(moon.lifts[0].sink < c.liftSink * 0.8);
 
@@ -600,7 +602,7 @@ test('the launcher puzzle: a trampoline that has sunk back rests and can be thro
   // The test pilot throws all three up a few seconds apart and climbs to the trampoline above, using the boost:
   // the seven levels of the low puzzles, and the eight of the high ones (here brought down to the same clouds).
   // (Not on Jupiter: the pilot cannot hold a line onto a launcher in that wind.)
-  for (const early of [c.liftEarlyMeters, 0]) for (const world of [0, 1, 2, 4]) for (const start of [113, 461]) {
+  for (const early of [c.liftEarlyMeters, 0]) for (const world of [0, 1, 2, 3, 5]) for (const start of [113, 461]) {
     const climb = playing({ ...c, startLevel: start, startWorld: world, liftEarlyMeters: early });
     const gap = liftGapOf(start, climb.cfg);
     assert.equal(gap, early > 0 ? 7 : 8);
@@ -623,7 +625,7 @@ test('the launcher puzzle: a trampoline that has sunk back rests and can be thro
   assert.ok(c.liftGapNoBoost === 6 && c.liftPadHeight + c.launchNormal ** 2 / (2 * c.gravity) < (c.liftGapNoBoost - 1) * c.gap);
   // and there the pilot climbs it without the boost (again not on Jupiter; in a run's first zone: in the second,
   // where the breeze is stronger, it does not get up Earth's inside the time)
-  for (const world of [0, 1, 2, 4]) for (const start of [113]) {
+  for (const world of [0, 1, 2, 3, 5]) for (const start of [113]) {
     const climb = playing({ ...c, startLevel: start, startWorld: world, boost: false });
     let n = 0;
     while (climb.status === 'playing' && climb.topLevel < start + c.liftGapNoBoost && n < 120 * 75) step(climb, autopilot(climb, n++), H, []);
@@ -788,7 +790,7 @@ test('the seesaw throws the rock, and the rock coming down throws her', () => {
   assert.ok(under.status === 'over' && under.balloon === 2 && end.some((e) => e.type === 'seesawCrushed') && end[end.length - 1].type === 'runEnded');
 
   // the test pilot clears it on every world, with the boost and without, at seven and at eight levels
-  for (const boost of [true, false]) for (const world of [0, 1, 2, 3, 4]) for (const start of [287, 635]) {
+  for (const boost of [true, false]) for (const world of [0, 1, 2, 3, 4, 5]) for (const start of [287, 635]) {
     const climb = playing({ ...c, startLevel: start, startWorld: world, boost });
     const gap = climb.seesaws[0].gap;
     let n = 0;
@@ -830,7 +832,8 @@ test('a fiend bounds after her like a second player and catches her by touch', (
   const again = playing({ ...untouchable, startLevel: second });
   const quick = [];
   for (let k = 0; k < 120 * 4; k++) for (const e of bounds(hold(again, 380, -second * c.gap - 40, 1))) if (e.to === e.from + 1) quick.push(again.chaseDur);
-  const bounce = c.launchNormal / c.gravity + Math.sqrt(2 * (c.launchNormal * c.launchNormal / (2 * c.gravity) - c.gap) / c.gravity);
+  const g = c.gravity * 0.85; // (his second chase of a run from Earth is in Space)
+  const bounce = c.launchNormal / g + Math.sqrt(2 * (c.launchNormal * c.launchNormal / (2 * g) - c.gap) / g);
   assert.ok(again.chaseSlot === 5 && quick.length >= 2 && quick.slice(0, 2).every((t) => Math.abs(t - bounce / 1.2) < 1e-9));
   // in the no-boost mode his pace does not grow: 15% in every chase
   [2, 5, 8, 11, 14].forEach((slot) => assert.equal(chasePaceIn(slot, { ...c, boost: false }), 1.15));

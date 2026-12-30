@@ -544,20 +544,11 @@ class Scene {
                 }
             }
             is GameEvent.HailHit -> {
-                val x = run.player.x.toFloat(); val y = run.player.y.toFloat()
                 val stone = run.worldAt(run.levelAt(e.y))
                 sparks(e.x.toFloat(), e.y.toFloat(), Color.White, 12, 280f, ParticleKind.Chip, stone)
                 vapour(e.x.toFloat(), e.y.toFloat(), 7)
-                if (e.popped) {
-                    // her balloon took it: it bursts as when it saves her from a fall, and she is not touched
-                    sparks(x, y - 50, Palette.coral, 22, 300f, ParticleKind.Scrap)
-                    ring(x, y - 50, Palette.coral, 0f, 1f, 110f, 4f)
-                    popup(x, y - 54, "BALLOON SAVE!", Palette.coral)
-                    shake = max(shake, 3f)
-                } else {
-                    knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (x >= e.x) 1f else -1f
-                    shake = max(shake, 6f); scareT = 0f
-                }
+                knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (run.player.x >= e.x) 1f else -1f
+                shake = max(shake, 6f); scareT = 0f
             }
             is GameEvent.LiftPad -> {
                 bounced(run, Under.Pad, liftKey(e.level, e.k), run.player.x, e.y)

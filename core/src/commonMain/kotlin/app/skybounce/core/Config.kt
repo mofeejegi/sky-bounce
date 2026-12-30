@@ -636,8 +636,8 @@ enum class HailBreak { Dash, Mist, Mat, Rock }
  * A stone forms as it comes out of the cloud: for the first [hailForm] below the cloud's edge it is only a ghost, and
  * goes through her.
  *
- * **A hit** is a stone within [hailTouch] of her, and its own radius ([hailSmall] to [hailBig]). It never ends a run.
- * If she carries a safety balloon the stone bursts it, and that is all: her jump goes on. With none, it stuns her.
+ * **A hit** is a stone within [hailTouch] of her, and its own radius ([hailSmall] to [hailBig]). It never ends a run:
+ * it stuns her, whether she carries a safety balloon or not. The balloon is left alone, and saves her if she falls.
  * Her jump is cancelled where she is (she stops climbing and drifting, and drops), and for [hailStun] seconds her boost
  * and her dash are frozen (neither is spent) and she is slowed: she climbs, drifts and falls at [hailSlow] of her
  * speed, along the same arcs, while the sky goes on as ever.

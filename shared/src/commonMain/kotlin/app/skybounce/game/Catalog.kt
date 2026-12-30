@@ -18,6 +18,7 @@ object Catalog {
         Keepsake("Paper lantern", "It was lit for a festival and never came down."),
         Keepsake("Brass spyglass", "For finding the next trampoline before you need it."),
         Keepsake("Aurora globe", "Shake it and the lights move."),
+        Keepsake("Tin satellite", "The first one up there. It still says beep."),
         Keepsake("Tin rocket", "A toy that got further than its owner expected."),
         Keepsake("Music box", "It plays the tune the stars hum."),
         Keepsake("Moon rock", "It glows a little when nobody is looking."),
@@ -37,11 +38,12 @@ object Catalog {
     class World(val title: String, val rule: String, val unlock: String)
 
     val worlds = listOf(
-        World("Earth", "The sky you know: seven zones, from the Lowlands to the Starlit Deep.", ""),
-        World("The Moon", "Low gravity and no air. Long, floaty bounces that carry higher.", "Climb past the Starlit Deep (14,000 m) to fly here"),
-        World("Mars", "Lighter than Earth. The thin air is still, then gusts.", "Climb 6,000 m on the Moon to fly here"),
-        World("Jupiter", "Heavy: quick, snappy bounces. Gusting crosswind, and the mats drift.", "Climb 6,000 m through Mars to fly here"),
-        World("Europa", "Jupiter's ice moon. Low gravity; mats slide when you land and you keep your speed.", "Climb 6,000 m through Jupiter to fly here"),
+        World("Earth", "The sky you know: four zones, from the Lowlands to the Wild Blue.", ""),
+        World("Space", "From the aurora to the Moon. Less gravity, so every bounce carries higher.", "Climb 8,000 m on Earth, all your runs together"),
+        World("The Moon", "Low gravity and no air. Long, floaty bounces that carry higher.", "Climb 8,000 m in Space, all your runs together"),
+        World("Mars", "Lighter than Earth. The thin air is still, then gusts.", "Climb 6,000 m on the Moon, all your runs together"),
+        World("Jupiter", "Heavy: quick, snappy bounces. Gusting crosswind, and the mats drift.", "Climb 6,000 m on Mars, all your runs together"),
+        World("Europa", "Jupiter's ice moon. Low gravity; mats slide when you land and you keep your speed.", "Climb 6,000 m on Jupiter, all your runs together"),
     )
 
     /** A scarf's ribbon colours ([front] and [back] tails, a [light] fold line) and the tint for the cowl at her neck. */

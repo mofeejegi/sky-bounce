@@ -95,7 +95,7 @@ private val MARS_DUST = Motes(Mote.Dust, 18, 30f, 46f, 3f, 1f)
 private val JOVE_MOTES = Motes(Mote.Dust, 18, 30f, 70f, -2f, 1f)
 private val ICE = Motes(Mote.Ice, 16, 16f, -5f, 12f, 1f)
 private val ZONE_MOTES: List<Motes?> = listOf(
-    SEEDS, SEEDS, SEEDS, null, null, null, null, /**/ null, null, null, /**/ MARS_DUST, MARS_DUST, MARS_DUST, /**/ JOVE_MOTES, JOVE_MOTES, JOVE_MOTES, /**/ ICE, ICE, ICE,
+    SEEDS, SEEDS, SEEDS, null, /**/ null, null, null, null, /**/ null, null, null, /**/ MARS_DUST, MARS_DUST, MARS_DUST, /**/ JOVE_MOTES, JOVE_MOTES, JOVE_MOTES, /**/ ICE, ICE, ICE,
 )
 
 /** Ice is clear, not grey: against a bright sky it is seen as light. */

@@ -689,7 +689,7 @@ private fun DrawScope.hoops(s: Stage) {
 private fun DrawScope.hail(s: Stage) {
     val loop = 3.4f; val knock = 1.6f
     val t = s.t % loop
-    val stones = s.look.world.coerceIn(0, 4) * 2
+    val stones = s.look.world * 2
     fun stone(k: Int) = s.art.hail[(stones + k % 2) % s.art.hail.size]
     // the storm behind her
     for (k in 0 until 12) {

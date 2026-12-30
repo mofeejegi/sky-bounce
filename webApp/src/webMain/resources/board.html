@@ -101,7 +101,7 @@
             window.__skyArt = "";
             var VERSION = window.__skyArt ? "?v=" + window.__skyArt : "";
             // in the order the game keeps its worlds (Catalog.worlds)
-            var WORLDS = [["Earth", "earth", "bg_lowlands"], ["The Moon", "moon", "bg_luna1"], ["Mars", "mars", "bg_mars1"], ["Jupiter", "storm", "bg_storm1"], ["Europa", "frost", "bg_frost1"]];
+            var WORLDS = [["Earth", "earth", "bg_lowlands"], ["Space", "space", "bg_orbit"], ["The Moon", "moon", "bg_luna1"], ["Mars", "mars", "bg_mars1"], ["Jupiter", "storm", "bg_storm1"], ["Europa", "frost", "bg_frost1"]];
             var MEDALS = ["#F0B94A", "#BFC8C6", "#D99A6C"];
             var QUIET = 4000;     // no word from the game for this long: its window is closed or hidden
             var LINGER = 15000;   // how long a new row stays lit, and its world stays up after a turn
@@ -114,7 +114,7 @@
 
             /** The board of world [w] from the browser's storage, under the names the game gives them (dashBoardKey). */
             function read(w) {
-                try { return parse(localStorage.getItem("skybounce-dash4-board" + (w ? "-" + w : ""))); } catch (e) { return []; }
+                try { return parse(localStorage.getItem("skybounce-dash4-board" + ["", "-5", "-1", "-2", "-3", "-4"][w])); } catch (e) { return []; }
             }
             /** "MOF:1109,KAY:982" (DashBoard.encode). Anything unreadable is left out. */
             function parse(text) {

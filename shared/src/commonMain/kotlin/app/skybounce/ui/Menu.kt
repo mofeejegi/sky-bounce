@@ -137,6 +137,23 @@ internal fun MissionRow(mission: Mission, progress: Int, done: Boolean, art: Gam
     }
 }
 
+/** How many of the metres that open [world] have been climbed in the world before it, over every run. */
+@Composable
+internal fun WayTo(world: Int, profile: Profile, label: String? = null) {
+    val length = Profile.lengthOf(world - 1)
+    val done = profile.climbed[world - 1].coerceIn(0, length)
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label ?: "So far", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("${grouped(done)} / ${grouped(length)} m", color = Muted, fontSize = 11.5.sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(PillShape).background(Color(0xFFE6DCC6))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(done.toFloat() / length).clip(PillShape).background(Leaf))
+        }
+    }
+}
+
 @Composable
 internal fun MissionList(profile: Profile, art: GameArt) {
     for (s in 0 until Profile.SLOTS) MissionRow(profile.mission(s), profile.slotProgress[s], profile.slotDone[s], art)
@@ -365,6 +382,7 @@ private fun WorldCard(controller: GameController, profile: Profile, art: GameArt
                     Spacer(Modifier.width(12.dp))
                     PriceButton(grouped(cost), profile.stars >= cost, art) { controller.chooseWorld(viewing) }
                 }
+                Box(Modifier.padding(top = 2.dp, bottom = 10.dp)) { WayTo(viewing, profile) }
             } else {
                 if (viewing == profile.world && controller.progression.maxHeadStart(viewing) > 0) HeadStart(controller, profile, art, viewing)
                 Option("No boost", "Hard: no second wind", Modifier.pressable(Role.Switch) { controller.toggleNoBoost() }.semantics { contentDescription = "No boost mode ${if (profile.noBoost) "on" else "off"}" }) {

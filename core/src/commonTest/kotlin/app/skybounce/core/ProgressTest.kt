@@ -127,16 +127,16 @@ class ProgressTest {
         val left = p.stars
         assertTrue(p.chooseScarf(0)); assertTrue(p.chooseScarf(1)) // already owned: free to switch
         assertEquals(left, p.stars)
-        assertEquals(listOf(0, 1500, 2000, 2500, 4000), Shop.worldCosts.toList())
-        assertFalse(p.chooseWorld(4)); assertEquals(0, p.world)   // 4,000 stars
-        p.stars = 1500
+        assertEquals(listOf(0, 1000, 1500, 2000, 2500, 4000), Shop.worldCosts.toList())
+        assertFalse(p.chooseWorld(5)); assertEquals(0, p.world)   // 4,000 stars
+        p.stars = 1000
         assertTrue(p.chooseWorld(1)); assertEquals(0, p.stars); assertTrue(p.worldUnlocked(1))
     }
 
     @Test fun arrivingAtAWorldUnlocksItAndKeepsakesFillTheJournal() {
         val p = Profile()
         val (prog, run) = started(p)
-        prog.onEvents(listOf(GameEvent.Zone("SEA OF QUIET", 305, 7, 1, true, 100), GameEvent.Keepsake(4, 0.0, 0.0)), run)
+        prog.onEvents(listOf(GameEvent.Zone("AURORA VEIL", 696, 4, 1, true, 100), GameEvent.Keepsake(4, 0.0, 0.0)), run)
         assertTrue(p.worldUnlocked(1)); assertFalse(p.worldUnlocked(2))
         assertEquals(1, p.keepsakeCount)
         assertEquals(1 shl 4, Progression(p).configFor(Config(), 0, false, 0, 0).keepsakesOwned)
@@ -159,8 +159,10 @@ class ProgressTest {
     @Test fun dailySkySharesASeedKeepsItsOwnBestAndBuildsAStreak() {
         assertEquals(Daily.seed(20772), Daily.seed(20772))
         assertTrue(Daily.seed(20772) != Daily.seed(20773))
-        // Earth every other day, each other world once in eight days
-        assertEquals(listOf(0, 1, 0, 2, 0, 3, 0, 4), (20776L..20783L).map { Daily.world(it) })
+        // Earth every other day, each other world once in ten days; and no day changed its world when Space came (day 20817, 30 December 2026)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), (20816L..20825L).filter { it % 2 == 1L }.map { Daily.world(it) }.plus(0).sorted())
+        assertTrue((20816L..20826L step 2).all { Daily.world(it) == 0 })
+        assertEquals(listOf(2, 3, 4, 5, 1), (20817L..20825L step 2).map { Daily.world(it) }, "the Moon, Mars, Jupiter and Europa as before, then Space")
         assertEquals("15 Nov 2026", Daily.label(20772))
         assertEquals("29 Feb 2024", Daily.label(19782))
         assertEquals("1 Jan 1970", Daily.label(0))
@@ -193,7 +195,7 @@ class ProgressTest {
             val s = prog.end(run)!!
             assertEquals(score == 300 || score == 800 || score == 450, s.newBest)
         }
-        assertEquals(listOf(450, 800, 0, 0, 0), p.best.toList())
+        assertEquals(listOf(450, 800, 0, 0, 0, 0), p.best.toList())
         assertEquals(listOf(800, 450, 300, 200), p.scores.map { it.score })
         repeat(20) { p.addScore(ScoreEntry(1000 + it, 0, 0, false)) }
         assertEquals(10, p.scores.size)
@@ -208,7 +210,7 @@ class ProgressTest {
         p.slotIndex[1] = 9; p.slotProgress[1] = 4; p.slotDone[2] = true
         p.upgrades[Upgrade.Magnet.ordinal] = 2; p.scarves = 0b101; p.scarf = 2; p.jackets = 0b11; p.jacket = 1
         p.keepsakes = 0b1001; p.worlds = 0b11; p.world = 1; p.dailyDay = 20772; p.dailyBest = 55; p.streak = 3; p.bestStreak = 4; p.streakDay = 20772
-        p.addScore(ScoreEntry(900, 1, 20772, true)); p.addScore(ScoreEntry(40, 0, 20770, false))
+        p.addScore(ScoreEntry(900, 1, 20772, true)); p.addScore(ScoreEntry(40, 0, 20770, false)); p.climbed[1] = 4321
         // a mini-game's best time: the first one, then only a quicker one, kept apart for the no-boost mode
         assertEquals(listOf(true, false, true, true, false, false), listOf(p.miniTime(0, 2142, false), p.miniTime(0, 2500, false), p.miniTime(0, 1980, false), p.miniTime(0, 3100, true), p.miniTime(0, 0, false), p.miniTime(99, 500, false)))
         // and the highest level: only a higher one counts
@@ -228,7 +230,7 @@ class ProgressTest {
         assertEquals(listOf(-1, -1, -1), listOf(Profile(), Profile.decode("stars=5"), Profile.decode("lessMotion=7")).map { it.lessMotion })
         for (chosen in 0..1) assertEquals(chosen, Profile.decode(Profile().also { it.lessMotion = chosen }.encode()).lessMotion)
         assertEquals(listOf(1234, 77, 3, 3, 2, 1, 55), listOf(q.stars, q.best[2], q.furthest[1], q.rank, q.scarf, q.jacket, q.dailyBest))
-        assertTrue(q.scores[0].daily && q.scores[0].score == 900)
+        assertTrue(q.scores[0].daily && q.scores[0].score == 900); assertEquals(4321, q.climbed[1])
 
         for (bad in listOf(null, "", "nonsense", "stars=abc\nscarf=99\nworld=3\nupgrades=9,9,9,9\nscores=x:y,1:2", "=\n==\nbest=1,2,3,4,5,6")) {
             val r = Profile.decode(bad)
@@ -239,19 +241,66 @@ class ProgressTest {
 
     @Test fun aSaveFromBeforeMarsKeepsEverythingInItsPlace() {
         // version 1 had four worlds: Earth, the Moon, Jupiter (index 2), Europa (index 3), and 16 zones
+        // (and none of them had Space, which is index 1 now)
         val old = "v=1\nstars=900\nbest=5000,1200,640,90\nbestNoBoost=400,0,33,7\nfurthest=6,2,1,0\n" +
             "worlds=${0b1101}\nworld=3\nkeepsakes=${(1 shl 2) or (1 shl 9) or (1 shl 10) or (1 shl 15)}\n" +
             "scores=640:2:20770:0:0,90:3:20771:1:1,1200:1:20772:0:0"
         val p = Profile.decode(old)
-        assertEquals(listOf(5000, 1200, 0, 640, 90), p.best.toList())
-        assertEquals(listOf(400, 0, 0, 33, 7), p.bestNoBoost.toList())
-        assertEquals(listOf(6, 2, 0, 1, 0), p.furthest.toList())
-        assertEquals(listOf(true, false, false, true, true), (0 until Profile.WORLDS).map { p.worldUnlocked(it) }) // Mars starts locked
-        assertEquals(4, p.world) // she was on Europa and still is
-        assertEquals(listOf(2, 9, 13, 18), (0 until 31).filter { p.owns(p.keepsakes, it) }) // Jupiter's and Europa's zones are three further on
-        assertEquals(listOf(1 to 1200, 3 to 640, 4 to 90), p.scores.map { it.world to it.score })
-        // saved again it is version 2, and reading that back moves nothing a second time
-        assertTrue(p.encode().startsWith("v=2\n"))
+        assertEquals(listOf(5000, 0, 1200, 0, 640, 90), p.best.toList())
+        assertEquals(listOf(400, 0, 0, 0, 33, 7), p.bestNoBoost.toList())
+        assertEquals(listOf(6, 0, 2, 0, 1, 0), p.furthest.toList())
+        assertEquals(listOf(true, true, false, false, true, true), (0 until Profile.WORLDS).map { p.worldUnlocked(it) }) // the Moon and Mars are locked, Space is open to anyone who has been beyond it
+        assertEquals(5, p.world) // she was on Europa and still is
+        assertEquals(listOf(2, 10, 14, 19), (0 until 31).filter { p.owns(p.keepsakes, it) }) // the Moon's last zone is one further on, Jupiter's and Europa's four
+        assertEquals(listOf(2 to 1200, 4 to 640, 5 to 90), p.scores.map { it.world to it.score })
+        // saved again it is version 3, and reading that back moves nothing a second time
+        assertTrue(p.encode().startsWith("v=3\n"))
+        assertEquals(p.encode(), Profile.decode(p.encode()).encode())
+    }
+
+    @Test fun aSaveFromBeforeSpaceKeepsEverythingInItsPlace() {
+        // version 2 had five worlds and 19 zones: Earth's seven, then three each for the Moon, Mars, Jupiter and Europa
+        fun old(vararg lines: String) = Profile.decode((listOf("v=2") + lines).joinToString("\n"))
+        val p = old("best=9100,1200,70,640,90", "furthest=4,2,0,1,0", "worlds=${0b11011}", "world=1", "totalClimb=40000",
+            "keepsakes=${(1 shl 0) or (1 shl 4) or (1 shl 5) or (1 shl 6) or (1 shl 7) or (1 shl 18)}", "scores=9100:0:20770:0:0,1200:1:20772:0:0")
+        assertEquals(listOf(9100, 0, 1200, 70, 640, 90), p.best.toList())
+        assertEquals(listOf(4, 0, 2, 0, 1, 0), p.furthest.toList())
+        assertEquals(listOf(true, true, true, false, true, true), (0 until Profile.WORLDS).map { p.worldUnlocked(it) })
+        assertEquals(2, p.world, "she was on the Moon and still is")
+        assertEquals(listOf(0, 4, 6, 7, 8, 19), (0 until 31).filter { p.owns(p.keepsakes, it) }, "Aurora Veil's stays, Moonward's and the ones after it are one further on, and Low Orbit's is still to be found")
+        assertEquals(listOf(0 to 9100, 2 to 1200), p.scores.map { it.world to it.score })
+        assertEquals(p.encode(), Profile.decode(p.encode()).encode(), "nothing moves a second time")
+        // Space is open to whoever has been up there in a run of any kind, or has climbed that far over all their runs
+        assertFalse(old("best=7999", "furthest=3", "totalClimb=7999").worldUnlocked(1))
+        assertTrue(old("best=8000", "furthest=3").worldUnlocked(1))
+        assertTrue(old("best=200", "furthest=4").worldUnlocked(1), "(in the daily sky)")
+        assertTrue(old("best=900", "totalClimb=8100").let { it.worldUnlocked(1) && it.climbed[0] == 8100 && !it.worldUnlocked(2) })
+        assertEquals(1, old("best=900").worlds)
+    }
+
+    @Test fun metresAddUpOverRunsAndOpenTheNextWorld() {
+        val p = Profile()
+        fun climb(score: Int, world: Int = 0, daily: Boolean = false, day: Long = 100, skip: Int = 0): RunSummary {
+            p.furthest[world] = maxOf(p.furthest[world], skip); p.stars += 1000
+            val prog = Progression(p); val cfg = prog.configFor(Config(), world, daily, day, skip)
+            assertTrue(prog.begin(cfg, daily, day, skip)); val run = Run(cfg); run.start(); run.peak = score.toDouble()
+            return prog.end(run)!!
+        }
+        assertEquals(listOf(8000, 8000, 6000, 6000, 6000, 6000), (0 until Profile.WORLDS).map { Profile.lengthOf(it) })
+        assertEquals(1, climb(3000).nextWorld)
+        climb(2500, daily = true, day = 20818) // (Earth's day)
+        assertEquals(5500, p.climbed[0]); assertFalse(p.worldUnlocked(1))
+        assertTrue(climb(2499).opened.isEmpty()); assertFalse(p.worldUnlocked(1), "a metre short")
+        val opens = climb(1)
+        assertEquals(listOf(1), opens.opened); assertEquals(-1, opens.nextWorld); assertTrue(p.worldUnlocked(1)); assertFalse(p.worldUnlocked(2))
+        assertTrue(climb(700).opened.isEmpty(), "only the first time")
+        // a run counts for each world it goes through, and what a head start skips does not count
+        p.climbed.fill(0)
+        assertEquals(2, climb(8500).nextWorld); assertEquals(listOf(8000, 500), p.climbed.take(2))
+        climb(7000, skip = 3); assertEquals(8000 + 997, p.climbed[0]) // (the first trampoline of the fourth zone is at 6,003 m)
+        climb(6500, world = 1); assertEquals(7000, p.climbed[1])
+        assertEquals(listOf(2), climb(1000, world = 1).opened)
+        // what is open stays open, and all of it is saved
         assertEquals(p.encode(), Profile.decode(p.encode()).encode())
     }
 

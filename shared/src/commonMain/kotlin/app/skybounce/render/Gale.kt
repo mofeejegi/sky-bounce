@@ -47,9 +47,10 @@ private fun washed(to: Color, grey: Float): ColorFilter {
     return ColorFilter.colorMatrix(ColorMatrix(row(to.red, 1f, 0f, 0f) + row(to.green, 0f, 1f, 0f) + row(to.blue, 0f, 0f, 1f) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
 }
 
-/** By world: cloud and leaves on Earth, sunlight on silver sails on the Moon, red dust on Mars, amber cloud on Jupiter, ice on Europa. */
+/** By world: cloud and leaves on Earth, starlight on cream sails in Space, sunlight on silver sails on the Moon, red dust on Mars, amber cloud on Jupiter, ice on Europa. */
 private val GALES = listOf(
     GaleLook(null, null, null, washed(Color(0xFFC0CCF0), 0.3f), Color(0xFF16263A), listOf(Color(0xFFC98B3A), Color(0xFF7D8F4A), Color(0xFFA5562E), Color(0xFFD9B45C)), leaves = true),
+    GaleLook(washed(Color(0xFFFFF6E2), 0.6f), Color(0xFF3F6FB4), null, washed(Color(0xFFB9CBF6), 0.5f), Color(0xFF070D26), listOf(Color(0xFFFFF3CF), Color(0xFFBFDCFF))),
     GaleLook(washed(Color(0xFFF4F7FF), 0.85f), Color(0xFF7C8CC0), null, washed(Color(0xFFFFE9BE), 0.8f), Color(0xFF05070F), listOf(Color(0xFFFFF3CF), Color(0xFFFFE09A))),
     GaleLook(washed(Color(0xFFFFEBDC), 0.15f), Color(0xFFC4583A), washed(Color(0xFFF2A375), 0.75f), washed(Color(0xFFD0A6B0), 0.75f), Color(0xFF45180E), listOf(Color(0xFFE79A66), Color(0xFFC46A3C), Color(0xFFF5C79A))),
     GaleLook(washed(Color(0xFFFFEFC8), 0.1f), Color(0xFFC98A34), washed(Color(0xFFFFD293), 0.7f), washed(Color(0xFFDCC2B4), 0.6f), Color(0xFF0C2126), listOf(Color(0xFFFFD99A), Color(0xFFE8A850))),
@@ -222,7 +223,7 @@ private const val BREEZE_FULL = 60f
 private const val BREEZE_APART = 1050f
 private const val BREEZE_HALF = 560f
 /** The shade under a streamer by day, in each world. */
-private val SHADES = listOf(Color(0xFF4E7C86), Color(0xFF39435C), Color(0xFF8E3E22), Color(0xFF8A4A3C), Color(0xFF4C8DA6)).map { ColorFilter.tint(it, BlendMode.Modulate) }
+private val SHADES = listOf(Color(0xFF4E7C86), Color(0xFF35466E), Color(0xFF39435C), Color(0xFF8E3E22), Color(0xFF8A4A3C), Color(0xFF4C8DA6)).map { ColorFilter.tint(it, BlendMode.Modulate) }
 
 /** One sail: sagging, or round with wind; pressed in under her feet; then torn, and blown away. */
 private fun DrawScope.drawSail(f: Frame, g: Gale, s: Sail, dir: Int, look: GaleLook, t: Double, w: Float) {
@@ -277,7 +278,7 @@ private fun DrawScope.drawLoose(f: Frame, g: Gale, look: GaleLook) {
     val air = f.c.scene.air
     if (air.dark <= 0f || f.c.scene.reducedMotion) return
     val leaves = look.leaves && f.space < 0.5f
-    val colors = if (look.leaves && !leaves) GALES[1].loose else look.loose
+    val colors = if (look.leaves && !leaves) GALES[2].loose else look.loose
     for (i in air.x.indices) {
         val y = f.sy(air.y[i])
         if (y < -20f || y > f.h + 20f || !g.holds(air.y[i].toDouble())) continue

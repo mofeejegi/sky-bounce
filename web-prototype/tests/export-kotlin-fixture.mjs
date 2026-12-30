@@ -44,11 +44,14 @@ function trace(cfg, seconds) {
 // name, config overrides, seconds. The first is the home world (also the bridge to v0.2).
 const TRACES = [
   ['earth', {}, 90],
-  ['moon', { startWorld: 1 }, 45],
-  ['mars', { startWorld: 2 }, 45],
-  ['jupiter', { startWorld: 3 }, 45],
-  ['europa', { startWorld: 4 }, 45],
-  // a head start near the top of the home world, with upgrades and a best to pass: crosses into the Moon
+  ['space', { startWorld: 1 }, 45],
+  ['moon', { startWorld: 2 }, 45],
+  ['mars', { startWorld: 3 }, 45],
+  ['jupiter', { startWorld: 4 }, 45],
+  ['europa', { startWorld: 5 }, 45],
+  // a head start near the top of the home world, with upgrades and a best to pass: crosses into Space
+  ['arrival', { startLevel: 680, dashCap: 5, starRadius: 60, bestToBeat: 7950, seed: 2, keepsakesOwned: 1 << 4 }, 45],
+  // and in the last zone of Space
   ['headStart', { startLevel: 1210, dashCap: 5, starRadius: 60, bestToBeat: 13930, keepsakesOwned: 1 << 7 }, 45],
   // a head start just below the first balloon field: balloons, cushions and their stars
   ['balloons', { startLevel: 44 }, 75],

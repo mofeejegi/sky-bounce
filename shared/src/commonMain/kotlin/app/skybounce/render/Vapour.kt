@@ -107,20 +107,20 @@ internal fun DrawScope.drawTail(f: Frame, kind: Int, width: Float, push: Float, 
     val fire = METEOR_FIRE[kind]
     // it is never the same length twice running: a flame in such a wind cracks like a flag
     val lash = push * (1f + 0.07f * sin(f.t * 31f + seed) + 0.05f * sin(f.t * 47f + seed * 1.7f))
-    glow(0f, -width * 0.1f, width * 1.05f, BOW[kind], 0.5f * BOW_LIGHT[kind] * alpha)
+    glow(0f, -width * 0.1f, width * 0.95f, BOW[kind], 0.28f * BOW_LIGHT[kind] * alpha)
     // two streams, one long and thin behind the other, at paces that do not meet: so no loop is seen to come round
     val wide = width * TAIL_WIDE
     fun part(w: Float, long: Float, at: Float, a: Float, flip: Boolean) { val tall = w * 2f * long; stream(sheet, 6, 2, at, 0f, -tall * TAIL_FOOT, w, tall, a, fire, flip) }
-    part(wide * 0.8f, 1.45f * lash, f.t * 3.7f + seed * 0.61f, 0.6f * alpha, true)
-    part(wide, 0.94f + 0.1f * lash, f.t * 2.8f + seed * 0.37f, alpha, false)
+    part(wide * 0.8f, 1.2f * lash, f.t * 3.7f + seed * 0.61f, 0.3f * alpha, true)
+    part(wide, 0.86f + 0.1f * lash, f.t * 2.8f + seed * 0.37f, 0.58f * alpha, false)
     // sparks torn off its shoulders: too fast to be dots
     val color = TAIL_SPARK[kind]
-    for (k in 0 until if (kind == 1) 14 else 8) {
+    for (k in 0 until if (kind == 1) 9 else 6) {
         val q = wrap(f.t * (1.7f + 0.23f * (k % 5)) + k * 0.618f + seed * 0.013f, 1f)
         val side = sin(k * 2.4f + seed)
         val x = side * width * (0.54f - 0.1f * q + 0.14f * sin(k * 5.1f + seed))
         val y = width * (0.2f - q * (1.5f + 0.9f * q) * push)
-        streak(x, y, -side * 0.07f, -1f, 7f + 14f * q, 2.6f - 1.2f * q, color, min(1f, 6f * q) * min(1f, (1f - q) * 2f) * alpha)
+        streak(x, y, -side * 0.07f, -1f, 7f + 14f * q, 2.6f - 1.2f * q, color, 0.75f * min(1f, 6f * q) * min(1f, (1f - q) * 2f) * alpha)
     }
 }
 
@@ -129,11 +129,11 @@ internal fun DrawScope.drawBow(f: Frame, kind: Int, width: Float, seed: Float, a
     val beat = 0.85f + 0.15f * sin(f.t * 39f + seed)
     withTransform({ translate(0f, width * 0.43f); scale(1f, 0.42f, Offset.Zero) }) { glow(0f, 0f, width * 0.52f, BOW[kind], BOW_LIGHT[kind] * beat * alpha) }
 }
-private const val TAIL_WIDE = 1.45f // (a cell is 192 by 384 for a rock 130 across...)
+private const val TAIL_WIDE = 1.36f // (a cell is 192 by 384 for a rock 130 across, and a little of the shell in front is behind the rock...)
 private const val TAIL_FOOT = 0.5f - 92f / 384f // (...whose middle is 92 from the bottom)
 private val TAIL_SPARK = listOf(Color(0xFFFFF3DC), Color(0xFFFFE08A), Color(0xFFFFCB9A), Color(0xFFE2F6FF))
 private val BOW = listOf(Color(0xFFFFD9A0), Color(0xFFFF8A2A), Color(0xFFFF9A55), Color(0xFFD5F3FF))
-private val BOW_LIGHT = floatArrayOf(0.4f, 0.85f, 0.55f, 0.45f)
+private val BOW_LIGHT = floatArrayOf(0.26f, 0.5f, 0.34f, 0.3f)
 
 /** The flame of the Keeper's jetpack in play, from its nozzle at ([x], [y]), [power] 0 to 1. (The Dash's end scenes have the older [jetFlame].) */
 internal fun DrawScope.drawJet(jet: ImageBitmap, x: Float, y: Float, power: Float, time: Float) {

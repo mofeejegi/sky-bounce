@@ -48,6 +48,55 @@
    "glow": "#FFC04E"
   }
  },
+ "space": {
+  "ring": {
+   "size": [
+    560,
+    180
+   ],
+   "centre": [
+    0.5,
+    0.51111
+   ],
+   "pixelsPerUnit": 3.5
+  },
+  "pennants": {
+   "centre": [
+    0.5,
+    0.51492
+   ],
+   "halfWidth": 262.5,
+   "halfHeight": 52.33,
+   "steps": 16,
+   "cell": [
+    72,
+    72
+   ],
+   "anchor": [
+    0.5,
+    0.0
+   ]
+  },
+  "lamp": {
+   "cell": [
+    64,
+    96
+   ],
+   "anchor": [
+    0.5,
+    0.0
+   ],
+   "hangsAt": [
+    0.5,
+    0.90941
+   ],
+   "glowCentre": [
+    0.5,
+    0.56
+   ],
+   "glow": "#9CCBFF"
+  }
+ },
  "moon": {
   "ring": {
    "size": [

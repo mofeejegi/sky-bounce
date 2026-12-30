@@ -40,7 +40,7 @@ internal object FlatSkies {
         for (key in args.drop(2).ifEmpty { SKY_KEYS }) {
             val (world, place) = placeOf(SKY_KEYS.indexOf(key))
             RenderDebug.skip = RenderDebug.WORLD or RenderDebug.HUD
-            val shot = Shot(out, 1024, 768, touch = false, density = 1f, profile = { worlds = 0b11111; this.world = world })
+            val shot = Shot(out, 1024, 768, touch = false, density = 1f, profile = { worlds = 0b111111; this.world = world })
             shot.controller.play(false); shot.teleport(((place * 2000 + 70) / 11.5).toInt().coerceAtLeast(2)); shot.run(40)
             File(out, "$key.png").writeBytes(shot.frame().encodeToData(EncodedImageFormat.PNG)!!.bytes)
             shot.close(); println("ok $key")
@@ -50,7 +50,7 @@ internal object FlatSkies {
 }
 
 /** The world a zone belongs to, and its place in it. */
-private fun placeOf(zone: Int): Pair<Int, Int> = if (zone < 7) 0 to zone else (zone - 7) / 3 + 1 to (zone - 7) % 3
+private fun placeOf(zone: Int): Pair<Int, Int> = if (zone < 8) zone / 4 to zone % 4 else (zone - 8) / 3 + 2 to (zone - 8) % 3
 
 /**
  * One picture of a sky as the game draws it: at five heights on a phone held upright, and two on a wide screen, the real game in front.
@@ -66,7 +66,7 @@ fun main(args: Array<String>) {
     val shots = ArrayList<Pair<String, Image>>()
     fun level(meters: Int) = ((place * 2000 + meters) / 11.5).toInt().coerceAtLeast(2)
     fun scenes(width: Int, height: Int, name: String, heights: List<Int>) {
-        val shot = Shot(File(to).parentFile, width, height, touch = width < height, density = density, best = 0, profile = { worlds = 0b11111; this.world = world })
+        val shot = Shot(File(to).parentFile, width, height, touch = width < height, density = density, best = 0, profile = { worlds = 0b111111; this.world = world })
         shot.controller.play(false)
         for (m in heights) { shot.teleport(level(m)); shot.run(40); shots += "$name, $m m into the zone" to shot.frame() }
         shot.close()

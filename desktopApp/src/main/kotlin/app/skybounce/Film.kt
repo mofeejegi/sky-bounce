@@ -84,7 +84,7 @@ internal fun poster(out: File) {
         close()
     }
     RenderDebug.skip = 0
-    Shot(out, 390, 844, touch = true, profile = { worlds = 0b11111; world = 4; tutorial = true }).apply {
+    Shot(out, 390, 844, touch = true, profile = { worlds = 0b111111; world = 5; tutorial = true }).apply {
         controller.play(false)
         teleport(50)
         run(900, until = { controller.run.bounces >= 4 && controller.run.player.vy < -200 && controller.run.status == RunStatus.Playing })
@@ -284,14 +284,14 @@ internal fun film(out: File, pace: Double = 1.0) {
     val studio = Studio(out, if (pace < 1.0) File(out, "film/sky-bounce-trailer.mp4") else File(root, "gameoff/sky-bounce-trailer.mp4"), pace)
     val recorder = studio.recorder
     fun desktop(world: Int = 0, level: Int = -1, bare: Boolean = false): Pane {
-        val shot = Shot(out, 960, 540, touch = false, best = 212, audio = recorder, profile = { worlds = 0b11111; this.world = world })
+        val shot = Shot(out, 960, 540, touch = false, best = 212, audio = recorder, profile = { worlds = 0b111111; this.world = world })
         if (!bare) { shot.controller.play(false); if (level >= 0) shot.teleport(level) }
         // (behind the title she hops low in the frame, clear of the words: the menu's layout usually says where)
         else shot.controller.previewLinePx = H * 0.80f
         return Pane(shot, 0f, 0f, W.toFloat(), H.toFloat(), phone = false)
     }
     fun phone(x: Float, world: Int = 0, level: Int = -1, label: String? = null, sound: Boolean = true, tall: Float = 940f): Pane {
-        val shot = Shot(out, 390, 844, touch = true, best = 212, density = tall / 844f, audio = if (sound) recorder else app.skybounce.platform.SilentAudio, profile = { worlds = 0b11111; this.world = world })
+        val shot = Shot(out, 390, 844, touch = true, best = 212, density = tall / 844f, audio = if (sound) recorder else app.skybounce.platform.SilentAudio, profile = { worlds = 0b111111; this.world = world })
         shot.controller.play(false)
         if (level >= 0) shot.teleport(level)
         return Pane(shot, x, (H - tall) / 2 + (if (label != null) 22f else 0f), tall * 390f / 844f, tall, phone = true, label = label)
@@ -300,7 +300,7 @@ internal fun film(out: File, pace: Double = 1.0) {
     with(studio) {
         // 1. The title, over the menu's own view of her hopping in the Lowlands
         RenderDebug.skip = RenderDebug.HUD
-        scene(4.2, listOf(desktop(bare = true)), Words("SKY BOUNCE", "An endless climb through five worlds", W / 2f, 230f, centred = true, big = 150f), auto = false)
+        scene(4.2, listOf(desktop(bare = true)), Words("SKY BOUNCE", "An endless climb through six worlds", W / 2f, 230f, centred = true, big = 150f), auto = false)
         RenderDebug.skip = 0
         // 2. On a phone: what the game is
         scene(9.0, listOf(phone(330f)), Words("She bounces. You steer.", "One thumb is all it takes", 900f, 500f))
@@ -319,7 +319,7 @@ internal fun film(out: File, pace: Double = 1.0) {
         // 6. The worlds, side by side: the same climb under three gravities
         scene(
             10.0,
-            listOf(phone(250f, world = 1, label = "THE MOON", tall = 820f), phone(770f, world = 3, label = "JUPITER", sound = false, tall = 820f), phone(1290f, world = 4, label = "EUROPA", sound = false, tall = 820f)),
+            listOf(phone(250f, world = 2, label = "THE MOON", tall = 820f), phone(770f, world = 4, label = "JUPITER", sound = false, tall = 820f), phone(1290f, world = 5, label = "EUROPA", sound = false, tall = 820f)),
             Words("Every world shifts the rules", "", W / 2f, 1040f, centred = true, big = 58f), dim = 0.5f,
         )
         // 7. Where to play it

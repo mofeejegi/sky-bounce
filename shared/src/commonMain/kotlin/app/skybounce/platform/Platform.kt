@@ -1,5 +1,7 @@
 package app.skybounce.platform
 
+import app.skybounce.core.Worlds
+
 /** Small string settings. Implementations must never throw: storage failures are ignored. */
 interface KeyValueStore {
     fun get(key: String): String?
@@ -34,8 +36,10 @@ const val BEST_KEY = "skybounce-best"
  * Earth's are the names without a number. (The number after "dash" goes up when the course changes, as
  * heights and ghosts from another course cannot be compared with these. board.html reads the same names.)
  */
-fun dashBoardKey(world: Int): String = if (world == 0) "skybounce-dash4-board" else "skybounce-dash4-board-$world"
-fun dashGhostKey(world: Int): String = if (world == 0) "skybounce-dash4-ghost" else "skybounce-dash4-ghost-$world"
+fun dashBoardKey(world: Int): String = "skybounce-dash4-board" + dashSuffix(world)
+fun dashGhostKey(world: Int): String = "skybounce-dash4-ghost" + dashSuffix(world)
+/** What a world's board is kept under: each has the number it was given when it came, so Space, which came last, is 5. */
+private fun dashSuffix(world: Int): String = when (Worlds.all[world].key) { "earth" -> ""; "space" -> "-5"; else -> "-${world - 1}" }
 
 /**
  * True where the game was started for a stand at an event: it opens on the 90-Second Dash's start

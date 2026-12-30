@@ -104,7 +104,7 @@ class ParityTest {
 
     /** The home world (the bridge to v0.2), each planet, and a head start that crosses into the Moon. */
     @Test fun autopilotRunsMatchJavaScriptTraces() {
-        assertEquals(listOf("earth", "moon", "mars", "jupiter", "europa", "headStart", "balloons", "slings", "meteors", "hoops", "chase", "chaseWon", "chaseSecond", "tier2", "tier5", "lifts", "liftsHigh", "seesaw", "seesawNoBoost", "liftsNoBoost", "noBoost", "classic"), ParityFixture.traces.map { it.name })
+        assertEquals(listOf("earth", "space", "moon", "mars", "jupiter", "europa", "arrival", "headStart", "balloons", "slings", "meteors", "hoops", "chase", "chaseWon", "chaseSecond", "tier2", "tier5", "lifts", "liftsHigh", "seesaw", "seesawNoBoost", "liftsNoBoost", "noBoost", "classic"), ParityFixture.traces.map { it.name })
         for (t in ParityFixture.traces) {
             val run = Run(t.cfg.copy(hail = HailRules(hails = false), gale = GaleRules(gales = false))) // (the traces were recorded before there was hail, or a gale)
             run.start()

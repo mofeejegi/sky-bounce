@@ -108,7 +108,7 @@ class HailTest {
             assertTrue(a.hailY(span, n, a.time) >= -span.top * a.cfg.gap - 1e-6, "none above its cloud")
         }
         val run = Run().also { it.start() }
-        val storms = (1..9).mapNotNull { run.hailIn(it) }.filter { run.worldAt(it.top) == 0 }
+        val storms = (1..9).mapNotNull { run.hailIn(it) }.filter { run.worldAt(it.top) <= 1 }
         assertTrue(storms.size > 4)
         storms.zipWithNext { x, y -> assertTrue(run.hailSpeed(y) > run.hailSpeed(x) && run.hailGap(y) <= run.hailGap(x) || y.hard == 10) }
         HAIL_LEVELS.zipWithNext { x, y -> assertTrue(y.speed > x.speed && y.gap <= x.gap) }
@@ -125,7 +125,7 @@ class HailTest {
         val late = Run(Config(startLevel = Run().slotStartLevel(2) + 2)).also { it.start() }
         assertEquals(all.drop(2), levels(late))
         assertEquals(252.0 to 150.0, Run().let { it.hailSpeed(it.hailIn(1)!!) to it.hailGap(it.hailIn(1)!!) })
-        assertEquals(424.0 to 90.0, Run().let { it.hailSpeed(it.hailIn(5)!!) to it.hailGap(it.hailIn(5)!!) })
+        assertEquals(424.0 * 0.85 to 90.0, Run().let { it.hailSpeed(it.hailIn(5)!!) to it.hailGap(it.hailIn(5)!!) })
         assertEquals(6, Dash.HAIL.hard)
     }
 
@@ -134,7 +134,7 @@ class HailTest {
         run.balloon = 0; run.dash = 2; run.rescue = true
         run.under(run.stone()); run.player.vy = -600.0; run.player.vx = 150.0
         val hit = run.stepN(60, until = { run.stunned > 0 })
-        assertEquals(1, hit.count { it is GameEvent.HailHit && !it.popped })
+        assertEquals(1, hit.count { it is GameEvent.HailHit })
         assertEquals(RunStatus.Playing, run.status, "the run goes on")
         assertEquals(0.0, run.player.vx); assertEquals(0.0, run.player.vy, "she stops climbing and drifting")
         assertFalse(run.useRescue()); assertFalse(run.useDash(1.0))
@@ -163,24 +163,28 @@ class HailTest {
         assertEquals(free.third, slow.third, 1e-6, "the hail falls as fast as ever")
     }
 
-    @Test fun aSafetyBalloonTakesTheHitForHer() {
+    @Test fun aSafetyBalloonIsForTheFallNotForTheStone() {
         val run = storm()
         run.balloon = 2; run.dash = 1; run.rescue = true
         run.under(run.stone()); run.player.vy = -600.0; run.player.vx = 150.0
-        val events = run.stepN(60, until = { run.balloon < 2 })
-        assertEquals(1, run.balloon, "one stone, one balloon")
-        assertEquals(1, events.count { it is GameEvent.HailHit && it.popped })
-        assertEquals(0.0, run.stunned, "she is not stunned")
-        assertTrue(run.player.vy < -300 && run.player.vx > 100, "her jump goes on")
-        assertTrue(run.stepN(30).none { it is GameEvent.HailThawed || it is GameEvent.HailHit })
-        assertTrue(run.useDash(1.0) && run.useRescue(), "and so do the boost and the dash")
-        // with the last one gone, the next stone stuns her
-        val last = storm(); last.balloon = 1
-        last.under(last.stone()); last.stepN(60, until = { last.balloon == 0 })
-        assertTrue(last.balloon == 0 && last.stunned == 0.0)
-        last.under(last.stone())
-        assertEquals(1, last.stepN(60).count { it is GameEvent.HailHit && !it.popped })
-        assertTrue(last.stunned > 0)
+        val hit = run.stepN(60, until = { run.stunned > 0 })
+        assertEquals(1, hit.count { it is GameEvent.HailHit })
+        assertTrue(run.stunned > 0 && run.balloon == 2, "she is stunned like anybody else, and the balloons are whole")
+        assertFalse(run.useDash(1.0) || run.useRescue())
+        // she comes down past the recovery line while she is still stunned: one of them saves her, and the run goes on
+        run.player.y = run.deathCenterY - run.cfg.balloonMargin - 30; run.player.vy = 300.0
+        val fall = run.stepN(240, until = { run.balloon < 2 })
+        assertTrue(run.stunned > 0, "it saves her while she is stunned")
+        assertEquals(1, fall.count { it is GameEvent.BalloonSaved })
+        assertEquals(1, run.balloon, "one fall, one balloon")
+        assertTrue(run.player.vy < 0); assertEquals(RunStatus.Playing, run.status)
+        run.stepN(30); assertEquals(RunStatus.Playing, run.status)
+        // with none left, the same fall ends the run
+        val last = storm(); last.balloon = 0
+        last.under(last.stone()); last.stepN(60, until = { last.stunned > 0 })
+        last.player.y = last.deathCenterY - last.cfg.balloonMargin - 30; last.player.vy = 300.0
+        last.stepN(600, until = { last.status == RunStatus.Over })
+        assertEquals(RunStatus.Over, last.status)
     }
 
     @Test fun whileSheIsStunnedOtherStonesGoByWithoutHarm() {

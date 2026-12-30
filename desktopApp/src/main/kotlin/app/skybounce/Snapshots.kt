@@ -277,7 +277,7 @@ private fun bench(out: File) {
  * world in a keyboard window, so with no touch buttons, a few landings up and on her way up from one.
  */
 private fun coverShots(out: File) {
-    for (w in 0..4) Shot(out, 390, 844, touch = false, profile = { worlds = 0b11111; world = w }).apply {
+    for (w in 0 until Profile.WORLDS) Shot(out, 390, 844, touch = false, profile = { worlds = 0b111111; world = w }).apply {
         controller.play(false)
         run(900, until = { controller.run.topLevel >= 6 && controller.run.player.vy < -260 })
         run(5); save("cover_world_$w")
@@ -333,6 +333,29 @@ private fun tutorialShots(out: File) {
     }
 }
 
+/** The way from one world to the next (-Ponly=space): the menu of a world that is still shut, the result cards before and after it opens, and Space itself. */
+private fun spaceShots(out: File) {
+    for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("small", 320, 568), Triple("wide", 1280, 720))) {
+        fun menu(world: Int, tag: String, profile: Profile.() -> Unit) = Shot(out, w, h, touch = name != "wide", best = 5120, profile = { stars = 640; climbed[0] = 5400; profile() }).apply {
+            run(20, auto = false)
+            if (name != "wide") click(30f + (w - 60f) / 6 * (world + 0.5f), if (name == "small") 328f else 340f)
+            run(30, auto = false); save("space_menu_${tag}_$name"); close()
+        }
+        menu(1, "shut") {}
+        menu(1, "open") { worlds = 0b11; world = 1; climbed[0] = 8000; climbed[1] = 1300; best[1] = 1300 }
+        for ((tag, so) in listOf("on" to 1200, "opens" to 7990)) Shot(out, w, h, touch = name != "wide", best = 212, profile = { climbed[0] = so; stars = 300 }).apply {
+            controller.play(false); skip(600)
+            skip(6000, auto = false, until = { controller.overlay is Overlay.GameOver }); run(120, auto = false); save("space_card_${tag}_$name"); close()
+        }
+    }
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = 1 }).apply {
+        controller.play(false); run(200); save("space_1_start")
+        for ((k, level) in listOf(1, 10, 100, 180, 300, 540).withIndex()) { teleport(level); run(70); save("space_${k + 2}_$level") }
+        controller.open(Screen.Dash); controller.chooseDashWorld(1); run(30, auto = false); save("space_dash_menu")
+        controller.playRace(1, world = 1); skip(60 * 40); save("space_dash"); close()
+    }
+}
+
 /** The hard no-boost mode: its menu switch, a run without the boost button, the summary and the tagged scores. */
 private fun noBoostShots(out: File) {
     Shot(out, 390, 844, touch = true, best = 480, profile = {
@@ -384,11 +407,11 @@ private fun lifeShots(out: File) {
         println("ten frames later: facing ${controller.scene.face}, sideways speed ${controller.run.player.vx.toInt()}")
         close()
     }
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = 2 }).apply {
         run(30, auto = false); save("menu_title_moon")
         close()
     }
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 2 }).apply {
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = 3 }).apply {
         run(30, auto = false); save("menu_title_mars")
         close()
     }
@@ -419,11 +442,11 @@ private fun stageShots(out: File) {
         run(3000, until = { controller.scene.sights.count { it.inView > 0.4f } >= 3 || controller.run.status != RunStatus.Playing }); save("sight_1c_several")
         println("in the sky together: ${controller.scene.sights.size}, in plain view ${controller.scene.sights.count { it.inView > 0.4f }}")
         teleport(875); run(60)
-        run(3000, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f && controller.run.zoneId() == 5 }); save("sight_2_moonward")
+        run(3000, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f && controller.run.zoneId() == 6 }); save("sight_2_moonward")
         close()
     }
     // Europa's ice crystals and a sight there, with the journal's list after it
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 4; sights = 0b1000_0001_0010_0000_0101L }).apply {
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = 5; sights = 0b1000_0001_0010_0000_0101L }).apply {
         controller.play(false)
         run(2400, until = { (controller.scene.sights.maxOfOrNull { it.inView } ?: 0f) > 1.3f }); save("sight_2b_europa")
         println("spotted so far: ${controller.profile.sightCount}")
@@ -453,7 +476,7 @@ private fun skyShots(out: File) {
         for ((name, level) in listOf("canopy" to 260, "gardens" to 435, "wildblue" to 610)) { teleport(level); run(70); save("sky_light_$name") }
         close()
     }
-    for ((name, w) in listOf("mars" to 2, "jupiter" to 3, "europa" to 4)) Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = w }).apply {
+    for ((name, w) in listOf("mars" to 3, "jupiter" to 4, "europa" to 5)) Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = w }).apply {
         controller.play(false); run(200); save("sky_light_$name")
         close()
     }
@@ -512,7 +535,7 @@ private fun hudShots(out: File) {
         close()
     }
     // the lightning against a night sky (the Moon), with three charges
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; world = 2 }).apply {
         controller.play(false)
         run(160); controller.run.charged = 3
         run(6); strip("anim_hud_charge_night", count = 6, every = 2, cropW = 300, cropH = 300)
@@ -542,7 +565,7 @@ private fun seesawShots(out: File) {
         println("seesaw: gap ${s.gap}, rock air ${s.flight}, quality ${s.quality}, top level ${run.topLevel}, status ${run.status}")
         close()
     }
-    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b111111; world = 2 }).apply {
         controller.play(false)
         teleport(287); run(50)
         val s = controller.run.seesaws.first { it.level == 287 }
@@ -608,7 +631,7 @@ private fun sizeShots(out: File) {
     Shot(out, 1920, 1080, touch = false, density = 1f).apply { run(20, auto = false); save("menu_big_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_big_dash"); controller.playRace(2); run(60, auto = false); save("menu_big_race"); close() }
     Shot(out, 340, 640, touch = true).apply { run(20, auto = false); save("menu_small_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_small_dash"); close() }
     Shot(out, 1100, 620, touch = false).apply { run(20, auto = false); save("menu_short_main"); controller.open(Screen.Dash); run(10, auto = false); save("menu_short_dash"); close() }
-    Shot(out, 1280, 800, touch = false, best = 2140, profile = { worlds = 0b11; world = 1 }).apply { run(20, auto = false); save("menu_moon_main"); controller.open(Screen.Scores); run(10, auto = false); save("menu_moon_scores"); close() }
+    Shot(out, 1280, 800, touch = false, best = 2140, profile = { worlds = 0b111; world = 2 }).apply { run(20, auto = false); save("menu_moon_main"); controller.open(Screen.Scores); run(10, auto = false); save("menu_moon_scores"); close() }
 }
 
 /** The keyboard after a mouse click (-Ponly=keys runs just this). */
@@ -759,9 +782,9 @@ private fun windShots(out: File) {
     class Case(val name: String, val world: Int, val level: Int, val wind: Double, val wide: Boolean = false)
     val cases = listOf(
         Case("earth", 0, 30, 30.0), Case("earth_window", 0, 30, 30.0, wide = true), Case("earth_high", 0, 700, 85.0), Case("earth_stars", 0, 1075, 85.0),
-        Case("moon", 1, 30, 30.0), Case("mars", 2, 6, 45.0), Case("jupiter", 3, 6, 85.0), Case("jupiter_window", 3, 6, 85.0, wide = true), Case("europa", 4, 30, 30.0),
+        Case("moon", 2, 30, 30.0), Case("mars", 3, 6, 45.0), Case("jupiter", 4, 6, 85.0), Case("jupiter_window", 4, 6, 85.0, wide = true), Case("europa", 5, 30, 30.0),
     )
-    for (c in cases) Shot(out, if (c.wide) 1280 else 390, if (c.wide) 720 else 844, touch = !c.wide, best = 212, profile = { worlds = 0b11111; world = c.world }).apply {
+    for (c in cases) Shot(out, if (c.wide) 1280 else 390, if (c.wide) 720 else 844, touch = !c.wide, best = 212, profile = { worlds = 0b111111; world = c.world }).apply {
         controller.play(false)
         val run = controller.run
         run.configure(run.cfg.copy(startLevel = c.level)); run.start()
@@ -770,7 +793,7 @@ private fun windShots(out: File) {
         close()
     }
     // twelve moments a third of a second apart, as the wind dies down and turns round
-    Shot(out, 390, 844, touch = true, profile = { worlds = 0b11111; world = 3 }).apply {
+    Shot(out, 390, 844, touch = true, profile = { worlds = 0b111111; world = 4 }).apply {
         controller.play(false)
         skip(1500, until = { controller.run.balloon = 1; controller.scene.breeze > 60f && controller.run.topLevel > 3 })
         strip("wind_turns", count = 12, every = 20, cropW = 360, cropH = 620)
@@ -809,7 +832,7 @@ private fun galeShots(out: File, only: List<String>?) {
         strip("gale_strip_${if (full) "full" else "slack"}", count = 16, every = 2, cropW = 760, cropH = 620)
         close()
     }
-    if (want("worlds")) for (world in 0 until Profile.WORLDS) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone", profile = { worlds = 0b11111; this.world = world }).apply {
+    if (want("worlds")) for (world in 0 until Profile.WORLDS) for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("wide", 1280, 720))) Shot(out, w, h, touch = name == "phone", profile = { worlds = 0b111111; this.world = world }).apply {
         controller.playMini(MiniGame.Gale)
         val run = controller.run
         run(2) // (drawn, so that the view knows how wide it is)
@@ -857,7 +880,7 @@ private fun hailShots(out: File, only: List<String>?) {
         println("hail $name: ${controller.overlay}, level ${run.topLevel}")
         close()
     }
-    if (want("worlds")) for (world in 0 until Profile.WORLDS) Shot(out, 390, 844, touch = true, profile = { worlds = 0b11111; this.world = world }).apply {
+    if (want("worlds")) for (world in 0 until Profile.WORLDS) Shot(out, 390, 844, touch = true, profile = { worlds = 0b111111; this.world = world }).apply {
         controller.playMini(MiniGame.Hail)
         val run = controller.run
         on(2400, until = { run.topLevel >= 180 }); save("hail_world_${world}_storm")
@@ -1090,7 +1113,7 @@ private fun dashShots(out: File) {
         controller.togglePause(); run(10, auto = false); save("dash_8_paused"); controller.togglePause()
         controller.open(Screen.Dash); run(10, auto = false); save("dash_9_start_board")
         // another world: its own sky behind the start screen, an empty board of its own, and a turn under its gravity
-        controller.chooseDashWorld(3); run(20, auto = false); save("dash_10_jupiter_start")
+        controller.chooseDashWorld(4); run(20, auto = false); save("dash_10_jupiter_start")
         println("jupiter: board ${controller.board.encode()}, world ${controller.dashWorld}")
         controller.playRace(1); skip(60 * 20); save("dash_11_jupiter_turn")
         controller.open(Screen.Menu); run(10, auto = false); save("dash_12_menu_after")
@@ -1173,7 +1196,7 @@ private fun liftShots(out: File) {
         close()
     }
     // at night on the Moon, on a wide screen
-    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b11111; world = 1 }).apply {
+    Shot(out, 1100, 720, touch = false, best = 212, profile = { worlds = 0b111111; world = 2 }).apply {
         controller.play(false)
         teleport(287); run(50)
         run(900, until = { controller.run.lifts.count { it.t >= 0 } >= 2 }); run(24); save("lift_6_moon_wide")
@@ -1665,6 +1688,7 @@ fun main(args: Array<String>) {
     if (only != null && only.any { it.startsWith("move") }) moveShots(out, only)
     if (only == null || "tiers" in only) tierShots(out)
     if (only == null || "noboost" in only) noBoostShots(out)
+    if (only == null || "space" in only) spaceShots(out)
     if (only == null || "stages" in only) stageShots(out)
     if (only == null || "sky" in only) skyShots(out)
     if (only != null && "speed" in only) skySpeed(out)
@@ -1742,17 +1766,18 @@ fun main(args: Array<String>) {
         teleport(355); controller.run.collect(PickupKind.Spring); controller.run.collect(PickupKind.Balloon); run(60); save("phone_5_gardens")
         teleport(530); run(60); save("phone_6_wildblue")
         teleport(700); run(60); save("phone_7_aurora")
-        teleport(875); run(60); save("phone_8_moonward")
-        teleport(1050); run(60); save("phone_9_starlit")
-        teleport(1216); run(40); save("phone_9b_moon_gate")
+        teleport(875); run(60); save("phone_8_orbit")
+        teleport(1050); run(60); save("phone_8b_moonward")
+        teleport(1222); run(60); save("phone_9_starlit")
+        teleport(1390); run(40); save("phone_9b_moon_gate")
         controller.togglePause(); run(10, auto = false); save("phone_10_paused")
         close()
     }
 
     // The planets, each started from its own menu choice, with a bought scarf and jacket
-    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b11111; stars = 2480; missionsDone = 7; scarves = 0b11111111; scarf = 1; jackets = 0b111111; jacket = 2; keepsakes = 0b1000100101; furthest[0] = 3; this.best[1] = 640; this.best[2] = 310 }).apply {
-        val names = listOf("moon", "mars", "jupiter", "europa")
-        for (w in 1..4) {
+    Shot(out, 390, 844, touch = true, best = 212, profile = { worlds = 0b111111; stars = 2480; missionsDone = 7; scarves = 0b11111111; scarf = 1; jackets = 0b111111; jacket = 2; keepsakes = 0b1000100101; furthest[0] = 3; this.best[1] = 640; this.best[2] = 310 }).apply {
+        val names = listOf("space", "moon", "mars", "jupiter", "europa")
+        for (w in 1..5) {
             controller.chooseWorld(w)
             run(10, auto = false); if (w == 1) save("world_${w}_menu")
             controller.play(false)

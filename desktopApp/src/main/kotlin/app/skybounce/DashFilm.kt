@@ -58,13 +58,13 @@ internal fun dashFilm(out: File, pace: Double = 1.0) {
 
     val studio = Studio(out, if (pace < 1.0) File(out, "film/sky-bounce-dash.mp4") else File(root, "cloud9/sky-bounce-dash.mp4"), pace)
     val recorder = studio.recorder
-    fun window(world: Int = 0): Shot = Shot(out, 1280, 720, touch = false, best = 212, density = 1.5f, audio = recorder, profile = { worlds = 0b11111; this.world = world })
+    fun window(world: Int = 0): Shot = Shot(out, 1280, 720, touch = false, best = 212, density = 1.5f, audio = recorder, profile = { worlds = 0b111111; this.world = world })
     fun full(shot: Shot) = Pane(shot, 0f, 0f, W.toFloat(), H.toFloat(), phone = false)
     /** Gets a game to the moment that is filmed, without its noises. */
     fun ready(shot: Shot, prepare: Shot.() -> Unit): Shot { recorder.skipping = true; shot.prepare(); recorder.skipping = false; return shot }
     fun phone(x: Float, world: Int, label: String, sound: Boolean): Pane {
         val tall = 820f
-        val shot = Shot(out, 390, 844, touch = true, best = 212, density = tall / 844f, audio = if (sound) recorder else SilentAudio, profile = { worlds = 0b11111 })
+        val shot = Shot(out, 390, 844, touch = true, best = 212, density = tall / 844f, audio = if (sound) recorder else SilentAudio, profile = { worlds = 0b111111 })
         ready(shot) { controller.playRace(1, world = world); skip(60 * 14) }
         return Pane(shot, x, (H - tall) / 2 + 22f, tall * 390f / 844f, tall, phone = true, label = label)
     }
@@ -75,16 +75,16 @@ internal fun dashFilm(out: File, pace: Double = 1.0) {
         scene(4.6, listOf(full(window().apply { controller.previewLinePx = H * 0.80f })), Words("SKY BOUNCE", "The 90-Second Dash, for one or two players", W / 2f, 230f, centred = true, big = 150f), auto = false)
         RenderDebug.skip = 0
 
-        // 2. Its start screen, and the five worlds to choose from
+        // 2. Its start screen, and the six worlds to choose from
         val start = ready(window()) { for ((name, height) in ROWS) controller.board.add(name, height); controller.open(Screen.Dash); run(10, auto = false) }
-        scene(7.6, listOf(full(start)), Words("Pick one of five worlds", "Each has its own gravity and its own leaderboard", 90f, 900f), auto = false) { i ->
-            for (w in 1..4) if (i == w * 78) start.controller.chooseDashWorld(w)
-            if (i == 5 * 78) start.controller.chooseDashWorld(0)
+        scene(7.6, listOf(full(start)), Words("Pick one of six worlds", "Each has its own gravity and its own leaderboard", 90f, 900f), auto = false) { i ->
+            for (w in 1..5) if (i == w * 66) start.controller.chooseDashWorld(w)
+            if (i == 6 * 66) start.controller.chooseDashWorld(0)
         }
 
         // 3. A turn, beside the ghost of the best one (which starts a third of a second ahead of the pilot)
         val solo = ready(window()) {
-            controller.playRace(1, world = 1); skip(60 * 95, until = { controller.overlay is Overlay.DashOver })
+            controller.playRace(1, world = 2); skip(60 * 95, until = { controller.overlay is Overlay.DashOver })
             sign("KAY"); controller.playRace(1); run(30, auto = false)
         }
         scene(
@@ -94,7 +94,7 @@ internal fun dashFilm(out: File, pace: Double = 1.0) {
         ) { i -> if (i > 170) solo.input() }
 
         // 4. A fall, and the wait that follows it (on Mars)
-        fun fallen(shot: Shot, frames: Int) = shot.apply { controller.playRace(1, world = 2); skip(60 * 16); controller.buttonSteer = 1; repeat(frames) { controller.frame(1.0 / 60) } }
+        fun fallen(shot: Shot, frames: Int) = shot.apply { controller.playRace(1, world = 3); skip(60 * 16); controller.buttonSteer = 1; repeat(frames) { controller.frame(1.0 / 60) } }
         val before = Shot(out, 1280, 720, touch = false, density = 1.5f).run { fallen(this, 0); var n = 0; while (controller.raceHold <= 0f && n < 1200) { controller.frame(1.0 / 60); n++ }; close(); n }
         val faller = ready(window()) { fallen(this, (before - 100).coerceAtLeast(0)) }
         scene(7.4, listOf(full(faller)), Words("A fall costs you two seconds", "The clouds carry you back up while the clock runs", 90f, 900f), auto = false) { i ->
@@ -130,12 +130,12 @@ internal fun dashFilm(out: File, pace: Double = 1.0) {
         }
 
         // 7. Two players, side by side
-        val pair = ready(window()) { controller.playRace(2, world = 4); both(this, 100) }
+        val pair = ready(window()) { controller.playRace(2, world = 5); both(this, 100) }
         var step = 0
         scene(9.0, listOf(full(pair)), Words("Two players on one keyboard", "Both climb the same course at the same time", 90f, 860f), auto = false) { pilots(pair, step++) }
 
         // 8. The end of a turn, and the leaderboard beside it: one player still climbing, the other in the net
-        val end = lastSeconds(Shot(out, 1280, 720, touch = false, density = 1.5f, audio = recorder, profile = { worlds = 0b11111 })) { ready(it.shot) { it.playToLastSeconds() } }
+        val end = lastSeconds(Shot(out, 1280, 720, touch = false, density = 1.5f, audio = recorder, profile = { worlds = 0b111111 })) { ready(it.shot) { it.playToLastSeconds() } }
         scene(
             FINISH, listOf(
                 Pane(end.shot, 48f, 330f, 890f, 501f, phone = true, label = "THE GAME", corner = 18f),
@@ -147,7 +147,7 @@ internal fun dashFilm(out: File, pace: Double = 1.0) {
 
         // 9. The worlds, side by side: the same race under three gravities
         scene(
-            8.0, listOf(phone(250f, 1, "THE MOON", true), phone(770f, 2, "MARS", false), phone(1290f, 3, "JUPITER", false)),
+            8.0, listOf(phone(250f, 2, "THE MOON", true), phone(770f, 3, "MARS", false), phone(1290f, 4, "JUPITER", false)),
             Words("Gravity changes from world to world", "", W / 2f, 1040f, centred = true, big = 58f), dim = 0.5f,
         )
 
@@ -220,7 +220,7 @@ private fun tellBoard(out: File, to: File) {
     var frame = -1
     val said = ArrayList<Pair<Double, String>>()
     val window = object : CrowdWindow { override fun open() {}; override fun show(state: String) { said += frame / FPS.toDouble() to state } }
-    val turn = lastSeconds(Shot(out, 1280, 720, touch = false, density = 1.5f, crowd = window, profile = { worlds = 0b11111 }))
+    val turn = lastSeconds(Shot(out, 1280, 720, touch = false, density = 1.5f, crowd = window, profile = { worlds = 0b111111 }))
     val latest = said.lastOrNull()?.second
     said.clear()
     if (latest != null) said += 0.0 to latest // (what the window was showing already)

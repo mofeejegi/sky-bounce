@@ -28,6 +28,7 @@ import kotlin.math.sin
 private class Bunting(val cloths: List<Color>, val lamp: Color)
 private val BUNTING = listOf(
     Bunting(listOf(Color(0xFFF6E7C3), Color(0xFFE79A35), Color(0xFF3F7F76)), Color(0xFFFFC766)),
+    Bunting(listOf(Color(0xFFF6EBD2), Color(0xFFE0A548), Color(0xFF3C5C9E)), Color(0xFFBFDCFF)),
     Bunting(listOf(Color(0xFFEDEFF4), Color(0xFF8FA3BF), Color(0xFF56688A)), Color(0xFFE4F0FF)),
     Bunting(listOf(Color(0xFFF7E2BE), Color(0xFFDB6A34), Color(0xFF9C3A22)), Color(0xFFFFB457)),
     Bunting(listOf(Color(0xFFF5E3C0), Color(0xFFD98A3D), Color(0xFF7A4159)), Color(0xFFFFB95E)),

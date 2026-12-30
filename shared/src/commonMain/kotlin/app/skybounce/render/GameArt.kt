@@ -19,7 +19,7 @@ import skybounce.shared.generated.resources.*
  *  - pickups and clouds: the visual centre.
  */
 class GameArt(
-    /** One set per world (index = world): Earth, the Moon, Mars, Jupiter (files named "storm"), Europa ("frost"). */
+    /** One set per world (index = world): Earth, Space, the Moon, Mars, Jupiter (files named "storm"), Europa ("frost"). */
     val beds: List<Map<BedType, ImageBitmap>>,
     /** A crumbling trampoline in pieces, per world: drawn as it falls away after its one bounce. */
     val brokenBeds: List<ImageBitmap>,
@@ -156,6 +156,12 @@ fun rememberGameArt(): GameArt {
             BedType.Bumper to imageResource(Res.drawable.bed_bumper),
         ),
         mapOf(
+            BedType.Normal to imageResource(Res.drawable.bed_space_normal), BedType.Power to imageResource(Res.drawable.bed_space_power),
+            BedType.Drift to imageResource(Res.drawable.bed_space_drift), BedType.Rotate to imageResource(Res.drawable.bed_space_rotate),
+            BedType.Crumble to imageResource(Res.drawable.bed_space_crumble), BedType.Blink to imageResource(Res.drawable.bed_space_blink),
+            BedType.Bumper to imageResource(Res.drawable.bed_space_bumper),
+        ),
+        mapOf(
             BedType.Normal to imageResource(Res.drawable.bed_luna_normal), BedType.Power to imageResource(Res.drawable.bed_luna_power),
             BedType.Drift to imageResource(Res.drawable.bed_luna_drift), BedType.Rotate to imageResource(Res.drawable.bed_luna_rotate),
             BedType.Crumble to imageResource(Res.drawable.bed_luna_crumble), BedType.Blink to imageResource(Res.drawable.bed_luna_blink),
@@ -181,7 +187,7 @@ fun rememberGameArt(): GameArt {
         ),
     )
     val brokenBeds = listOf(
-        imageResource(Res.drawable.bed_crumble_broken), imageResource(Res.drawable.bed_luna_crumble_broken),
+        imageResource(Res.drawable.bed_crumble_broken), imageResource(Res.drawable.bed_space_crumble_broken), imageResource(Res.drawable.bed_luna_crumble_broken),
         imageResource(Res.drawable.bed_mars_crumble_broken), imageResource(Res.drawable.bed_storm_crumble_broken), imageResource(Res.drawable.bed_frost_crumble_broken),
     )
     val pickups = mapOf(
@@ -206,7 +212,7 @@ fun rememberGameArt(): GameArt {
     val airs = listOf(
         imageResource(Res.drawable.still_lowlands), imageResource(Res.drawable.still_canopy),
         imageResource(Res.drawable.still_gardens), imageResource(Res.drawable.still_wildblue),
-        imageResource(Res.drawable.still_aurora), imageResource(Res.drawable.still_moon), imageResource(Res.drawable.still_cosmos),
+        imageResource(Res.drawable.still_aurora), imageResource(Res.drawable.still_orbit), imageResource(Res.drawable.still_moon), imageResource(Res.drawable.still_cosmos),
         imageResource(Res.drawable.still_luna1), imageResource(Res.drawable.still_luna2), imageResource(Res.drawable.still_luna3),
         imageResource(Res.drawable.still_mars1), imageResource(Res.drawable.still_mars2), imageResource(Res.drawable.still_mars3),
         imageResource(Res.drawable.still_storm1), imageResource(Res.drawable.still_storm2), imageResource(Res.drawable.still_storm3),
@@ -232,18 +238,18 @@ fun rememberGameArt(): GameArt {
     val rankIcon = imageResource(Res.drawable.icon_rank)
     val journalIcon = imageResource(Res.drawable.icon_journal)
     val planets = listOf(
-        imageResource(Res.drawable.planet_earth), imageResource(Res.drawable.planet_moon), imageResource(Res.drawable.planet_mars),
+        imageResource(Res.drawable.planet_earth), imageResource(Res.drawable.planet_space), imageResource(Res.drawable.planet_moon), imageResource(Res.drawable.planet_mars),
         imageResource(Res.drawable.planet_storm), imageResource(Res.drawable.planet_frost),
     )
     val keepsakes = listOf(
         imageResource(Res.drawable.keepsake_0), imageResource(Res.drawable.keepsake_1), imageResource(Res.drawable.keepsake_2), imageResource(Res.drawable.keepsake_3),
-        imageResource(Res.drawable.keepsake_4), imageResource(Res.drawable.keepsake_5), imageResource(Res.drawable.keepsake_6), imageResource(Res.drawable.keepsake_7),
+        imageResource(Res.drawable.keepsake_4), imageResource(Res.drawable.keepsake_orbit), imageResource(Res.drawable.keepsake_5), imageResource(Res.drawable.keepsake_6), imageResource(Res.drawable.keepsake_7),
         imageResource(Res.drawable.keepsake_8), imageResource(Res.drawable.keepsake_9), imageResource(Res.drawable.keepsake_10), imageResource(Res.drawable.keepsake_11),
         imageResource(Res.drawable.keepsake_12), imageResource(Res.drawable.keepsake_13), imageResource(Res.drawable.keepsake_14), imageResource(Res.drawable.keepsake_15),
         imageResource(Res.drawable.keepsake_16), imageResource(Res.drawable.keepsake_17), imageResource(Res.drawable.keepsake_18),
     )
     val gatePosts = listOf(
-        imageResource(Res.drawable.gate_post_0), imageResource(Res.drawable.gate_post_1), imageResource(Res.drawable.gate_post_2), imageResource(Res.drawable.gate_post_3), imageResource(Res.drawable.gate_post_4),
+        imageResource(Res.drawable.gate_post_0), imageResource(Res.drawable.gate_post_space), imageResource(Res.drawable.gate_post_1), imageResource(Res.drawable.gate_post_2), imageResource(Res.drawable.gate_post_3), imageResource(Res.drawable.gate_post_4),
     )
     val hotAir = listOf(
         imageResource(Res.drawable.hotair_1), imageResource(Res.drawable.hotair_2),
@@ -273,7 +279,8 @@ fun rememberGameArt(): GameArt {
         imageResource(Res.drawable.sling_3), imageResource(Res.drawable.sling_4), imageResource(Res.drawable.sling_5),
     )
     val hail = listOf(
-        imageResource(Res.drawable.hail_0), imageResource(Res.drawable.hail_1), imageResource(Res.drawable.hail_2), imageResource(Res.drawable.hail_3), imageResource(Res.drawable.hail_4),
+        imageResource(Res.drawable.hail_0), imageResource(Res.drawable.hail_1), imageResource(Res.drawable.hail_0), imageResource(Res.drawable.hail_1), // (the same ice falls in Space as on Earth)
+        imageResource(Res.drawable.hail_2), imageResource(Res.drawable.hail_3), imageResource(Res.drawable.hail_4),
         imageResource(Res.drawable.hail_5), imageResource(Res.drawable.hail_6), imageResource(Res.drawable.hail_7), imageResource(Res.drawable.hail_8), imageResource(Res.drawable.hail_9),
     )
     val mist = listOf(imageResource(Res.drawable.hail_mist_0), imageResource(Res.drawable.hail_mist_1), imageResource(Res.drawable.hail_mist_2))
@@ -326,7 +333,7 @@ fun rememberGameArt(): GameArt {
     )
     val hoops = HoopArt(
         listOf(
-            imageResource(Res.drawable.hoop_ring_0), imageResource(Res.drawable.hoop_ring_1), imageResource(Res.drawable.hoop_ring_2), imageResource(Res.drawable.hoop_ring_3), imageResource(Res.drawable.hoop_ring_4),
+            imageResource(Res.drawable.hoop_ring_0), imageResource(Res.drawable.hoop_ring_1), imageResource(Res.drawable.hoop_ring_2), imageResource(Res.drawable.hoop_ring_3), imageResource(Res.drawable.hoop_ring_4), imageResource(Res.drawable.hoop_ring_5),
         ),
         imageResource(Res.drawable.hoop_flags), imageResource(Res.drawable.hoop_lamps),
     )

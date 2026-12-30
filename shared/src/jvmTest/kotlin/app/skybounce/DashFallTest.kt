@@ -1,6 +1,7 @@
 package app.skybounce
 
 import app.skybounce.core.Dash
+import app.skybounce.core.Profile
 import app.skybounce.core.SetPiece
 import app.skybounce.game.GameController
 import app.skybounce.platform.MemoryStore
@@ -32,7 +33,7 @@ class DashFallTest {
     }
 
     @Test fun aFallAmongTheBalloonsIsOneWaitAndNoMore() {
-        for (world in 0 until 5) for (rows in 0..Dash.COURSE.first { it.kind == SetPiece.Balloons }.levels - 2) {
+        for (world in 0 until Profile.WORLDS) for (rows in 0..Dash.COURSE.first { it.kind == SetPiece.Balloons }.levels - 2) {
             val c = fallInTheBalloons(world, rows)
             var waits = 0
             var before = 0f

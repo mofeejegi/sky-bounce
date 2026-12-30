@@ -49,20 +49,22 @@ class GaleTest {
 
     // ---- where they are
 
-    @Test fun inTheLastBalloonFieldBeforeEachNewWorldAndTwiceMoreOnEarth() {
-        // from Earth: the seventh zone's only field is its first, and so on; the harder the later
+    @Test fun inTheLastBalloonFieldBeforeEachNewWorldAndOnceMoreOnEarth() {
+        // from Earth: in its second and fourth zones, then in Space's fourth (its second has no second field, the Keeper being
+        // in it); the harder the later
         assertEquals(
-            listOf(Triple(2, 3554, 2), Triple(4, 7556, 4), Triple(7, 12558, 6), Triple(10, 19562, 8), Triple(13, 24553, 8), Triple(16, 31556, 8), Triple(19, 36559, 8)),
+            listOf(Triple(2, 3554, 2), Triple(4, 7556, 4), Triple(8, 15560, 6), Triple(11, 20562, 8), Triple(14, 27554, 8), Triple(17, 32557, 8)),
             gales(0, 19),
         )
         // from any other world its third zone is the Keeper's, who has the only field there, so it is in the second
-        for (world in 1..3) assertEquals(listOf(2 to 2, 6 to 4), gales(world, 6).map { it.first to it.third }, "world $world")
-        // (from Europa, Earth comes next, and its second and fourth zones have no second balloon field on that run)
-        assertEquals(listOf(2 to 2, 10 to 4), gales(4, 10).map { it.first to it.third })
+        for (world in 2..4) assertEquals(listOf(2 to 2, 6 to 4), gales(world, 6).map { it.first to it.third }, "world $world")
+        assertEquals(listOf(2 to 2, 4 to 4), gales(1, 6).map { it.first to it.third }, "and from Space in its second and its last")
+        // (from Europa, Earth comes next, and its second zone has no second balloon field on that run)
+        assertEquals(listOf(2 to 2, 7 to 4), gales(5, 10).map { it.first to it.third })
     }
 
     @Test fun neverInPlaceOfAMeteorShowerOrTheKeepersField() {
-        for (world in 0..4) {
+        for (world in 0..5) {
             val run = Run(Config(startWorld = world)); val calm = Run(Config(startWorld = world, gale = GaleRules(gales = false)))
             for (piece in 0 until 60 * 4) {
                 if (run.pieceKind(piece) != SetPiece.Gale) { assertEquals(calm.pieceKind(piece), run.pieceKind(piece)); continue }
@@ -84,7 +86,7 @@ class GaleTest {
     // ---- the gust
 
     @Test fun theGustZigzagsUpThreeRowsAtATimeAsFastAsAFullSailThrows() {
-        for (world in 0..4) {
+        for (world in 0..5) {
             val run = atFoot(world); val g = run.gales.single()
             assertTrue(g.began < 0); run.hover(0.1); assertTrue(g.began > 0)
             assertEquals(3, g.rules.galeBand); assertTrue(g.rows in 23..27, "${g.rows} rows")
@@ -125,7 +127,7 @@ class GaleTest {
     }
 
     @Test fun aFullSailThrowsHerThreeRowsUpAndTears() {
-        for (world in 0..4) {
+        for (world in 0..5) {
             val run = atFoot(world); val g = run.gales.single()
             run.hover(0.1)
             var s: Sail? = null
@@ -173,7 +175,7 @@ class GaleTest {
     // ---- a fall
 
     @Test fun oneRowOfSailsIsOneLevelOfAFall() {
-        for (world in 0..4) for (row in listOf(7, 16)) {
+        for (world in 0..5) for (row in listOf(7, 16)) {
             val run = atFoot(world); val g = run.gales.single(); run.hover(0.2)
             assertNotNull(run.dropOn(g.sails[row - 1].minBy { abs(it.x - 380.0) }), "world $world")
             assertEquals(g.foot - (row - 5) * g.rowGap, run.dangerLineY, 1e-6, "five rows under the best one in world $world")
@@ -192,7 +194,7 @@ class GaleTest {
     }
 
     @Test fun trampolinesUnderItAndOverItCountToo() {
-        for (world in 0..4) {
+        for (world in 0..5) {
             val run = atFoot(world); val g = run.gales.single(); val gap = run.cfg.gap
             assertEquals(g.foot + 5 * gap, run.dangerLineY, 1e-6)
             run.hover(0.2); run.dropOn(g.sails[1].minBy { abs(it.x - 380.0) })
@@ -248,12 +250,12 @@ class GaleTest {
         (1..tries).count { GalePilot(atFoot(world, hard, it * 7919L), err, it, finger).climb() != null }
 
     @Test fun theFirstOneCanBeClimbedInEveryWorld() {
-        for (world in 0..4) for (finger in listOf(false, true)) assertTrue(climbs(world, steps.first(), 5.0, 20, finger) >= 13, "a steady hand gets up in world $world")
+        for (world in 0..5) for (finger in listOf(false, true)) assertTrue(climbs(world, steps.first(), 5.0, 20, finger) >= 13, "a steady hand gets up in world $world")
         for (finger in listOf(false, true)) assertTrue(climbs(0, steps.first(), 35.0, 40, finger) in 22..38, "and a less steady one mostly, but not always")
     }
     /** The sky is the same for everybody, so a gale that happened to be laid out badly would stop every player at the same place. */
     @Test fun everyGaleOfARunFromAnyWorldCanBeClimbed() {
-        for (world in 0..4) {
+        for (world in 0..5) {
             val plan = Run(Config(startWorld = world))
             for (piece in (0 until 80).filter { plan.pieceKind(it) == SetPiece.Gale }) {
                 val foot = plan.pieceFirstLevel(piece) - 1
@@ -262,7 +264,7 @@ class GaleTest {
         }
     }
     @Test fun eachSailIsAStepFromTheOneUnderItAndThereIsOneInTheSky() {
-        for (world in 0..4) for (hard in listOf(1, 5, 9)) {
+        for (world in 0..5) for (hard in listOf(1, 5, 9)) {
             val g = atFoot(world, hard).gales.single(); val r = g.rules
             assertTrue(g.level.apart < 760)
             for ((under, row) in g.sails.zipWithNext()) {
@@ -273,11 +275,11 @@ class GaleTest {
         }
     }
     @Test fun theHardestOfARunCanStillBeClimbedAndIsHard() {
-        for (world in 0..4) assertTrue(climbs(world, steps.last(), 5.0, 20) >= 5, "a steady hand gets up in world $world")
+        for (world in 0..5) assertTrue(climbs(world, steps.last(), 5.0, 20) >= 5, "a steady hand gets up in world $world")
         assertTrue(climbs(0, steps.last(), 50.0, 40) < climbs(0, steps.first(), 50.0, 40) - 8, "and a poor one far less often than in the first")
     }
     @Test fun evenTheLastLevelCanBeClimbedInEveryWorld() {
-        for (world in 0..4) assertTrue(climbs(world, GALE_LEVELS.size, 5.0, 30) >= 1, "world $world")
+        for (world in 0..5) assertTrue(climbs(world, GALE_LEVELS.size, 5.0, 30) >= 1, "world $world")
     }
 
     companion object {

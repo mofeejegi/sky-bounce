@@ -47,9 +47,9 @@ internal class SkyLayer(val kind: String, val img: ImageBitmap, private val numb
     val front = n("front", 0f) > 0f
 }
 
-/** The names of the skies' files, by zone id: Earth's seven, then three each for the Moon, Mars, Jupiter ("storm") and Europa ("frost"). */
+/** The names of the skies' files, by zone id: Earth's four and Space's four, then three each for the Moon, Mars, Jupiter ("storm") and Europa ("frost"). */
 val SKY_KEYS = listOf(
-    "lowlands", "canopy", "gardens", "wildblue", "aurora", "moon", "cosmos",
+    "lowlands", "canopy", "gardens", "wildblue", "aurora", "orbit", "moon", "cosmos",
     "luna1", "luna2", "luna3", "mars1", "mars2", "mars3", "storm1", "storm2", "storm3", "frost1", "frost2", "frost3",
 )
 
@@ -203,7 +203,7 @@ internal fun painting(zone: Int): ImageBitmap? {
 }
 
 private val PAINTINGS = listOf(
-    Res.drawable.bg_lowlands, Res.drawable.bg_canopy, Res.drawable.bg_gardens, Res.drawable.bg_wildblue, Res.drawable.bg_aurora, Res.drawable.bg_moon, Res.drawable.bg_cosmos,
+    Res.drawable.bg_lowlands, Res.drawable.bg_canopy, Res.drawable.bg_gardens, Res.drawable.bg_wildblue, Res.drawable.bg_aurora, Res.drawable.bg_orbit, Res.drawable.bg_moon, Res.drawable.bg_cosmos,
     Res.drawable.bg_luna1, Res.drawable.bg_luna2, Res.drawable.bg_luna3, Res.drawable.bg_mars1, Res.drawable.bg_mars2, Res.drawable.bg_mars3,
     Res.drawable.bg_storm1, Res.drawable.bg_storm2, Res.drawable.bg_storm3, Res.drawable.bg_frost1, Res.drawable.bg_frost2, Res.drawable.bg_frost3,
 )

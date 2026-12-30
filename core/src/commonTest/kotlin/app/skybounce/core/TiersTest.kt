@@ -95,8 +95,8 @@ class TiersTest {
             r.player.x = 460.0; r.player.y = bed.y - 15.0; r.player.vx = 0.0; r.player.vy = 300.0
             return r.stepN(1).filterIsInstance<GameEvent.Zone>().single().stars
         }
-        assertEquals(listOf(100, 125, 150, 175), (1..4).map { gate(it) })
-        assertEquals(300 + 150, gate(7)) // arriving at the Moon
+        assertEquals(listOf(100, 125, 150, 300 + 75, 200), (1..5).map { gate(it) }) // (the fourth is the way into Space)
+        assertEquals(300 + 175, gate(8)) // arriving at the Moon
         assertEquals(100 + 200, gate(9)) // the growth stops after eight gates
         assertEquals(100 + 200, gate(12))
     }
