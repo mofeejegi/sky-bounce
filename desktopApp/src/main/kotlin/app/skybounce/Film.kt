@@ -1,20 +1,5 @@
 package app.skybounce
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.skybounce.core.RunStatus
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.parseWav
@@ -24,11 +9,14 @@ import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.Font
 import org.jetbrains.skia.FontMgr
 import org.jetbrains.skia.FontStyle
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Paint
 import org.jetbrains.skia.RRect
 import org.jetbrains.skia.Rect
@@ -44,59 +32,67 @@ import kotlin.math.tanh
 // The itch.io cover and the trailer, both made from the game drawing itself offscreen (as the
 // snapshots are): nothing here is a mock-up. In the film the game is played by the same test pilot the
 // tests use, and the sound is what the game asked its audio player for, mixed from its own files.
-//   ./gradlew :desktopApp:snapshots -Pposter     gameoff/cover.png and one more screenshot
+//   ./gradlew :desktopApp:snapshots -Pposter     gameoff/: the cover, the screenshots and the pictures of the page's theme
 //   ./gradlew :desktopApp:snapshots -Pfilm       gameoff/sky-bounce-trailer.mp4 (needs ffmpeg)
 //   ./gradlew :desktopApp:snapshots -Pdashfilm   cloud9/sky-bounce-dash.mp4: the 90-Second Dash (DashFilm.kt)
 // Add -Ppace=0.1 for a tenth of every scene, to look at the cuts and the words without the wait.
 
 internal fun root(out: File): File = File(out, "../../..").canonicalFile
 
-// ---- The cover ---------------------------------------------------------------------------
+// ---- The pictures on the itch.io page ------------------------------------------------------
+
+/** Writes this picture, or the part of it in [cut], as a file [w] x [h] pixels large (a JPEG if its name says so). */
+private fun Image.write(file: File, w: Int = width, h: Int = height, cut: Rect = Rect.makeWH(width.toFloat(), height.toFloat())) {
+    val surface = Surface.makeRasterN32Premul(w, h)
+    surface.canvas.drawImageRect(this, cut, Rect.makeWH(w.toFloat(), h.toFloat()), FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR), null, true)
+    file.parentFile.mkdirs()
+    file.writeBytes(surface.makeImageSnapshot().encodeToData(if (file.extension == "jpg") EncodedImageFormat.JPEG else EncodedImageFormat.PNG, 90)!!.bytes)
+    println("wrote ${file.parentFile.name}/${file.name} ${w}x$h")
+}
 
 /**
- * The cover, 630 x 500: the menu's own view (her hopping on the first trampoline of the Lowlands) with
- * the menu's panels left off and the title across the top. And a sixth screenshot for the page: the
- * balloon field on Europa.
+ * Everything the page shows, drawn by the game as it is now: the cover and the banner (the part of the menu with the
+ * title, and her hopping under it), the two backgrounds, and the screenshots.
  */
 internal fun poster(out: File) {
     val dir = File(root(out), "gameoff")
-    val ink = Color(0xFF23392F)
-    val glow = Shadow(Color(0xF2FFFDF4), Offset.Zero, 22f)
-    RenderDebug.skip = RenderDebug.HUD
-    Shot(out, 480, 800, touch = false, overlay = {
-        // the cover is the 315 x 250 dp of this scene that has her trampoline in the middle (see the crop below)
-        Box(Modifier.fillMaxSize().padding(top = COVER_TOP.dp), contentAlignment = Alignment.TopCenter) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BasicText("SKY BOUNCE", Modifier.padding(top = 9.dp), TextStyle(color = ink, fontSize = 39.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, textAlign = TextAlign.Center, shadow = glow))
-                BasicText("AN ENDLESS CLIMB", style = TextStyle(color = ink.copy(alpha = 0.88f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp, shadow = glow))
-            }
-        }
-    }).apply {
-        // behind the menu she stands just above a line the menu's layout reports: here, one that puts her trampoline low in the cover
-        controller.previewLinePx = (COVER_TOP + 236f) * 2f
-        // a frame with her well up in the air, arms out, clear of the title
-        run(600, auto = false, until = { controller.run.bounces >= 3 && controller.run.player.vy > -180 && controller.run.player.vy < -90 })
+    val theme = File(dir, "itch-theme")
+    /** A frame with her well up in the air, arms out. */
+    fun Shot.hop() = run(600, auto = false, until = { controller.run.bounces >= 3 && controller.run.player.vy > -180 && controller.run.player.vy < -90 })
+    // (the parts are in dp: the title is centred on 382, under the row of chips and over the dock)
+    fun part(left: Float, top: Float, right: Float, bottom: Float) = Rect.makeLTRB(left * 2, top * 2, right * 2, bottom * 2)
+    Shot(out, 1280, 720, touch = false).apply {
+        hop()
         val image = frame(auto = false)
-        val surface = Surface.makeRasterN32Premul(630, 500)
-        surface.canvas.drawImageRect(image, Rect.makeXYWH((480 - 315f), COVER_TOP * 2f, 630f, 500f), Rect.makeXYWH(0f, 0f, 630f, 500f))
-        File(dir, "cover.png").writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        println("wrote gameoff/cover.png 630x500")
+        image.write(File(dir, "cover.png"), 630, 500, part(40f, 84f, 724f, 626.9f))
+        image.write(File(theme, "banner.png"), 960, 280, part(32f, 84f, 732f, 288.2f))
         close()
     }
+    RenderDebug.skip = RenderDebug.HUD
+    Shot(out, 1280, 720, touch = false).apply {
+        controller.previewLinePx = 720 * 2 * 0.86f
+        hop(); frame(auto = false).write(File(theme, "embed-background.jpg"), 1280, 720); close()
+    }
+    Shot(out, 512, 768, touch = false).apply { controller.previewLinePx = 768 * 2 * 3f; run(30, auto = false); frame(auto = false).write(File(theme, "page-background.jpg")); close() }
     RenderDebug.skip = 0
-    Shot(out, 390, 844, touch = true, profile = { worlds = 0b111111; world = 5; tutorial = true }).apply {
-        controller.play(false)
-        teleport(50)
-        run(900, until = { controller.run.bounces >= 4 && controller.run.player.vy < -200 && controller.run.status == RunStatus.Playing })
-        run(8)
-        val image = frame()
-        File(dir, "screenshots/6_europa_balloons.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        println("wrote gameoff/screenshots/6_europa_balloons.png ${image.width}x${image.height}")
-        close()
+
+    fun screenshot(name: String, world: Int = 0, level: Int = -1, wide: Boolean = false, stage: Shot.() -> Unit) =
+        Shot(out, if (wide) 1280 else 390, if (wide) 720 else 844, touch = !wide, density = if (wide) 1.5f else 2f, best = 212, profile = { worlds = 0b111111; this.world = world }).apply {
+            controller.play(false); if (level >= 0) teleport(level)
+            stage(); frame().write(File(dir, "screenshots/$name.png")); close()
+        }
+    // (near the top of a jump: by then the words over a landing are gone)
+    fun Shot.rising() { run(900, until = { controller.run.player.vy < -200 && controller.run.status == RunStatus.Playing }); run(200, until = { controller.run.player.vy > -70 }) }
+    screenshot("1_earth", wide = true) { skip(1500, until = { controller.run.combo >= 2 && controller.run.topLevel >= 5 }); rising() }
+    screenshot("2_space", world = 1, level = 206) { run(260); rising() }
+    screenshot("3_keeper_chase", level = 378) { skip(2000, until = { controller.run.chasing }); run(215) }
+    screenshot("4_meteors", world = 3, level = 126) { run(260); rising() }
+    screenshot("5_europa_balloons", world = 5, level = 50) { run(900, until = { controller.run.bounces >= 4 }); rising() }
+    screenshot("6_moon", world = 2, wide = true) { skip(2400, until = { controller.run.topLevel >= 9 }); rising() }
+    Shot(out, 1280, 720, touch = false, density = 1.5f).apply {
+        controller.playRace(2, world = 0); skip(60 * 12); frame().write(File(dir, "screenshots/7_dash_two_players.png")); close()
     }
 }
-
-private const val COVER_TOP = 250f
 
 // ---- The film ----------------------------------------------------------------------------
 
@@ -315,7 +311,8 @@ internal fun film(out: File, pace: Double = 1.0) {
         scene(14.0, listOf(desktop(level = 112)), Words("Time the spring launchers", "", 90f, 230f))
         scene(11.0, listOf(desktop(level = 286)), Words("Master the seesaw", "", 90f, 230f))
         // 5. The Keeper
-        scene(9.0, listOf(desktop(level = 376)), Words("Outrun the Keeper", "", 90f, 950f))
+        // (cut while he is right behind her: a moment later the pilot is caught)
+        scene(6.7, listOf(desktop(level = 376)), Words("Outrun the Keeper", "", 90f, 950f))
         // 6. The worlds, side by side: the same climb under three gravities
         scene(
             10.0,
@@ -324,7 +321,7 @@ internal fun film(out: File, pace: Double = 1.0) {
         )
         // 7. Where to play it
         RenderDebug.skip = RenderDebug.HUD
-        scene(5.0, listOf(desktop(bare = true)), Words("Play it free in your browser", "sky-bounce-2e2bb.web.app   ·   Android, iOS, desktop and web from one Kotlin codebase", W / 2f, 215f, centred = true, big = 96f), auto = false)
+        scene(5.0, listOf(desktop(bare = true)), Words("Play it free in your browser", "skybounce.app   ·   Android, iOS, desktop and web from one Kotlin codebase", W / 2f, 215f, centred = true, big = 96f), auto = false)
         RenderDebug.skip = 0
         finish()
     }
