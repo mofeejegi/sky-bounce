@@ -549,7 +549,7 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
                 Stars(grouped(s.starsNow), art, color = Gold, size = 18.dp, fontSize = 17)
             }
         }
-        // the next world: how far along the way there is, or that it is open now
+        // the next world: how far short of it the run ended, or that it is open now
         val opened = s.opened.lastOrNull()
         if (opened != null || s.nextWorld > 0) {
             Spacer(Modifier.height(10.dp))
@@ -557,7 +557,7 @@ private fun SummaryCard(s: RunSummary, controller: GameController, art: GameArt)
                 Image(art.planets[opened ?: s.nextWorld], null, Modifier.size(34.dp))
                 Spacer(Modifier.width(12.dp))
                 if (opened != null) Text("${Catalog.worlds[opened].title} is open! You can start there from now on.", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp)
-                else WayTo(s.nextWorld, profile, "To ${Catalog.worlds[s.nextWorld].title.replaceFirst("The ", "the ")}")
+                else Profile.wayTo(s.nextWorld, s.world).let { at -> WayBar("${grouped(at - s.score)} m from ${nameOf(s.nextWorld)}", "${grouped(at)} m", s.score.toFloat() / at) }
             }
         }
         if (s.rankAfter > s.rankBefore) {

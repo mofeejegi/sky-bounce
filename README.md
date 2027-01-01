@@ -55,7 +55,7 @@ Sky Bounce is written with JetBrains' language and UI framework, in JetBrains' I
 - **Steering is the whole game.** She bounces automatically; you move her sideways in the air. Each trampoline's tilt shapes the next bounce.
 - **Perfects, a boost and a dash.** Landing in the middle is a PERFECT, and perfects in a row launch her higher. One mid-air boost per bounce catches a bad jump, and banked dashes dart her sideways.
 - **Room to recover.** A run ends when she drops five trampolines below her highest landing.
-- **Six worlds,** each with its own gravity and weather. The metres you climb in one add up over all your runs, and open the next.
+- **Six worlds,** each with its own gravity and weather. Climb far enough to reach the next one, and you can start there from then on.
 - **A sky that keeps changing:** thermals, fields of hot air balloons that pop underfoot, hoop runs, meteor showers, hailstorms to dodge or dash through, gales whose gusts fill the sails she bounces on and throw her up the sky, two timing puzzles (spring launchers, and a seesaw with a rock on it), and a sky-keeper on spring boots who chases her with a net.
 - **The 90-Second Dash:** a fixed sky against the clock, with a leaderboard, a ghost of its best run and a two-player race (above).
 - **Things to come back for:** a daily sky that is the same for everyone, missions, stars and a shop, a journal of things spotted in the sky, a hard No Boost mode, and mini-games that take one section of the sky at a time, with levels to beat.

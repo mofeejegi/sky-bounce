@@ -138,19 +138,20 @@ internal fun MissionRow(mission: Mission, progress: Int, done: Boolean, art: Gam
     }
 }
 
-/** How many of the metres that open [world] have been climbed in the world before it, over every run. */
+/** A world's name inside a sentence: "the Moon". */
+internal fun nameOf(world: Int): String = Catalog.worlds[world].title.replaceFirst("The ", "the ")
+
+/** How much of the way up to a world that is still shut there is: [done], from 0 to 1. */
 @Composable
-internal fun WayTo(world: Int, profile: Profile, label: String? = null) {
-    val length = Profile.lengthOf(world - 1)
-    val done = profile.climbed[world - 1].coerceIn(0, length)
+internal fun WayBar(label: String, value: String, done: Float) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label ?: "So far", color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text("${grouped(done)} / ${grouped(length)} m", color = Muted, fontSize = 11.5.sp, maxLines = 1)
+            Text(label, color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(value, color = Muted, fontSize = 11.5.sp, maxLines = 1)
         }
         Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).clip(PillShape).background(Color(0xFFE6DCC6))) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(done.toFloat() / length).clip(PillShape).background(Leaf))
+            Box(Modifier.fillMaxHeight().fillMaxWidth(done).clip(PillShape).background(Leaf))
         }
     }
 }
@@ -381,13 +382,9 @@ private fun WorldCard(controller: GameController, profile: Profile, art: GameArt
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().well().padding(horizontal = 14.dp, vertical = 4.dp)) {
             if (!open) {
-                val cost = Shop.worldCosts[viewing]
-                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Body(info.unlock + ", or open it now.", Modifier.weight(1f), color = Ink, size = 12.5.sp)
-                    Spacer(Modifier.width(12.dp))
-                    PriceButton(grouped(cost), profile.stars >= cost, art) { controller.chooseWorld(viewing) }
-                }
-                Box(Modifier.padding(top = 2.dp, bottom = 10.dp)) { WayTo(viewing, profile) }
+                val length = Profile.lengthOf(viewing - 1); val nearest = profile.nearest(viewing)
+                Body("Reach ${nameOf(viewing)} to open it: ${grouped(length)} m up from ${nameOf(viewing - 1)}, in one run.", Modifier.padding(top = 8.dp, bottom = 10.dp), color = Ink, size = 12.5.sp)
+                Box(Modifier.padding(bottom = 10.dp)) { WayBar("Your best so far", "${grouped(nearest)} / ${grouped(length)} m", nearest.toFloat() / length) }
             } else {
                 if (viewing == profile.world && controller.progression.maxHeadStart(viewing) > 0) HeadStart(controller, profile, art, viewing)
                 Option("No boost", "Hard: no second wind", Modifier.pressable(Role.Switch) { controller.toggleNoBoost() }.semantics { contentDescription = "No boost mode ${if (profile.noBoost) "on" else "off"}" }) {

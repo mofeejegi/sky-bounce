@@ -1,7 +1,6 @@
 package app.skybounce
 
 import app.skybounce.core.Profile
-import app.skybounce.core.Shop
 import app.skybounce.core.Worlds
 import app.skybounce.game.Catalog
 import app.skybounce.game.Sights
@@ -19,7 +18,6 @@ class WorldListsTest {
     @Test fun everyWorldAndZoneHasItsLine() {
         assertEquals(Profile.WORLDS, Worlds.all.size)
         assertEquals(Profile.WORLDS, Catalog.worlds.size)
-        assertEquals(Profile.WORLDS, Shop.worldCosts.size)
         assertEquals(zones, SKY_KEYS.size)
         assertEquals(zones, Catalog.keepsakes.size)
         assertEquals(zones, Sights.zones.size)

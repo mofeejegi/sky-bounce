@@ -353,15 +353,16 @@ private fun tutorialShots(out: File) {
 /** The way from one world to the next (-Ponly=space): the menu of a world that is still shut, the result cards before and after it opens, and Space itself. */
 private fun spaceShots(out: File) {
     for ((name, w, h) in listOf(Triple("phone", 390, 844), Triple("small", 320, 568), Triple("wide", 1280, 720))) {
-        fun menu(world: Int, tag: String, profile: Profile.() -> Unit) = Shot(out, w, h, touch = name != "wide", best = 5120, profile = { stars = 640; climbed[0] = 5400; profile() }).apply {
+        fun menu(world: Int, tag: String, profile: Profile.() -> Unit) = Shot(out, w, h, touch = name != "wide", best = 5120, profile = { stars = 640; profile() }).apply {
             run(20, auto = false)
             if (name != "wide") click(30f + (w - 60f) / 6 * (world + 0.5f), if (name == "small") 328f else 340f)
             run(30, auto = false); save("space_menu_${tag}_$name"); close()
         }
         menu(1, "shut") {}
-        menu(1, "open") { worlds = 0b11; world = 1; climbed[0] = 8000; climbed[1] = 1300; best[1] = 1300 }
-        for ((tag, so) in listOf("on" to 1200, "opens" to 7990)) Shot(out, w, h, touch = name != "wide", best = 212, profile = { climbed[0] = so; stars = 300 }).apply {
-            controller.play(false); skip(600)
+        menu(1, "open") { worlds = 0b11; world = 1; best[1] = 1300 }
+        menu(2, "moon") { worlds = 0b11; best[0] = 9100; best[1] = 1300 }
+        for ((tag, so) in listOf("on" to 348, "opens" to 696, "beyond" to 740)) Shot(out, w, h, touch = name != "wide", best = 212, profile = { stars = 300 }).apply {
+            controller.play(false); skip(60); teleport(so); skip(240)
             skip(6000, auto = false, until = { controller.overlay is Overlay.GameOver }); run(120, auto = false); save("space_card_${tag}_$name"); close()
         }
     }
@@ -383,15 +384,15 @@ private fun resultShots(out: File, only: List<String>?) {
             controller.run.balloon = 0; controller.run.player.y = controller.run.dangerLineY + 60
             skip(900, auto = false, until = { controller.overlay is Overlay.GameOver }); run(40, auto = false); save("result_${tag}_$name"); close()
         }
-        card("1_first", 12) { climbed[0] = 0; stars = 0 }
+        card("1_first", 12) { stars = 0 }
         // (three missions well on their way: one height and one count of stars in a run, one height over all of them)
         fun Profile.midway() { slotIndex[0] = 45; slotIndex[1] = 46; slotIndex[2] = 44; slotProgress[2] = 3100; nextMission = 47 }
-        card("2_far", 30) { best[0] = 2140; climbed[0] = 3100; midway() }
-        card("3_close", 60) { best[0] = 731; climbed[0] = 4200; midway() }
-        card("4_past", 60) { best[0] = 480; climbed[0] = 4200 }
+        card("2_far", 30) { best[0] = 2140; midway() }
+        card("3_close", 60) { best[0] = 731; midway() }
+        card("4_past", 60) { best[0] = 480 }
         card("5_daily", 0, daily = true) { dailyDay = 20772; dailyBest = 320; streak = 3; streakDay = 20771; missionsDone = 7; worlds = 0b111111 }
         card("6_hard", 40, noBoost = true) { best[0] = 2140; bestNoBoost[0] = 505; worlds = 0b111111 }
-        card("7_all", 60) { best[0] = 480; climbed[0] = 7900; missionsDone = 5 }
+        card("7_all", 60) { best[0] = 480; missionsDone = 5 }
     }
 }
 

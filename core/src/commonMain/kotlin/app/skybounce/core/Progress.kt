@@ -104,8 +104,6 @@ object Shop {
         Cosmetic("Teal", 0), Cosmetic("Crimson", 400), Cosmetic("Plum", 400), Cosmetic("Mustard", 500),
         Cosmetic("Midnight", 500), Cosmetic("Snow", 700),
     )
-    /** Stars to unlock each world without flying there (index = world). */
-    val worldCosts = intArrayOf(0, 1000, 1500, 2000, 2500, 4000)
     /** A head start costs this many stars per zone skipped. */
     const val HEAD_START_PER_ZONE = 100
 }
@@ -180,10 +178,10 @@ class Profile {
     }
     /** Furthest zone slot reached per starting world (what a head start may skip to). */
     val furthest = IntArray(WORLDS)
-    /** Metres climbed in each world, over every run: a world's own length of them ([lengthOf]) opens the next one. */
-    val climbed = IntArray(WORLDS)
-    /** Opens every world whose way has been climbed. Returns the ones that were not open before. */
-    fun openClimbed(): List<Int> = (1 until WORLDS).filter { w -> !worldUnlocked(w) && climbed[w - 1] >= lengthOf(w - 1) }.onEach { worlds = worlds or (1 shl it) }
+    /** Opens every world that a run from the ground of world [from] reached by getting [height] metres up. There is no other way to open one. */
+    fun openReached(from: Int, height: Int) { for (w in from + 1 until WORLDS) if (height >= wayTo(w, from)) worlds = worlds or (1 shl w) }
+    /** How far into the world before [world] any run has been, in metres: what is missing to its length is missing to [world]. */
+    fun nearest(world: Int): Int = (0 until world).maxOf { best[it] - wayTo(world - 1, it) }.coerceIn(0, lengthOf(world - 1))
     var missionsDone = 0
     var nextMission = SLOTS
     val slotIndex = IntArray(SLOTS) { it }
@@ -267,9 +265,9 @@ class Profile {
         return true
     }
 
-    /** Unlocks (if needed) and selects a starting world. */
+    /** Selects a starting world, if it is open. */
     fun chooseWorld(w: Int): Boolean {
-        if (!worldUnlocked(w)) { if (!spend(Shop.worldCosts[w])) return false; worlds = worlds or (1 shl w) }
+        if (!worldUnlocked(w)) return false
         world = w
         return true
     }
@@ -288,7 +286,6 @@ class Profile {
         line("v", VERSION)
         line("stars", stars); line("lifetime", lifetimeStars)
         line("best", best.joinToString(",")); line("furthest", furthest.joinToString(","))
-        line("climbed", climbed.joinToString(","))
         line("bestNoBoost", bestNoBoost.joinToString(",")); line("noBoost", if (noBoost) 1 else 0)
         line("miniBest", miniBest.joinToString(",")); line("miniBestNoBoost", miniBestNoBoost.joinToString(","))
         line("miniLevel", miniLevel.joinToString(","))
@@ -310,6 +307,8 @@ class Profile {
         const val WORLDS = 6
         /** How many metres [world] is from its ground to the next world. */
         fun lengthOf(world: Int): Int = Worlds.all[world].zones.size * 2000
+        /** How many metres up [world] begins in a run that starts on the ground of world [from]. */
+        fun wayTo(world: Int, from: Int): Int = (from until world).sumOf { lengthOf(it) }
         /** A setting the player has not chosen, which follows the device. */
         const val AS_DEVICE = -1
         /**
@@ -343,7 +342,7 @@ class Profile {
             }
             fun mask(bits: Int, move: (Int) -> Int): Int { var out = 0; for (i in 0 until 31) if (bits and (1 shl i) != 0) move(i).let { if (it < 31) out = out or (1 shl it) }; return out }
             p.stars = max(0, int("stars", 0)); p.lifetimeStars = max(0, int("lifetime", 0))
-            perWorld("best", p.best); perWorld("furthest", p.furthest); perWorld("climbed", p.climbed)
+            perWorld("best", p.best); perWorld("furthest", p.furthest)
             perWorld("bestNoBoost", p.bestNoBoost); p.noBoost = int("noBoost", 0) != 0
             ints("miniBest", p.miniBest); ints("miniBestNoBoost", p.miniBestNoBoost)
             for (i in 0 until MINIS) { p.miniBest[i] = max(0, p.miniBest[i]); p.miniBestNoBoost[i] = max(0, p.miniBestNoBoost[i]) }
@@ -366,14 +365,10 @@ class Profile {
             p.runs = int("runs", 0); p.totalClimb = int("totalClimb", 0)
             if (v < VERSION) {
                 p.keepsakes = mask(p.keepsakes) { zoneFrom(v, it) }; p.worlds = mask(p.worlds) { worldFrom(v, it) }; p.world = worldFrom(v, p.world)
-                // Metres were not kept for each world. Each has its best height at least; and with nothing but Earth open, all that was climbed was climbed there.
-                for (w in 0 until WORLDS) p.climbed[w] = max(p.climbed[w], p.best[w])
-                if (p.worlds == 1) p.climbed[0] = max(p.climbed[0], p.totalClimb)
                 // Whoever has been up there, or beyond, has Space.
                 if (p.worlds > 1 || p.furthest[0] >= Worlds.earth.zones.size) p.worlds = p.worlds or 2
             }
-            for (w in 0 until WORLDS) p.climbed[w] = max(0, p.climbed[w])
-            p.openClimbed()
+            for (w in 0 until WORLDS) p.openReached(w, p.best[w])
             p.world = p.world.coerceIn(0, WORLDS - 1)
             if (!p.worldUnlocked(p.world)) p.world = 0
             p.dailyDay = long("dailyDay", -1); p.dailyBest = int("dailyBest", 0)
@@ -401,7 +396,7 @@ class RunSummary(
     val newBest: Boolean, val daily: Boolean, val streak: Int, val streakBonus: Int,
     val world: Int, val missionsCompleted: List<Mission>, val rankBefore: Int, val rankAfter: Int,
     val noBoost: Boolean = false,
-    /** Worlds this run opened, by arriving there or by the metres it added. */
+    /** Worlds this run opened by reaching them. */
     val opened: List<Int> = emptyList(),
     /** The world the run was on its way to if that is not open yet, or -1. */
     val nextWorld: Int = -1,
@@ -607,17 +602,9 @@ class Progression(val profile: Profile) {
         p.lifetimeStars += banked
         p.runs++
         p.totalClimb += score
-        // every metre counts toward the world after the one it was climbed in (those a head start skipped do not)
-        var last = world
-        var from = jsRound(run.cfg.startLevel * run.cfg.gap / run.cfg.unitsPerMeter)
-        while (from < score) {
-            val slot = (from / run.cfg.zoneLengthMeters).toInt()
-            val to = min(score, ((slot + 1) * run.cfg.zoneLengthMeters).toInt())
-            last = run.worldOfZone(run.zoneIdOfSlot(slot))
-            p.climbed[last] += to - from
-            from = to
-        }
-        p.openClimbed()
+        // (landing in a new world has opened it already; this is for a run that got up there and fell before it landed)
+        p.openReached(world, score)
+        val next = (world + 1 until Profile.WORLDS).firstOrNull { score < Profile.wayTo(it, world) } ?: -1
         p.addScore(ScoreEntry(score, world, day, daily, hard))
 
         val finished = completed.toList()
@@ -630,7 +617,7 @@ class Progression(val profile: Profile) {
             score, run.bounces, run.pickups, run.starCount, mult, banked, newBest, daily, p.streak, streakBonus,
             world, finished, rankAtStart, p.rank, hard,
             opened = (1 until Profile.WORLDS).filter { p.worldUnlocked(it) && worldsAtStart and (1 shl it) == 0 },
-            nextWorld = if (last + 1 < Profile.WORLDS && !p.worldUnlocked(last + 1)) last + 1 else -1,
+            nextWorld = if (next > 0 && !p.worldUnlocked(next)) next else -1,
             bestBefore = bestBefore, starsNow = p.stars,
         )
     }
