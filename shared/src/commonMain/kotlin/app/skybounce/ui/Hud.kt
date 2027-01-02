@@ -13,9 +13,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,9 +55,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import kotlin.math.min
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -91,6 +94,14 @@ import app.skybounce.game.GameController
 import app.skybounce.game.Overlay
 import app.skybounce.game.Palette
 import app.skybounce.platform.safeArea
+import app.skybounce.platform.settled
+import app.skybounce.render.Kept
+import app.skybounce.render.Ribbons
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class HudIcon { Pause, Play, Restart, Left, Right }
 
@@ -615,7 +626,8 @@ private fun Thaw(frozen: Boolean, modifier: Modifier = Modifier, content: @Compo
         pop.snapTo(if (frozen) 0.84f else 1.16f)
         pop.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
     }
-    Box(modifier) { Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) { content() } }
+    // (in steps too small to see: the letters on it are made anew for every size they are shown at, and the spring comes by the same few again and again)
+    Box(modifier) { Box(Modifier.graphicsLayer { val size = (pop.value * 40).roundToInt() / 40f; scaleX = size; scaleY = size }) { content() } }
 }
 
 /**
@@ -626,25 +638,16 @@ private fun Thaw(frozen: Boolean, modifier: Modifier = Modifier, content: @Compo
 private fun Frozen(text: String, seconds: Int, controller: GameController, art: GameArt, color: Color, modifier: Modifier, round: Boolean = false) {
     var held by remember { mutableStateOf(false) }
     Box(
-        modifier.scale(if (held) 0.97f else 1f).clip(RoundedCornerShape(50))
+        modifier.scale(if (held) 0.97f else 1f)
             .drawWithCache {
-                val ice = art.ice
-                // the largest piece of the sheet in the button's own proportions, from its middle
-                val k = min(ice.width / size.width, ice.height / size.height)
-                val piece = IntSize((size.width * k).toInt(), (size.height * k).toInt())
-                val from = IntOffset((ice.width - piece.width) / 2, (ice.height - piece.height) / 2)
-                val line = 5.dp.toPx()
-                val edge = Path().apply { addRoundRect(RoundRect(line / 2, line / 2, size.width - line / 2, size.height - line / 2, CornerRadius(size.height / 2))) }
-                val rim = PathMeasure().apply { setPath(edge, false) }
-                val left = Path()
+                val ice = iceFor(art, size.width.toInt(), size.height.toInt())
+                val rim = Rim(size, 5.dp.toPx())
                 onDrawBehind {
-                    drawImage(ice, from, piece, IntOffset.Zero, IntSize(size.width.toInt(), size.height.toInt()), filterQuality = FilterQuality.Medium)
-                    drawPath(edge, Color(0x8CFFFFFF), style = Stroke(line))
-                    left.reset()
-                    rim.getSegment(0f, rim.length * controller.stun, left, true)
-                    drawPath(left, color, style = Stroke(line, cap = StrokeCap.Round))
+                    drawImage(ice, filterQuality = FilterQuality.Low)
+                    rim.draw(this, controller.stun, color)
                 }
             }
+            .clip(RoundedCornerShape(50))
             .pressDown(false, { held = it }) {}
             .semantics { contentDescription = "$text frozen, $seconds" },
         contentAlignment = Alignment.Center,
@@ -660,6 +663,83 @@ private fun Frozen(text: String, seconds: Int, controller: GameController, art: 
     }
 }
 private val FROZEN_INK = Color(0xFF12384F)
+
+private val ices = Kept<ImageBitmap>(6)
+
+/**
+ * The sheet of ice over a button [w] by [h] pixels with round ends: cut to its shape once, and kept. Cut on the screen, by a clip, it took
+ * programs of its own in the graphics card, and they were built at the moment of the hit.
+ */
+private fun iceFor(art: GameArt, w: Int, h: Int): ImageBitmap {
+    val ice = art.ice
+    // (on the web the picture may still be on its way, and is then a speck)
+    if (ice.width <= 2 || w < 2 || h < 2) return ice
+    val size = w.toLong() shl 32 or h.toLong()
+    return ices.find(size) ?: ices.keep(size, thing = ImageBitmap(w, h).also { out ->
+        // the largest piece of the sheet in the button's own proportions, from its middle
+        val k = min(ice.width / w.toFloat(), ice.height / h.toFloat())
+        val piece = IntSize((w * k).toInt(), (h * k).toInt())
+        val from = IntOffset((ice.width - piece.width) / 2, (ice.height - piece.height) / 2)
+        val canvas = Canvas(out)
+        canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), h / 2f, h / 2f, Paint())
+        canvas.drawImageRect(ice, from, piece, IntOffset.Zero, IntSize(w, h), Paint().apply { blendMode = BlendMode.SrcIn; filterQuality = FilterQuality.Medium })
+    }.settled())
+}
+
+/** The edge of a button [size] big with round ends, [line] wide: from the middle of its left side along the bottom and all the way round. */
+private class Rim(size: Size, private val line: Float) {
+    private val count = ROUND * 2 + 3
+    private val x = FloatArray(count)
+    private val y = FloatArray(count)
+    /** Which way is out of the button there, and how far round it is. */
+    private val outX = FloatArray(count)
+    private val outY = FloatArray(count)
+    private val at = FloatArray(count)
+
+    init {
+        val r = (size.height - line) / 2
+        for (i in 0 until count) {
+            // (the right end is half a turn from a point of its own, which the underside of a long button leads to; and the left end closes it)
+            val step = if (i <= ROUND / 2) i else if (i <= ROUND * 3 / 2 + 1) i - 1 else i - 2
+            val turn = PI.toFloat() * (1f + step / ROUND.toFloat())
+            outX[i] = cos(turn); outY[i] = -sin(turn)
+            x[i] = (if (i <= ROUND / 2 || i > ROUND * 3 / 2 + 1) size.height / 2 else size.width - size.height / 2) + outX[i] * r
+            y[i] = size.height / 2 + outY[i] * r
+            if (i > 0) at[i] = at[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1])
+        }
+    }
+
+    /** What is [left] of it (0 to 1) in [color], with round ends, and the rest pale. */
+    fun draw(scope: DrawScope, left: Float, color: Color) {
+        val until = at[count - 1] * left.coerceIn(0f, 1f)
+        var n = 1
+        while (n < count - 1 && at[n] < until) n++ // (the first point at or past the end)
+        val k = ((until - at[n - 1]) / (at[n] - at[n - 1]).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+        val ex = x[n - 1] + (x[n] - x[n - 1]) * k; val ey = y[n - 1] + (y[n] - y[n - 1]) * k
+        val nx = outX[n - 1] + (outX[n] - outX[n - 1]) * k; val ny = outY[n - 1] + (outY[n] - outY[n - 1]) * k
+        val half = line / 2
+        Ribbons.open(Color.White, 1f)
+        Ribbons.row(ex, ey, nx, ny, -half, half, PALE)
+        for (i in n until count) Ribbons.row(x[i], y[i], outX[i], outY[i], -half, half, PALE)
+        Ribbons.close()
+        if (until > 0f) {
+            Ribbons.open(color, 1f)
+            // (along it is a quarter turn back from out of it)
+            Ribbons.cap(x[0], y[0], outY[0], -outX[0], half, 1f, ends = false)
+            for (i in 0 until n) Ribbons.row(x[i], y[i], outX[i], outY[i], -half, half, 1f)
+            Ribbons.row(ex, ey, nx, ny, -half, half, 1f)
+            Ribbons.cap(ex, ey, ny, -nx, half, 1f, ends = true)
+            Ribbons.close()
+        }
+        Ribbons.draw(scope)
+    }
+
+    private companion object {
+        /** Steps to a round end, and how solid what has run out is. */
+        const val ROUND = 32
+        const val PALE = 0x8C / 255f
+    }
+}
 
 @Composable
 private fun ActionButton(text: String, brush: Brush, enabled: Boolean, size: Dp, onPress: () -> Unit) {

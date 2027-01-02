@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,7 +42,6 @@ private const val POST_TALL = 282f
 private const val POST_RING = 0.277f
 private const val POST_REACH = 25f
 private const val POST_LAMP = 0.17f
-private val flagPath = Path()
 
 /**
  * A gate stands at every zone boundary (each 2,000 m), in the style of the world beyond it. Landing beyond it pays stars;
@@ -96,13 +94,9 @@ private fun DrawScope.drawBunting(f: Frame, bunting: Bunting, x0: Float, x1: Flo
     fun rope(u: Float): Float = y + 34f * 4f * u * (1f - u) + sin(t * 1.1f + u * 5f) * 1.6f * sin(u * PI.toFloat())
     val shade = mix(f.light.dim, Color(0xFF2B2440), 0.55f)
     // the rope: a dark strand with a light one along its top
-    for (pass in 0..1) {
-        val p = flagPath
-        p.rewind(); p.moveTo(x0, rope(0f))
-        for (i in 1..24) { val u = i / 24f; p.lineTo(x0 + (x1 - x0) * u, rope(u)) }
-        if (pass == 0) drawPath(p, Color(0xFF6B4A2C), alpha = alpha, style = Stroke(2.6f, cap = StrokeCap.Round))
-        else drawPath(p, Color(0xFFEBCB93), alpha = 0.85f * alpha, style = Stroke(1.1f, cap = StrokeCap.Round))
-    }
+    for (i in 0..ROPE) { val u = i / ROPE.toFloat(); ropeX[i] = x0 + (x1 - x0) * u; ropeY[i] = rope(u) }
+    Ribbons.tape(ropeX, ropeY, ROPE + 1, 2.6f, 2.6f, 0f, Color(0xFF6B4A2C), alpha)
+    Ribbons.tape(ropeX, ropeY, ROPE + 1, 1.1f, 1.1f, 0f, Color(0xFFEBCB93), 0.85f * alpha)
     for (i in 0 until FLAGS) {
         val u = (i + 1f) / (FLAGS + 1f)
         val half = 0.0165f
@@ -115,18 +109,41 @@ private fun DrawScope.drawBunting(f: Frame, bunting: Bunting, x0: Float, x1: Flo
         val ty = (ay + by) / 2 + long - abs(wind) * 5f
         val bend = beat * 2.4f + wind * 5f
         val color = bunting.cloths[i % bunting.cloths.size]
-        val p = flagPath
-        fun flag() { p.rewind(); p.moveTo(ax, ay); p.quadraticTo((ax + tx) / 2 - bend, (ay + ty) / 2, tx, ty); p.quadraticTo((bx + tx) / 2 - bend, (by + ty) / 2, bx, by); p.close() }
-        flag(); drawPath(p, color, alpha = alpha)
+        curve(leftX, leftY, ax, ay, (ax + tx) / 2 - bend, (ay + ty) / 2, tx, ty)
+        curve(rightX, rightY, bx, by, (bx + tx) / 2 - bend, (by + ty) / 2, tx, ty)
+        Ribbons.between(leftX, leftY, rightX, rightY, CURVE, color, alpha)
         // its left part turns away from the sun, more of it the more it swings that way
         val fold = 0.36f + 0.16f * sin(t * 2.3f + i * 0.9f + 1.2f)
         val fx = ax + (bx - ax) * fold; val fy = ay + (by - ay) * fold
-        p.rewind(); p.moveTo(ax, ay); p.quadraticTo((ax + tx) / 2 - bend, (ay + ty) / 2, tx, ty); p.quadraticTo((fx + tx) / 2 - bend * 0.4f, (fy + ty) / 2, fx, fy); p.close()
-        drawPath(p, shade, alpha = 0.3f * alpha)
+        curve(foldX, foldY, fx, fy, (fx + tx) / 2 - bend * 0.4f, (fy + ty) / 2, tx, ty)
+        Ribbons.between(leftX, leftY, foldX, foldY, CURVE, shade, 0.3f * alpha)
         // and light catches its other edge and its hem
-        p.rewind(); p.moveTo(tx, ty); p.quadraticTo((bx + tx) / 2 - bend, (by + ty) / 2, bx, by)
-        drawPath(p, Color.White, alpha = 0.45f * alpha, style = Stroke(1f, cap = StrokeCap.Round))
-        drawLine(mix(color, Color(0xFF3A2A20), 0.35f), Offset(ax, ay + 0.8f), Offset(bx, by + 0.8f), 2.4f, StrokeCap.Round, alpha = alpha)
+        Ribbons.tape(rightX, rightY, CURVE, 1f, 1f, 0f, Color.White, 0.45f * alpha)
+        hemX[0] = ax - 0.9f; hemY[0] = ay + 0.8f; hemX[1] = bx + 0.9f; hemY[1] = by + 0.8f
+        Ribbons.tape(hemX, hemY, 2, 2.4f, 2.4f, 0f, mix(color, Color(0xFF3A2A20), 0.35f), alpha)
+    }
+    Ribbons.draw(this)
+}
+
+private const val ROPE = 20
+private val ropeX = FloatArray(ROPE + 1)
+private val ropeY = FloatArray(ROPE + 1)
+/** Points along a side of a flag. */
+private const val CURVE = 6
+private val leftX = FloatArray(CURVE)
+private val leftY = FloatArray(CURVE)
+private val rightX = FloatArray(CURVE)
+private val rightY = FloatArray(CURVE)
+private val foldX = FloatArray(CURVE)
+private val foldY = FloatArray(CURVE)
+private val hemX = FloatArray(2)
+private val hemY = FloatArray(2)
+
+/** Fills [xs] and [ys] with points along the curve from ([ax], [ay]) to ([bx], [by]) that is drawn towards ([cx], [cy]). */
+private fun curve(xs: FloatArray, ys: FloatArray, ax: Float, ay: Float, cx: Float, cy: Float, bx: Float, by: Float) {
+    for (i in xs.indices) {
+        val u = i / (xs.size - 1f); val p = (1 - u) * (1 - u); val q = 2 * u * (1 - u); val r = u * u
+        xs[i] = ax * p + cx * q + bx * r; ys[i] = ay * p + cy * q + by * r
     }
 }
 
@@ -170,17 +187,26 @@ internal fun DrawScope.drawBestRibbon(f: Frame) {
     band(null, 0.97f, { -half(it) }, { half(it) })
     band(RIBBON_DEEP, 0.3f, { half(it) * 0.35f }, { half(it) })
     band(Color(0xFFFFF6D8), 0.8f, { -half(it) }, { 1.1f - half(it) })
-    Ribbons.draw(this)
-    // a pennant at the left, and the height
+    // a pennant at the left, cut to two tails, and the height
     val py = wave(22f)
-    fun pennant(left: Float, right: Float) = Path().apply {
-        val sway = sin(t * 1.7f) * 2f
-        moveTo(left, py - 3f); quadraticTo(left + sway, py + 12f, left + sway * 0.6f, py + 26f)
-        if (left < 22f && right > 22f) lineTo(22f + sway * 0.8f, py + 19f)
-        lineTo(right + sway * 0.6f, py + 26f); quadraticTo(right + sway, py + 12f, right, py - 3f); close()
+    val sway = sin(t * 1.7f) * 2f
+    /** A piece of it, hanging from [top] to [foot] of the way down its 29 units, from [left] to [right], and at its foot from [footLeft] to [footRight]. */
+    fun cloth(top: Float, foot: Float, left: Float, right: Float, footLeft: Float, footRight: Float, color: Color, a: Float) {
+        Ribbons.open(color)
+        for (i in 0..4) {
+            val k = i / 4f; val u = top + (foot - top) * k
+            val off = sway * (2 * u * (1 - u) + 0.6f * u * u)
+            Ribbons.row(off, py - 3f + 29f * u, 1f, 0f, left + (footLeft - left) * k, right + (footRight - right) * k, a * alpha)
+        }
+        Ribbons.close()
     }
-    drawPath(pennant(14f, 31f), Palette.amber, alpha = alpha)
-    drawPath(Path().apply { val s = sin(t * 1.7f) * 2f; moveTo(14f, py - 3f); quadraticTo(14f + s, py + 12f, 14f + s * 0.6f, py + 26f); lineTo(19f + s * 0.7f, py + 21.5f); quadraticTo(19f + s, py + 10f, 19f, py - 3f); close() }, Color(0xFF7A3B1E), alpha = 0.32f * alpha)
+    val notch = 22f / 29
+    cloth(0f, notch, 14f, 31f, 14f, 31f, Palette.amber, 1f)
+    cloth(notch, 1f, 14f, 22f, 14f, 14f, Palette.amber, 1f); cloth(notch, 1f, 22f, 31f, 31f, 31f, Palette.amber, 1f)
+    // (its left edge is turned away)
+    val fold = Color(0xFF7A3B1E)
+    cloth(0f, 24.5f / 29, 14f, 19f, 14f, 19f, fold, 0.32f); cloth(24.5f / 29, 1f, 14f, 19f, 14f, 14f, fold, 0.32f)
+    Ribbons.draw(this)
     drawLine(Color(0xFFFFF1CC), Offset(14f, py - 2.4f), Offset(31f, py - 2.4f), 1.6f, StrokeCap.Round, alpha = 0.8f * alpha)
     label(f, "${f.c.ribbonLabel} · $best m", 40f, py - 14f, 10f, f.ink.copy(alpha = 0.9f), align = -1, weight = FontWeight.ExtraBold, spacing = 0.6f, alpha = alpha)
 }

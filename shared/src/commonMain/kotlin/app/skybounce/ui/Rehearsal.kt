@@ -39,11 +39,11 @@ import app.skybounce.render.drawOddments
  * sky covers it (see `Game`).
  */
 internal class Rehearsal(val sparing: Boolean) {
-    private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0)
+    private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0, val struck: Boolean = false)
 
-    /** The start, each set piece, both puzzles, the chase, a gust of the Gale (and on Mars, in its own colours), a long fall, a night sky and open space, and the air of the other worlds. */
+    /** The start, each set piece, both puzzles, the chase, a gust of the Gale (and on Mars, in its own colours), a hailstorm and her struck in it, with her buttons frozen, a long fall, a night sky and open space, and the air of the other worlds. */
     private val moments = listOf(
-        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90), Moment(0, 308, GUST),
+        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90), Moment(0, 308, GUST), Moment(0, HAIL, STORM), Moment(0, HAIL, STORM + 6, struck = true),
         Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1), Moment(0, 6, 140, steer = 1), Moment(0, 6, 170, steer = 1), Moment(0, 60, 60),
         Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4), Moment(5, 4), Moment(3, 308, GUST),
     ).let { if (sparing) it.filter { m -> m.world == 0 && m.level < 500 } else it }
@@ -62,7 +62,7 @@ internal class Rehearsal(val sparing: Boolean) {
         try {
             if (at < moments.size - 1) {
                 val m = moments[++at]
-                controller.rehearse(m.world, m.level, m.frames, m.steer)
+                controller.rehearse(m.world, m.level, m.frames, m.steer, m.struck)
             } else {
                 Textures.hurry = true
                 if (at++ == moments.size - 1) { controller.playRace(1); controller.frame(1.0 / 60) }
@@ -82,6 +82,9 @@ internal class Rehearsal(val sparing: Boolean) {
     companion object {
         /** Frames from the start under the first gale of a run to its first gust being in view, before it has blown her away. */
         const val GUST = 222
+        /** A level under a storm of hail, and the frames it takes until stones are falling through the view. */
+        const val HAIL = 168
+        const val STORM = 140
         /** Frames after which the pictures still waiting are left to go one at a time. */
         private const val PATIENCE = 90
     }

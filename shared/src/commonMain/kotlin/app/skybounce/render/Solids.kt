@@ -5,10 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import app.skybounce.game.Particle
 import app.skybounce.game.ParticleKind
@@ -123,7 +121,10 @@ internal fun DrawScope.drawMotes(f: Frame, zone: Int) {
 
 // ---------------------------------------------------------------- over her head
 
-private val stringPath = Path()
+/** Points along a balloon's string. */
+private const val STRING = 10
+private val stringX = FloatArray(STRING)
+private val stringY = FloatArray(STRING)
 
 /** The safety balloons she carries: up to three, fanned out, each on its own string, behind her whichever way she turns ([facing], -1 to 1). */
 internal fun DrawScope.drawSafetyBalloons(f: Frame, x: Float, y: Float, facing: Float, count: Int) {
@@ -135,12 +136,17 @@ internal fun DrawScope.drawSafetyBalloons(f: Frame, x: Float, y: Float, facing: 
         val rock = wrap(f.t * 0.42f + k * 0.31f, 1f)
         if (pass == 0) {
             // the string: from the knot, hanging a little slack, to her hand
-            val p = stringPath
             val kx = bx - sin(lean) * 14f - sin(rock * 2f * PI.toFloat()) * 1.2f; val ky = by + 14.4f
-            p.rewind(); p.moveTo(x - 4f * facing, y - 14f)
-            p.cubicTo(x - 9f * facing + fan * 3f, y - 22f, kx + 4f * sin(f.t * 1.9f + k), ky + 13f, kx, ky)
-            drawPath(p, Color(0xFF5A3A40), alpha = 0.75f, style = Stroke(1.2f, cap = StrokeCap.Round))
-            drawPath(p, Color(0xFFFFEBD2), alpha = 0.6f, style = Stroke(0.5f, cap = StrokeCap.Round))
+            val pull = kx + 4f * sin(f.t * 1.9f + k)
+            for (i in 0 until STRING) {
+                val u = i / (STRING - 1f); val v = 1 - u
+                val a = v * v * v; val b = 3 * v * v * u; val c = 3 * v * u * u; val d = u * u * u
+                stringX[i] = (x - 4f * facing) * a + (x - 9f * facing + fan * 3f) * b + pull * c + kx * d
+                stringY[i] = (y - 14f) * a + (y - 22f) * b + (ky + 13f) * c + ky * d
+            }
+            Ribbons.tape(stringX, stringY, STRING, 1.2f, 1.2f, 0f, Color(0xFF5A3A40), 0.75f)
+            Ribbons.tape(stringX, stringY, STRING, 0.5f, 0.5f, 0f, Color(0xFFFFEBD2), 0.6f)
+            if (k == count - 1) Ribbons.draw(this)
         } else {
             // (each of the eight steps goes over into the next: at under four a second they would be seen to jump)
             val step = rock * 8; val lit = f.light.distance(0.03f, mix(Color.White, Color(0xFFC9CCF0), f.night * 0.6f))

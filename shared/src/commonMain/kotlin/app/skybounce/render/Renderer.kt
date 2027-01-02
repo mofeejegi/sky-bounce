@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -12,11 +13,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawTransform
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -55,6 +59,7 @@ import app.skybounce.game.ActiveSight
 import app.skybounce.game.SightLife
 import app.skybounce.game.SightSpec
 import app.skybounce.game.Sights
+import app.skybounce.platform.settled
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -63,8 +68,10 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -194,6 +201,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         else -> safeH * (FOCUS_LINE - (if (size.height / MIN_VISIBLE_HEIGHT < size.width / w * PORTRAIT_ZOOM) CHASE_FOCUS_SHORT else CHASE_FOCUS) * c.scene.chaseFrame + PUZZLE_FOCUS * c.scene.puzzleFrame)
     }
     c.viewHeight = h
+    lettersAt(k, c.viewScale)
     c.viewScale = k
     c.viewOffsetX = ox * k
     c.focusY = focusY
@@ -432,6 +440,18 @@ private fun DrawScope.layout(f: Frame, text: String, sizeWorld: Float, weight: F
     return cache.layouts.getOrPut(text) { f.text.measure(text, cache.style, softWrap = false, maxLines = 1) }
 }
 
+/** Screen pixels to a world unit for what is written in the sky: those of the view, or nearly. See [lettersAt]. */
+private var letters = 1f
+
+/**
+ * The view is now [scale], and was [before] a frame ago. While it pulls back for a puzzle or a chase every label would be a little smaller on
+ * each frame than on the last, and its letters made anew every time. So lettering goes down in steps of a hundredth until the view is still.
+ */
+private fun lettersAt(scale: Float, before: Float) {
+    val change = abs(scale / before - 1f)
+    letters = if (change > 0.00001f && change < 0.05f) exp(round(ln(scale) * 80f) / 80f) else scale
+}
+
 /**
  * align: -1 left, 0 centre, 1 right. y is the vertical centre.
  *
@@ -447,6 +467,15 @@ internal fun DrawScope.label(
     // (a change of its colour has the words laid out again: what fades does so in steps too small to see, not on every frame)
     val seen = ceil(alpha * 20f) / 20f
     val layout = layout(f, text, sizeWorld, weight, spacing)
+    val step = letters / Shrink.scale
+    if (step != 1f) withTransform({ scale(step, step, Offset(x, y)) }) { written(f, text, layout, x, y, sizeWorld, color, align, weight, spacing, outline, seen) }
+    else written(f, text, layout, x, y, sizeWorld, color, align, weight, spacing, outline, seen)
+}
+
+private fun DrawScope.written(
+    f: Frame, text: String, layout: TextLayoutResult, x: Float, y: Float, sizeWorld: Float, color: Color, align: Int,
+    weight: FontWeight, spacing: Float, outline: Color?, seen: Float,
+) {
     val left = when (align) { -1 -> x; 1 -> x - layout.size.width; else -> x - layout.size.width / 2f }
     val top = y - layout.size.height / 2f
     if (outline != null) {
@@ -461,6 +490,33 @@ internal fun DrawScope.label(
         drawText(round, outline, Offset(left + o, top + o), alpha = edge)
     }
     drawText(layout, color, Offset(left, top), alpha = seen)
+}
+
+private val painted = Kept<ImageBitmap>(3)
+
+/**
+ * A word whose size changes, [pop] times [sizeWorld], with its middle at ([x], [y]). As lettering it would have new letters made for it at
+ * every size it goes through, which is on every frame. So it is painted once, at the size it comes to rest at, and is a picture from then on.
+ */
+private fun DrawScope.swelling(f: Frame, text: String, x: Float, y: Float, sizeWorld: Float, pop: Float, color: Color, outline: Color, alpha: Float) {
+    val k = letters
+    if (alpha <= 0f || k <= 0f || RenderDebug.off(RenderDebug.TEXT)) return
+    val which = text.hashCode().toLong() shl 32 or (color.toArgb().toLong() and 0xFFFFFFFFL)
+    val pic = painted.find(which, k) ?: run {
+        val words = layout(f, text, sizeWorld, FontWeight.ExtraBold, 0f).size
+        val w = ceil((words.width + sizeWorld * 0.2f) * k).toInt(); val h = ceil((words.height + sizeWorld * 0.2f) * k).toInt()
+        val out = ImageBitmap(w, h)
+        CanvasDrawScope().draw(this, layoutDirection, Canvas(out), Size(w.toFloat(), h.toFloat())) {
+            scale(k, k, Offset.Zero) { written(f, text, layout(f, text, sizeWorld, FontWeight.ExtraBold, 0f), w / k / 2, h / k / 2, sizeWorld, color, 0, FontWeight.ExtraBold, 0f, outline, 1f) }
+        }
+        painted.keep(which, k, out.settled())
+    }
+    // (at rest it lies exactly on the screen's pixels, as lettering does, so that it is as sharp)
+    val view = Shrink.scale
+    val still = pop < 1.005f && k == view
+    val s = (if (still) 1f else pop) / k
+    fun on(at: Float, size: Int, from: Float) = (at - size * s / 2f).let { if (still) (round(it * view + from) - from) / view else it }
+    withTransform({ translate(on(x, pic.width, f.c.viewOffsetX), on(y, pic.height, 0f)); scale(s, s, Offset.Zero) }) { drawImage(pic, alpha = alpha, filterQuality = FilterQuality.Low) }
 }
 
 // ---------------------------------------------------------------- background
@@ -870,7 +926,12 @@ private val SLING_ART = intArrayOf(0, 5, 1, 2, 3, 4)
 // ---------------------------------------------------------------- hail
 
 /** The streak behind a falling hailstone in each world. */
-private val HAIL_STREAK = listOf(Color.White, Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0AE), Color(0xFFFFF2D2), Color(0xFFCBF4FA)).map { ColorFilter.tint(it, BlendMode.Modulate) }
+private val HAIL_STREAK = listOf(Color.White, Color.White, Color(0xFFE6E7EC), Color(0xFFFFD0AE), Color(0xFFFFF2D2), Color(0xFFCBF4FA))
+/** That streak as a row of places from the stone up to its tip, in the shape and the fading of a meteor's [TAIL]: how far up each is, how wide to either side, and how solid. */
+private const val STREAK_ROWS = 7
+private val STREAK_UP = FloatArray(STREAK_ROWS) { val u = it / (STREAK_ROWS - 1f); val v = 1 - u; 3 * v * v * u * 0.34f + 3 * v * u * u * 0.78f + u * u * u }
+private val STREAK_WIDE = FloatArray(STREAK_ROWS) { val u = it / (STREAK_ROWS - 1f); val v = 1 - u; v * v * v * 0.5f + 3 * v * v * u * 0.44f + 3 * v * u * u * 0.13f }
+private val STREAK_SOLID = FloatArray(STREAK_ROWS) { val p = 1 - STREAK_UP[it]; if (p < 0.55f) p / 0.55f * 0.6f else 0.6f + (p - 0.55f) / 0.45f * 0.4f }
 
 /**
  * The hail: small stones tumbling straight down, each with a short pale streak above it. They come out of the
@@ -893,9 +954,13 @@ private fun DrawScope.drawHail(f: Frame) {
         if (y < high || y > low) continue
         val x = wrap(i * 89.7f + 13f, f.w)
         val len = 9f + (i * 7) % 9
-        drawLine(Color.White, Offset(x, y - len), Offset(x, y), 1.3f, StrokeCap.Round, alpha = 0.32f)
+        Ribbons.open(Color.White)
+        Ribbons.row(x, y - len - 0.4f, 1f, 0f, -0.65f, 0.65f, 0.32f); Ribbons.row(x, y + 0.4f, 1f, 0f, -0.65f, 0.65f, 0.32f)
+        Ribbons.close()
     }
-    for (n in run.hailstones(span, run.time)) {
+    val long = 34f + speed * 0.16f
+    /** Every stone in view, with the breath of cold it forms in and its streak, or [itself]. */
+    fun stones(itself: Boolean) { for (n in run.hailstones(span, run.time)) {
         if (run.hailBroken(n)) continue
         val wy = run.hailY(span, n, run.time).toFloat()
         val y = f.sy(wy)
@@ -908,10 +973,17 @@ private fun DrawScope.drawHail(f: Frame) {
         if (alpha <= 0.01f) continue
         val x = run.hailX(span, n).toFloat()
         val r = run.hailRadius(span, n).toFloat() * (0.6f + 0.4f * formed)
+        if (itself) { sprite(f.art.hail[world * 2 + n % 2], x, y, r * 2.2f, rotation = n * 2.4f + f.t * (if (n % 3 == 0) -2.2f else 1.8f), alpha = alpha); continue }
         if (solid < 1f) glow(x, y, r * 2.4f, Color.White, 0.3f * seen * (1f - solid))
-        if (solid > 0f) withTransform({ translate(x, y); scale(r * 1.7f, 34f + speed * 0.16f, Offset.Zero) }) { drawPath(TAIL, TAIL_FADE, alpha = 0.6f * alpha * solid, colorFilter = HAIL_STREAK[world]) }
-        sprite(f.art.hail[world * 2 + n % 2], x, y, r * 2.2f, rotation = n * 2.4f + f.t * (if (n % 3 == 0) -2.2f else 1.8f), alpha = alpha)
-    }
+        if (solid <= 0f) continue
+        Ribbons.open(HAIL_STREAK[world])
+        for (i in 0 until STREAK_ROWS) { val wide = STREAK_WIDE[i] * r * 1.7f; Ribbons.row(x, y - STREAK_UP[i] * long, 1f, 0f, -wide, wide, STREAK_SOLID[i] * 0.6f * alpha * solid) }
+        Ribbons.close()
+    } }
+    // (the streaks, and the fine hail, go to the graphics card in one piece)
+    stones(itself = false)
+    Ribbons.draw(this)
+    stones(itself = true)
 }
 
 /** Where hail is about to come down into the view: a small mark at the top edge over each stone, brighter as it nears. */
@@ -1140,9 +1212,9 @@ private fun DrawScope.drawLifts(f: Frame) {
         // ready: a gold arrow floats over it
         if (!up) {
             val ay = plateTop - 15f - 3f * sin(f.t * 3.2f + l.k * 1.3f)
-            val arrow = Path().apply { moveTo(px - 11f, ay + 8f); lineTo(px, ay - 3f); lineTo(px + 11f, ay + 8f) }
-            drawPath(arrow, Color(0xFF8A5A12), alpha = 0.55f, style = Stroke(7.5f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawPath(arrow, Palette.gold, style = Stroke(4.5f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            Ribbons.chevron(px, ay - 3f, 11f, 11f, 7.5f, Color(0xFF8A5A12), 0.55f)
+            Ribbons.chevron(px, ay - 3f, 11f, 11f, 4.5f, Palette.gold, 1f)
+            Ribbons.draw(this)
         }
         // a tuft of the cloud floor across its foot, so that it stands in the cloud, not on it
         sprite(f.art.vapour[3], px, baseY + baseH * 0.78f, baseW * 1.4f, alpha = 0.96f, colorFilter = lit)
@@ -1322,9 +1394,9 @@ private fun DrawScope.drawSeesaws(f: Frame) {
         if (!flying && s.a >= 1.0 && s.ride == 0) {
             val ax = x - side * half * 0.62f
             val ay = f.sy(plane - pivot - swing * 0.62f) - 30f - 3f * sin(f.t * 3.2f)
-            val arrow = Path().apply { moveTo(ax - 11f, ay - 3f); lineTo(ax, ay + 8f); lineTo(ax + 11f, ay - 3f) }
-            drawPath(arrow, Color(0xFF8A5A12), alpha = 0.55f, style = Stroke(7.5f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            drawPath(arrow, Palette.gold, alpha = 0.75f + 0.25f * pulse, style = Stroke(4.5f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            Ribbons.chevron(ax, ay + 8f, 11f, -11f, 7.5f, Color(0xFF8A5A12), 0.55f)
+            Ribbons.chevron(ax, ay + 8f, 11f, -11f, 4.5f, Palette.gold, 0.75f + 0.25f * pulse)
+            Ribbons.draw(this)
         }
     }
 }
@@ -1860,7 +1932,7 @@ private fun DrawScope.drawPlayer(f: Frame) {
     if (charges > 0) drawCharge(f, x, y, charges, front = true)
     if (run.stunned > 0 && run.status != RunStatus.Over) {
         val pop = 1f + 0.5f * exp(-9f * scene.stunT)
-        label(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f * pop, Palette.coral, weight = FontWeight.ExtraBold, outline = Color.White, alpha = smooth(0f, 0.08f, scene.stunT))
+        swelling(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f, pop, Palette.coral, Color.White, alpha = smooth(0f, 0.08f, scene.stunT))
     }
 }
 

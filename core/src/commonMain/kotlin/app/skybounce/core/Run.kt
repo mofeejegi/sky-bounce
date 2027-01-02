@@ -1790,12 +1790,17 @@ class Run(cfg: Config = Config()) {
                 events += GameEvent.HailBroken(x, y, HailBreak.Dash, d)
             } else if (d < r.hailTouch + size && n !in hailMissed && time >= hailSafe && balloonGrace <= 0) {
                 hailBroken += n
-                // (a safety balloon she carries is not touched: it is there if she falls)
-                stunUntil = time + r.hailStun * cfg.tempo; hailStruck = span.top
-                if (orbitSling == null) { p.vx = 0.0; p.vy = max(0.0, p.vy) }
-                events += GameEvent.HailHit(x, y)
+                hailStruck = span.top
+                strike(x, y, events)
             }
         }
+    }
+
+    /** A hailstone at ([x], [y]) hits her and stuns her. (A safety balloon she carries is not touched: it is there if she falls.) */
+    fun strike(x: Double, y: Double, events: MutableList<GameEvent>) {
+        stunUntil = time + cfg.hail.hailStun * cfg.tempo
+        if (orbitSling == null) { player.vx = 0.0; player.vy = max(0.0, player.vy) }
+        events += GameEvent.HailHit(x, y)
     }
 
     /** True where the rising air of a thermal wraps her in mist while it hails: all of the thermal, up into the cloud on top of it. */

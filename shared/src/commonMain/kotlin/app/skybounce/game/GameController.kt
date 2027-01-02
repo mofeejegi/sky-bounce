@@ -648,8 +648,9 @@ class GameController(
     /**
      * Sets this (silent, unsaved) game going at trampoline [level] of [world] and plays it on for [frames] frames
      * (each a sixtieth of a second of the sky's own time) with [steer] held, for a scene that is only drawn to ready the graphics card (see `Rehearsal`).
+     * With [struck] a hailstone has just hit her.
      */
-    internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int) {
+    internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int, struck: Boolean = false) {
         demo = false
         run.configure(progression.configFor(Config(), world, false, 0, 0).copy(startLevel = level, bestToBeat = (level * 11.5).toInt() + 12))
         events.clear()
@@ -661,7 +662,13 @@ class GameController(
         // everything she can carry or do at once
         run.charged = 3; run.balloon = 2; run.dash = 1
         buttonSteer = steer
-        repeat(frames) { if (it == frames - 6) { dash(1); scene.celebrate(run) }; frame(1.0 / 60 / PACE) }
+        repeat(frames) {
+            if (it == frames - 6) {
+                dash(1); scene.celebrate(run)
+                if (struck) { events.clear(); run.strike(run.player.x, run.player.y - 20, events); handle(events) }
+            }
+            frame(1.0 / 60 / PACE)
+        }
     }
 
     /** Another run of the same kind. */

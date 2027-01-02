@@ -30,9 +30,9 @@ import kotlin.math.sin
 internal fun DrawScope.drawOddments(text: TextMeasurer, art: GameArt, tick: Int) {
     val at = Offset(40f, 40f); val ring = Size(50f, 50f); val oval = Size(60f, 24f)
     fun apart() = drawRect(Color.Black, Offset(20f, 20f), Size(120f, 120f), alpha = 0.5f)
-    // rings that run down or fill up, with round ends and without
-    for (end in listOf(StrokeCap.Round, StrokeCap.Butt)) for (sweep in listOf(300f, 180f, 120f, 40f)) {
-        drawArc(Color.White, -90f, sweep, false, at, ring, alpha = 0.9f, style = Stroke(3f, cap = end)); apart()
+    // rings that run down or fill up, with round ends and without (in a view that is scaled, as the sky is, each has a program of its own)
+    for (view in listOf(1f, 1.3f)) for (end in listOf(StrokeCap.Round, StrokeCap.Butt)) for (sweep in listOf(300f, 180f, 120f, 40f)) {
+        scale(view, view, at) { drawArc(Color.White, -90f, sweep, false, at, ring, alpha = 0.9f, style = Stroke(3f, cap = end)) }; apart()
     }
     // the ripple of a landing: level and tilted, and thinning to a hair as it fades
     for (turn in listOf(0f, 14f)) rotate(turn, at) {
@@ -45,10 +45,14 @@ internal fun DrawScope.drawOddments(text: TextMeasurer, art: GameArt, tick: Int)
     for (dusk in listOf(0f, 1f)) { drawBird(art.birds[2], HAWK, 70f, 70f, 62f, 1f, 1f, filter = haze(dusk)); apart() }
     // everything that is a ribbon: her trail, her scarf, rising air, the one at the best height
     Ribbons.tape(FloatArray(8) { 30f + it * 12f }, FloatArray(8) { 70f + sin(it * 0.9f) * 9f }, 8, 12f, 1f, 0.3f, Color.White, 0.5f); Ribbons.draw(this); apart()
-    // the red at the edges of a fall, and the curtains at the sides of a wide view
-    for (alpha in listOf(1f, 0.6f)) {
-        drawRect(Brush.radialGradient(0.38f to Color.Transparent, 1f to Color.Red.copy(alpha = 0.3f), center = at, radius = 80f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()
-        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 120f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()
+    // the red at the edges of a fall, and the curtains at the sides of a wide view and the mists, which are the same kind (each with
+    // its edges on the screen's pixels and between them, which is another program)
+    for (off in listOf(0.3f, 0f)) for (alpha in listOf(1f, 0.6f)) {
+        val from = Offset(20f + off, 20f + off); val wide = Size(100f + off / 3, 100f + off / 3)
+        drawRect(Brush.radialGradient(0.38f to Color.Transparent, 1f to Color.Red.copy(alpha = 0.3f), center = at, radius = 80f), from, wide, alpha); apart()
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 120f), from, wide, alpha); apart()
+        // (and the dusk that falls over the sky behind a card)
+        drawRect(Brush.verticalGradient(listOf(Color(0x1AF0F8F2), Color(0x66142620)), startY = 20f, endY = 120f), from, wide, alpha); apart()
     }
     // the flame of the Keeper's jetpack, catching and full
     for (power in listOf(0.4f, 1f)) { jetFlame(70f, 50f, power, 0f); apart() }

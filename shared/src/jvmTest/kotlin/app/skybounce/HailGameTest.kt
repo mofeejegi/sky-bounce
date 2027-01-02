@@ -6,6 +6,7 @@ import app.skybounce.game.GameController
 import app.skybounce.game.MiniGame
 import app.skybounce.game.Overlay
 import app.skybounce.platform.MemoryStore
+import app.skybounce.ui.Rehearsal
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,5 +68,16 @@ class HailGameTest {
         c.wait(40.0, { c.run.player.y = y; c.run.player.vy = 0.0; c.standInIt() }) { c.hud.frozen > 0 }
         repeat(60) { c.frame(frame) }
         assertTrue(c.run.status == RunStatus.Playing && c.raceOut < 0 && c.overlay == Overlay.None)
+    }
+
+    /** The web draws a storm and a hit once behind its loading screen, so that the first real one does not stop the game: both have to be in view. */
+    @Test fun aHitIsRehearsedBehindTheLoadingScreen() {
+        val c = GameController(MemoryStore(), guest = true)
+        c.rehearse(0, Rehearsal.HAIL, Rehearsal.STORM, 0)
+        val storm = c.run.hail!!
+        val near = c.run.hailstones(storm, c.run.time).count { n -> c.run.hailY(storm, n, c.run.time).let { abs(it - c.run.player.y) < 350 && c.run.hailFormed(storm, it) >= 1 } }
+        assertTrue(near > 0 && c.hud.frozen == 0, "stones near her: $near")
+        c.rehearse(0, Rehearsal.HAIL, Rehearsal.STORM + 6, 0, struck = true)
+        assertTrue(c.hud.frozen > 0 && c.stun > 0.9f && c.scene.stunT > 0.05f && c.run.status == RunStatus.Playing, "frozen ${c.hud.frozen}")
     }
 }
