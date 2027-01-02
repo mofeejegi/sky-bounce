@@ -244,12 +244,18 @@ class Scene {
      */
     var chaseFrame = 0f
         private set
+    /** What [chaseFrame] is on its way to, 0 or 1. */
+    var chaseGoal = 0f
+        private set
     /**
      * 0..1: eases to 1 while she is at a launcher puzzle (on its cloud or its trampolines). The view then
      * pulls back to show the whole width of the sky and the trampoline seven levels up, so that all three
      * rising trampolines and where they lead can be seen at once.
      */
     var puzzleFrame = 0f
+        private set
+    /** What [puzzleFrame] is on its way to, 0 or 1. */
+    var puzzleGoal = 0f
         private set
     /** The run ended under the seesaw's rock. */
     var crushed = false
@@ -363,7 +369,7 @@ class Scene {
         scarfNeedsReset = true; lean = 0f; rig.reset()
         sights.clear(); sightWait = 2.5f; sightSpotted = -1; air.reset(); breeze = 0f; breezeWay = 0f
         joyT = 99f; gritT = 99f; scareT = 99f; expression = Expression.Calm; lastExpression = Expression.Calm; faceBlend = 1f
-        chaseFrame = 0f; puzzleFrame = 0f; crushed = false; knock = 0f; knockT = 9f; stunT = 99f; white = false; mist = 0f; hailT = 99f
+        chaseFrame = 0f; chaseGoal = 0f; puzzleFrame = 0f; puzzleGoal = 0f; crushed = false; knock = 0f; knockT = 9f; stunT = 99f; white = false; mist = 0f; hailT = 99f
         fiendMode = FiendMode.Away; fiendT = 0f; fiendNear = 0f; fiendLive = 0f; fiendTilt = 0f; fiendFlame = 0f; settleFiend(); keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
     }
 
@@ -1183,9 +1189,11 @@ class Scene {
         bestT += dt
         if (run.status != RunStatus.Paused) updateSight(run, sdt, safeH, viewW)
         updateFiend(run, sdt, px, py)
-        chaseFrame += ((if (fiendMode == FiendMode.Chase || fiendMode == FiendMode.Caught) 1f else 0f) - chaseFrame) * min(1f, dt * 1.6f)
+        chaseGoal = if (fiendMode == FiendMode.Chase || fiendMode == FiendMode.Caught) 1f else 0f
+        chaseFrame += (chaseGoal - chaseFrame) * min(1f, dt * 1.6f)
         val atPuzzle = run.status != RunStatus.Ready && (run.lifts.any { run.topLevel >= it.level && run.topLevel < it.level + it.gap } || run.seesaws.any { run.topLevel >= it.level && run.topLevel < it.level + it.gap })
-        puzzleFrame += ((if (atPuzzle) 1f else 0f) - puzzleFrame) * min(1f, dt * 1.6f)
+        puzzleGoal = if (atPuzzle) 1f else 0f
+        puzzleFrame += (puzzleGoal - puzzleFrame) * min(1f, dt * 1.6f)
 
         for (kind in gives) if (kind.isNotEmpty()) {
             val all = kind.values.iterator()

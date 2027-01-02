@@ -39,12 +39,13 @@ import app.skybounce.render.drawOddments
  * sky covers it (see `Game`).
  */
 internal class Rehearsal(val sparing: Boolean) {
-    private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0, val struck: Boolean = false)
+    /** What is to be seen [frames] frames after the start at a [level]. With [on] it is a later part of the moment before it, which goes on. */
+    private class Moment(val world: Int, val level: Int, val frames: Int = 24, val steer: Int = 0, val struck: Boolean = false, val caught: Boolean = false, val on: Boolean = false)
 
-    /** The start, each set piece, both puzzles, the chase, a gust of the Gale (and on Mars, in its own colours), a hailstorm and her struck in it, with her buttons frozen, a long fall, a night sky and open space, and the air of the other worlds. */
+    /** The start, each set piece, both puzzles, the Keeper as he comes up, after her, and with his net over her, a gust of the Gale (and on Mars, in its own colours), a hailstorm and her struck in it, with her buttons frozen, a long fall, a night sky and open space, and the air of the other worlds. */
     private val moments = listOf(
-        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, 377, 90), Moment(0, 308, GUST), Moment(0, HAIL, STORM), Moment(0, HAIL, STORM + 6, struck = true),
-        Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1), Moment(0, 6, 140, steer = 1), Moment(0, 6, 170, steer = 1), Moment(0, 60, 60),
+        Moment(0, 0), Moment(0, 14), Moment(0, 50), Moment(0, 96), Moment(0, 113), Moment(0, 127), Moment(0, 287), Moment(0, KEEPER, 6), Moment(0, KEEPER, 40, on = true), Moment(0, KEEPER, 107, caught = true, on = true), Moment(0, KEEPER, 130, on = true), Moment(0, 308, GUST), Moment(0, HAIL, STORM), Moment(0, HAIL, STORM + 6, struck = true, on = true),
+        Moment(0, 6, 80, steer = 1), Moment(0, 6, 110, steer = 1, on = true), Moment(0, 6, 140, steer = 1, on = true), Moment(0, 6, 170, steer = 1, on = true), Moment(0, 60, 60),
         Moment(0, 200, 60), Moment(0, 530), Moment(0, 880), Moment(1, 4), Moment(2, 4), Moment(3, 4), Moment(4, 4), Moment(5, 4), Moment(3, 308, GUST),
     ).let { if (sparing) it.filter { m -> m.world == 0 && m.level < 500 } else it }
 
@@ -62,7 +63,8 @@ internal class Rehearsal(val sparing: Boolean) {
         try {
             if (at < moments.size - 1) {
                 val m = moments[++at]
-                controller.rehearse(m.world, m.level, m.frames, m.steer, m.struck)
+                val been = if (m.on) moments[at - 1].frames else 0
+                controller.rehearse(m.world, m.level, m.frames - been, m.steer, m.struck, m.caught, m.on, initials = at < moments.size / 2)
             } else {
                 Textures.hurry = true
                 if (at++ == moments.size - 1) { controller.playRace(1); controller.frame(1.0 / 60) }
@@ -85,6 +87,8 @@ internal class Rehearsal(val sparing: Boolean) {
         /** A level under a storm of hail, and the frames it takes until stones are falling through the view. */
         const val HAIL = 168
         const val STORM = 140
+        /** A level at which the Keeper sets off after her at once. */
+        const val KEEPER = 380
         /** Frames after which the pictures still waiting are left to go one at a time. */
         private const val PATIENCE = 90
     }
@@ -103,8 +107,8 @@ internal fun RehearsalStage(rehearsal: Rehearsal, art: GameArt) {
     // and what stands over the game: its buttons, the clock, and the count before a turn of the Dash
     if (rehearsal.tick > 0) Box(Modifier.fillMaxSize()) {
         Hud(rehearsal.controller, art, touchControls = rehearsal.sparing)
-        // and the card a turn of it ends with, half way in, and then all there
-        DashCard(CARD, rehearsal.controller, art, held = if (rehearsal.progress < 0.5f) 0.5f else 1f)
+        // and the card a turn of it ends with: half way in, all there, and with the board on it instead of the keys for the initials
+        DashCard(CARD, rehearsal.controller, art, held = if (rehearsal.progress < 0.2f) 0.5f else 1f)
     }
 }
 

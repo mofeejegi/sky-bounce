@@ -5,6 +5,7 @@ import app.skybounce.platform.settled
 import app.skybounce.render.LayeredSky
 import app.skybounce.render.RenderDebug
 import app.skybounce.render.SKY_KEYS
+import app.skybounce.render.SkyLettering
 import app.skybounce.render.SkyShelf
 import app.skybounce.render.readSky
 import kotlinx.coroutines.runBlocking
@@ -22,6 +23,7 @@ import java.io.File
 
 /** Reads the layered skies straight from their files, as soon as they are asked for: where there is no loading in the background. */
 internal fun skiesFrom(dir: File) {
+    SkyLettering.atOnce = true
     SkyShelf.instantPainting = { zone -> File(dir, "../../drawable/bg_${SKY_KEYS[zone]}.webp").takeIf { it.exists() }?.readBytes()?.decodeToImageBitmap()?.settled() }
     SkyShelf.instant = { zone ->
         val key = SKY_KEYS[zone]

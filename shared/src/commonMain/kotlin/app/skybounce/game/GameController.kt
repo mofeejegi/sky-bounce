@@ -648,23 +648,30 @@ class GameController(
     /**
      * Sets this (silent, unsaved) game going at trampoline [level] of [world] and plays it on for [frames] frames
      * (each a sixtieth of a second of the sky's own time) with [steer] held, for a scene that is only drawn to ready the graphics card (see `Rehearsal`).
-     * With [struck] a hailstone has just hit her.
+     * With [struck] a hailstone has just hit her; with [caught] she is where the Keeper is, until he has her.
+     * With [on] the run that is under way goes on, instead of a new one.
+     * With [initials] the card of the Dash asks for some, and shows the board otherwise.
      */
-    internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int, struck: Boolean = false) {
+    internal fun rehearse(world: Int, level: Int, frames: Int, steer: Int, struck: Boolean = false, caught: Boolean = false, on: Boolean = false, initials: Boolean = false) {
         demo = false
-        run.configure(progression.configFor(Config(), world, false, 0, 0).copy(startLevel = level, bestToBeat = (level * 11.5).toInt() + 12))
-        events.clear()
-        run.start(events)
-        stepper.reset()
-        clearInput()
-        screen = Screen.Game
-        handle(events)
-        // everything she can carry or do at once
-        run.charged = 3; run.balloon = 2; run.dash = 1
+        entryPlayer = if (initials) 0 else -1; entryName = if (initials) "A" else ""
+        if (!on) {
+            run.configure(progression.configFor(Config(), world, false, 0, 0).copy(startLevel = level, bestToBeat = (level * 11.5).toInt() + 12))
+            events.clear()
+            run.start(events)
+            stepper.reset()
+            clearInput()
+            screen = Screen.Game
+            handle(events)
+            // everything she can carry or do at once
+            run.charged = 3; run.balloon = 2; run.dash = 1
+        }
         buttonSteer = steer
         repeat(frames) {
-            if (it == frames - 6) {
-                dash(1); scene.celebrate(run)
+            // (he has to come down beside her once before he can reach for her)
+            if (caught && run.status == RunStatus.Playing) { run.balloon = 0; run.player.x = run.chaseX; run.player.y = run.chaseY }
+            if (it == max(0, frames - 6)) {
+                if (!on) { dash(1); scene.celebrate(run) }
                 if (struck) { events.clear(); run.strike(run.player.x, run.player.y - 20, events); handle(events) }
             }
             frame(1.0 / 60 / PACE)

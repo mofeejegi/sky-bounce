@@ -37,11 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
@@ -237,10 +239,10 @@ private fun Both(endings: List<Ending>, art: GameArt, scene: Dp) {
     val lead = if (a == b) -1 else if (a > b) 0 else 1
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (e in endings) Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if (lead == e.player) Color(0x4DF2A541) else PaperWell).padding(7.dp),
+            Modifier.weight(1f).background(if (lead == e.player) WINNERS else PaperWell, RoundedCornerShape(22.dp)).padding(7.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Scene(e, art, scene)
+            Scene(e, art, scene, behind = if (lead == e.player) WINNERS else PaperWell)
             Spacer(Modifier.height(8.dp))
             val name = "Player ${e.player + 1}"
             Text(if (lead == e.player) "$name wins!" else if (lead < 0) "$name, a draw" else name, color = if (lead == e.player) Gold else Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -292,9 +294,16 @@ private fun Praise(e: Ending, size: TextUnit) = Heading(
     color = Cheer, align = TextAlign.Center, maxLines = 1,
 )
 
-/** The comic scene of how it ended, in a frame of its own, with a word stuck on its corner. */
+/** The gold of the winner's half, on the paper. */
+private val WINNERS = Color(0x4DF2A541).compositeOver(Paper)
+
+/**
+ * The comic scene of how it ended, in a frame of its own, with a word stuck on its corner. It is not cut to the frame's round
+ * corners but covered there with what is [behind] it: whatever crosses a round cut needs another program of the graphics card,
+ * and the game stood still for those as the card came up. The word on its corner is not cut out either, for the same reason.
+ */
 @Composable
-private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modifier, sticker: Boolean = true) {
+private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modifier, sticker: Boolean = true, behind: Color = Paper) {
     var t by remember(e) { mutableFloatStateOf(if (e.held != null) stillOf(e.look.place) else 0f) }
     if (e.held == null) LaunchedEffect(e) {
         var first = 0L
@@ -307,11 +316,16 @@ private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modi
     val pop = remember(e) { Animatable(e.held ?: 0f) }
     if (e.held == null) LaunchedEffect(e) { delay(DashWords.stickerAt(e.look.place).toLong()); pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
     Box(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(height).clip(shape).clipToBounds().border(3.dp, Color.White, shape)) { drawOops(e.look, art, t, ha, sky) }
+        Canvas(Modifier.fillMaxWidth().height(height).clipToBounds().border(3.dp, Color.White, shape)) {
+            drawOops(e.look, art, t, ha, sky)
+            // (it reaches a little under the white edge, so that nothing of the scene shows between the two)
+            val wide = 10.dp.toPx(); val under = 1.dp.toPx(); val out = wide / 2 - under
+            drawRoundRect(behind, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(20.dp.toPx() + out), Stroke(wide))
+        }
         if (sticker) Heading(
             DashWords.sticker(e.look.place), 18.sp,
             Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 10.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = -7f }
-                .clip(RoundedCornerShape(12.dp)).background(Coral).border(2.5.dp, Color.White, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
+                .background(Coral, RoundedCornerShape(12.dp)).border(2.5.dp, Color.White, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 5.dp),
             color = Color.White, maxLines = 1,
         )
     }

@@ -2,7 +2,6 @@ package app.skybounce.render
 
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -10,7 +9,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -988,15 +986,16 @@ private fun DrawScope.trampoline(s: Stage) {
     val breath = 1f + 0.025f * sin(s.t * TURN / 3f)
     withTransform({ translate(middle, back); scale(1f, breath, Offset.Zero) }) {
         // the arm in front swings a little, a moment after the trampoline moves. (its top is under her shoulder)
-        withTransform({ rotate(0.07f * sin(s.t * TURN / beat - 0.9f) * RAD, WORN_SHOULDER); clipPath(WORN_ARM) }) { her(s, 0f, cy, tall) }
-        withTransform({ clipPath(WORN_REST) }) { her(s, 0f, cy, tall) }
+        withTransform({ rotate(0.07f * sin(s.t * TURN / beat - 0.9f) * RAD, WORN_SHOULDER); clipRect(WORN_ARM_FROM, -0.025f * WORN, WORN_ARM_TO, 0.4f * WORN) }) { her(s, 0f, cy, tall) }
+        // the rest of her, in three pieces that lie a little over each other: cut out along a path she would be painted afresh on every frame
+        clipRect(-WORN, -WORN, WORN, 0f) { her(s, 0f, cy, tall) }
+        clipRect(-WORN, -WORN_OVER, WORN_ARM_FROM, WORN) { her(s, 0f, cy, tall) }
+        clipRect(WORN_ARM_TO, -WORN_OVER, WORN, WORN) { her(s, 0f, cy, tall) }
     }
 }
 /** How long she is, lying down, in units, and where the arm in front hangs from her, seen from the middle of her back. */
 private const val WORN = 198f
 private val WORN_SHOULDER = Offset(0.147f * WORN, -0.010f * WORN)
-private val WORN_ARM = Path().apply { addRect(Rect(0.069f * WORN, -0.025f * WORN, 0.199f * WORN, 0.4f * WORN)) }
-private val WORN_REST = Path().apply {
-    val l = 0.069f * WORN; val r = 0.199f * WORN
-    moveTo(-WORN, -WORN); lineTo(WORN, -WORN); lineTo(WORN, WORN); lineTo(r, WORN); lineTo(r, 0f); lineTo(l, 0f); lineTo(l, WORN); lineTo(-WORN, WORN); close()
-}
+private const val WORN_ARM_FROM = 0.069f * WORN
+private const val WORN_ARM_TO = 0.199f * WORN
+private const val WORN_OVER = 1.5f

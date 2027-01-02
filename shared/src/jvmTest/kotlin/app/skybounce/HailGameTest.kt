@@ -77,7 +77,7 @@ class HailGameTest {
         val storm = c.run.hail!!
         val near = c.run.hailstones(storm, c.run.time).count { n -> c.run.hailY(storm, n, c.run.time).let { abs(it - c.run.player.y) < 350 && c.run.hailFormed(storm, it) >= 1 } }
         assertTrue(near > 0 && c.hud.frozen == 0, "stones near her: $near")
-        c.rehearse(0, Rehearsal.HAIL, Rehearsal.STORM + 6, 0, struck = true)
+        c.rehearse(0, Rehearsal.HAIL, 6, 0, struck = true, on = true)
         assertTrue(c.hud.frozen > 0 && c.stun > 0.9f && c.scene.stunT > 0.05f && c.run.status == RunStatus.Playing, "frozen ${c.hud.frozen}")
     }
 }

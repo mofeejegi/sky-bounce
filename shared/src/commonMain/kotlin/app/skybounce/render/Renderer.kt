@@ -4,33 +4,24 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawTransform
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.skybounce.core.Bed
 import app.skybounce.core.BedType
 import app.skybounce.core.Dash
@@ -39,7 +30,6 @@ import app.skybounce.core.RunStatus
 import app.skybounce.core.SetPiece
 import app.skybounce.core.TutorialStep
 import app.skybounce.game.Catalog
-import app.skybounce.game.Expression
 import app.skybounce.game.CHASE_FOCUS
 import app.skybounce.game.CHASE_FOCUS_SHORT
 import app.skybounce.game.FOCUS_LINE
@@ -49,17 +39,12 @@ import app.skybounce.game.KeeperRig
 import app.skybounce.game.NetBag
 import app.skybounce.game.Sack
 import app.skybounce.game.Palette
-import app.skybounce.game.ParticleKind
-import app.skybounce.game.Rig
-import app.skybounce.game.RigShape
 import app.skybounce.game.Scene
-import app.skybounce.game.TRAIL_SECONDS
 import app.skybounce.game.Under
 import app.skybounce.game.ActiveSight
 import app.skybounce.game.SightLife
 import app.skybounce.game.SightSpec
 import app.skybounce.game.Sights
-import app.skybounce.platform.settled
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -68,7 +53,6 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
@@ -163,10 +147,11 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
     // During a chase the view pulls back, so that the fiend a few levels below her is still in it: a short
     // view by a good deal, a tall one (a phone held upright, which already shows most of that) by a little.
     // At a launcher puzzle it pulls back further: the whole width of the sky, and the trampoline seven levels up.
-    val k = min(
-        size.width / w * PORTRAIT_ZOOM * (1f - max(CHASE_ZOOM_OUT * c.scene.chaseFrame, PUZZLE_ZOOM_OUT * c.scene.puzzleFrame)),
-        size.height / (MIN_VISIBLE_HEIGHT + max(CHASE_PULL_BACK * c.scene.chaseFrame, PUZZLE_PULL_BACK * c.scene.puzzleFrame)),
+    fun scaleAt(chase: Float, puzzle: Float) = min(
+        size.width / w * PORTRAIT_ZOOM * (1f - max(CHASE_ZOOM_OUT * chase, PUZZLE_ZOOM_OUT * puzzle)),
+        size.height / (MIN_VISIBLE_HEIGHT + max(CHASE_PULL_BACK * chase, PUZZLE_PULL_BACK * puzzle)),
     )
+    val k = scaleAt(c.scene.chaseFrame, c.scene.puzzleFrame)
     if (k <= 0f) return
     val h = size.height / k
     val fullW = size.width / k
@@ -201,7 +186,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         else -> safeH * (FOCUS_LINE - (if (size.height / MIN_VISIBLE_HEIGHT < size.width / w * PORTRAIT_ZOOM) CHASE_FOCUS_SHORT else CHASE_FOCUS) * c.scene.chaseFrame + PUZZLE_FOCUS * c.scene.puzzleFrame)
     }
     c.viewHeight = h
-    lettersAt(k, c.viewScale)
+    Lettering.begin(scaleAt(c.scene.chaseGoal, c.scene.puzzleGoal))
     c.viewScale = k
     c.viewOffsetX = ox * k
     c.focusY = focusY
@@ -241,6 +226,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
         val bare = RenderDebug.off(RenderDebug.WORLD)
         if (!bare) drawSights(f)
         if (live && !bare) drawGaleSky(f)
+        Lettering.left = ox * k
         if (!bare) withTransform({ translate(ox, 0f) }) {
             RenderDebug.stage = "side walls"
             if (fullW != w && !c.demo) drawSideWalls(f) // (behind a menu there is no playfield to edge)
@@ -281,6 +267,7 @@ fun DrawScope.drawGame(c: GameController, art: GameArt, text: TextMeasurer) {
             if (!RenderDebug.off(RenderDebug.PARTICLES)) { drawParticles(f); drawPopups(f) }
             if (live) drawHailMarks(f)
         }
+        Lettering.left = 0f
         RenderDebug.stage = "near clouds and cloud bank"
         if (!RenderDebug.off(RenderDebug.CLOUDS)) { drawClouds(f, 2); drawCloudBank(f) }
         RenderDebug.stage = "screen tint"
@@ -412,111 +399,6 @@ private fun DrawScope.sweetSpot(half: Float, color: Color, alpha: Float) =
 internal fun DrawScope.glow(x: Float, y: Float, r: Float, color: Color, alpha: Float) {
     if (alpha <= 0f || r <= 0f) return
     withTransform({ translate(x, y); scale(r, r, Offset.Zero) }) { drawCircle(glowBrush(color), 1f, Offset.Zero, alpha = alpha.coerceAtMost(1f)) }
-}
-
-// Text layouts are cached per (style, string): labels such as "92 m" are measured once, not every frame.
-private class StyleCache(val style: TextStyle) { val layouts = HashMap<String, TextLayoutResult>() }
-private val styleCaches = HashMap<Int, StyleCache>()
-
-/** The typeface of everything written in the sky: set by the screen, so that it matches the menus. */
-object SkyLettering {
-    var family: FontFamily? = null
-        set(value) { if (field != value) { field = value; styleCaches.clear() } }
-}
-private var cachedDensity = 0f
-private var cachedFontScale = 0f
-
-/**
- * [text] laid out. An [edge] has a layout of its own beside that of the lettering it goes round: everywhere but on Android a
- * layout is made for one colour, and is worked out afresh whenever it is drawn in another, which was twice a frame for each label.
- */
-private fun DrawScope.layout(f: Frame, text: String, sizeWorld: Float, weight: FontWeight, spacing: Float, edge: Boolean = false): TextLayoutResult {
-    if (cachedDensity != density || cachedFontScale != fontScale) { styleCaches.clear(); cachedDensity = density; cachedFontScale = fontScale }
-    val key = ((sizeWorld * 8).toInt() * 31 * 31 + weight.weight * 31 + (spacing * 8).toInt()) * 2 + if (edge) 1 else 0
-    val cache = styleCaches.getOrPut(key) {
-        StyleCache(TextStyle(fontFamily = SkyLettering.family, fontSize = sizeWorld.toSp(), fontWeight = weight, letterSpacing = if (spacing == 0f) 0.sp else spacing.toSp()))
-    }
-    if (cache.layouts.size > 300) cache.layouts.clear()
-    return cache.layouts.getOrPut(text) { f.text.measure(text, cache.style, softWrap = false, maxLines = 1) }
-}
-
-/** Screen pixels to a world unit for what is written in the sky: those of the view, or nearly. See [lettersAt]. */
-private var letters = 1f
-
-/**
- * The view is now [scale], and was [before] a frame ago. While it pulls back for a puzzle or a chase every label would be a little smaller on
- * each frame than on the last, and its letters made anew every time. So lettering goes down in steps of a hundredth until the view is still.
- */
-private fun lettersAt(scale: Float, before: Float) {
-    val change = abs(scale / before - 1f)
-    letters = if (change > 0.00001f && change < 0.05f) exp(round(ln(scale) * 80f) / 80f) else scale
-}
-
-/**
- * align: -1 left, 0 centre, 1 right. y is the vertical centre.
- *
- * Performance notes (measured on Android): text is never drawn stroked and never at a per-frame
- * changing scale, because both bypass the glyph cache and caused dropped frames. An "outline" is
- * four offset copies of the same cached glyphs.
- */
-internal fun DrawScope.label(
-    f: Frame, text: String, x: Float, y: Float, sizeWorld: Float, color: Color, align: Int = 0,
-    weight: FontWeight = FontWeight.Bold, spacing: Float = 0f, outline: Color? = null, alpha: Float = 1f,
-) {
-    if (alpha <= 0f || RenderDebug.off(RenderDebug.TEXT)) return
-    // (a change of its colour has the words laid out again: what fades does so in steps too small to see, not on every frame)
-    val seen = ceil(alpha * 20f) / 20f
-    val layout = layout(f, text, sizeWorld, weight, spacing)
-    val step = letters / Shrink.scale
-    if (step != 1f) withTransform({ scale(step, step, Offset(x, y)) }) { written(f, text, layout, x, y, sizeWorld, color, align, weight, spacing, outline, seen) }
-    else written(f, text, layout, x, y, sizeWorld, color, align, weight, spacing, outline, seen)
-}
-
-private fun DrawScope.written(
-    f: Frame, text: String, layout: TextLayoutResult, x: Float, y: Float, sizeWorld: Float, color: Color, align: Int,
-    weight: FontWeight, spacing: Float, outline: Color?, seen: Float,
-) {
-    val left = when (align) { -1 -> x; 1 -> x - layout.size.width; else -> x - layout.size.width / 2f }
-    val top = y - layout.size.height / 2f
-    if (outline != null) {
-        val o = sizeWorld * 0.075f
-        // four overlapping copies add up, so the edge fades faster than the lettering: fading text must
-        // never be left as an outline with nothing inside it
-        val edge = seen * seen
-        val round = layout(f, text, sizeWorld, weight, spacing, edge = true)
-        drawText(round, outline, Offset(left - o, top - o), alpha = edge)
-        drawText(round, outline, Offset(left + o, top - o), alpha = edge)
-        drawText(round, outline, Offset(left - o, top + o), alpha = edge)
-        drawText(round, outline, Offset(left + o, top + o), alpha = edge)
-    }
-    drawText(layout, color, Offset(left, top), alpha = seen)
-}
-
-private val painted = Kept<ImageBitmap>(3)
-
-/**
- * A word whose size changes, [pop] times [sizeWorld], with its middle at ([x], [y]). As lettering it would have new letters made for it at
- * every size it goes through, which is on every frame. So it is painted once, at the size it comes to rest at, and is a picture from then on.
- */
-private fun DrawScope.swelling(f: Frame, text: String, x: Float, y: Float, sizeWorld: Float, pop: Float, color: Color, outline: Color, alpha: Float) {
-    val k = letters
-    if (alpha <= 0f || k <= 0f || RenderDebug.off(RenderDebug.TEXT)) return
-    val which = text.hashCode().toLong() shl 32 or (color.toArgb().toLong() and 0xFFFFFFFFL)
-    val pic = painted.find(which, k) ?: run {
-        val words = layout(f, text, sizeWorld, FontWeight.ExtraBold, 0f).size
-        val w = ceil((words.width + sizeWorld * 0.2f) * k).toInt(); val h = ceil((words.height + sizeWorld * 0.2f) * k).toInt()
-        val out = ImageBitmap(w, h)
-        CanvasDrawScope().draw(this, layoutDirection, Canvas(out), Size(w.toFloat(), h.toFloat())) {
-            scale(k, k, Offset.Zero) { written(f, text, layout(f, text, sizeWorld, FontWeight.ExtraBold, 0f), w / k / 2, h / k / 2, sizeWorld, color, 0, FontWeight.ExtraBold, 0f, outline, 1f) }
-        }
-        painted.keep(which, k, out.settled())
-    }
-    // (at rest it lies exactly on the screen's pixels, as lettering does, so that it is as sharp)
-    val view = Shrink.scale
-    val still = pop < 1.005f && k == view
-    val s = (if (still) 1f else pop) / k
-    fun on(at: Float, size: Int, from: Float) = (at - size * s / 2f).let { if (still) (round(it * view + from) - from) / view else it }
-    withTransform({ translate(on(x, pic.width, f.c.viewOffsetX), on(y, pic.height, 0f)); scale(s, s, Offset.Zero) }) { drawImage(pic, alpha = alpha, filterQuality = FilterQuality.Low) }
 }
 
 // ---------------------------------------------------------------- background
@@ -1819,7 +1701,7 @@ private fun DrawScope.drawBed(f: Frame, b: Bed) {
     }
     // the height label hangs under the frame; the art's falling rubble and sparkles are not counted
     val below = width * 0.28f + 9f
-    if (!f.c.demo) label(f, "${floor(b.i * run.cfg.gap / 10 + 0.5).toInt()} m", x, y + below, 9f, f.ink.copy(alpha = 0.85f * solid), weight = FontWeight.Bold, outline = f.halo, alpha = solid)
+    if (!f.c.demo) label(f, "${floor(b.i * run.cfg.gap / 10 + 0.5).toInt()} m", x, y + below, 9f, f.ink.copy(alpha = 0.85f), weight = FontWeight.Bold, outline = f.halo, alpha = solid * solid)
 }
 
 // ---------------------------------------------------------------- pickups
@@ -1932,7 +1814,7 @@ private fun DrawScope.drawPlayer(f: Frame) {
     if (charges > 0) drawCharge(f, x, y, charges, front = true)
     if (run.stunned > 0 && run.status != RunStatus.Over) {
         val pop = 1f + 0.5f * exp(-9f * scene.stunT)
-        swelling(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f, pop, Palette.coral, Color.White, alpha = smooth(0f, 0.08f, scene.stunT))
+        label(f, "STUNNED", x, y - (if (run.balloon > 0) 92f else 62f), 19f, Palette.coral, weight = FontWeight.ExtraBold, outline = Color.White, alpha = smooth(0f, 0.08f, scene.stunT), pop = pop)
     }
 }
 
@@ -2008,7 +1890,8 @@ private fun DrawScope.drawHailWarning(f: Frame) {
     if (since > HAIL_WARNING) return
     val a = smooth(0f, 0.5f, since) * (1f - smooth(HAIL_WARNING - 0.8f, HAIL_WARNING, since))
     val y = f.h * 0.155f
-    val words = layout(f, "Hailstorm approaching", 13f, FontWeight.Bold, 0.3f).size.width
+    val words = label(f, "Hailstorm approaching", f.fullW / 2 + 12f, y, 13f, f.ink, weight = FontWeight.Bold, spacing = 0.3f, outline = f.halo, alpha = a)
+    if (words == 0f) return
     val left = f.fullW / 2 - (words + 24f) / 2
     withTransform({ translate(left + 8f, y); scale(8.5f, 8.5f, Offset.Zero) }) {
         drawPath(CAUTION, f.halo, alpha = a, style = CAUTION_HALO)
@@ -2017,7 +1900,6 @@ private fun DrawScope.drawHailWarning(f: Frame) {
         drawLine(Palette.ink, Offset(0f, -0.3f), Offset(0f, 0.2f), 0.24f, StrokeCap.Round, alpha = a)
         drawCircle(Palette.ink, 0.14f, Offset(0f, 0.55f), alpha = a)
     }
-    label(f, "Hailstorm approaching", left + 24f, y, 13f, f.ink, align = -1, weight = FontWeight.Bold, spacing = 0.3f, outline = f.halo, alpha = a)
 }
 private const val HAIL_WARNING = 4.5f
 private val CAUTION = Path().apply { moveTo(0f, -0.85f); lineTo(0.95f, 0.8f); lineTo(-0.95f, 0.8f); close() }
