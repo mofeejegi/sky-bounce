@@ -162,6 +162,17 @@
             ["gesturestart", "gesturechange", "gestureend"].forEach(function (kind) {
                 document.addEventListener(kind, function (e) { e.preventDefault(); });
             });
+            // A finger that rests on the game is steering. After half a second the browser takes it for a long press of its
+            // own: it looks for something to select, buzzes the phone and asks for a menu. Refusing the menu (above) comes too
+            // late for that, and on some phones the game skipped frames. A touch that is refused as it begins never turns into
+            // a long press. The game still gets it: Compose listens to pointer events, which come all the same.
+            // (Only on the game's canvas: the page's own buttons, as RELOAD, need their clicks.)
+            document.addEventListener("touchstart", function (e) {
+                var on = e.composedPath()[0];
+                if (on.tagName !== "CANVAS" || !e.cancelable) return;
+                e.preventDefault();
+                on.focus({ preventScroll: true }); // (which a refused touch no longer does: for a tablet with a keyboard)
+            }, { capture: true, passive: false });
 
             // The browser's own bars in the colour of the sky beside them (SafeArea.web.kt says which).
             window.__skyBars = function (colour) {

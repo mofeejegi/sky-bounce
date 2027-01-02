@@ -251,6 +251,19 @@ test('in a browser', { timeout: 300_000 }, async (t) => {
     assert.deepEqual(Object.values(await page.run(KEPT)), [MANY]);
   });
 
+  // (nothing to do with the network, but it needs the same finished site in a real browser)
+  await t.test('a finger held on the game is no long press of the browser, and the game gets all of it', async () => {
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+    await page.run(`window.__touch = []; for (const k of ['pointerdown', 'touchstart', 'pointermove', 'pointerup', 'pointercancel', 'contextmenu', 'click'])
+      addEventListener(k, (e) => setTimeout(() => __touch.push(k + (k === 'touchstart' && e.defaultPrevented ? ' refused' : ''))), { capture: true, passive: true }); document.activeElement.blur();`);
+    const touch = (type, ...touchPoints) => page.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', { x: 6, y: 200 }); await wait(1500);
+    await touch('touchMove', { x: 30, y: 200 }); await touch('touchEnd'); await wait(300);
+    assert.deepEqual(await page.run('__touch'), ['pointerdown', 'touchstart refused', 'pointermove', 'pointerup']);
+    assert.equal(await page.run('document.activeElement.shadowRoot?.activeElement?.tagName'), 'CANVAS', 'the keyboard does not reach the game after a touch');
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  });
+
   await t.test('with no network the game opens, and the Gale blows', async () => {
     await site.off(); await again();
     await page.go('?try=gale');
