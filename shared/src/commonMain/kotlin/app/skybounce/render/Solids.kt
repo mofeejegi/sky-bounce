@@ -1,7 +1,6 @@
 package app.skybounce.render
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -11,7 +10,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import app.skybounce.game.Particle
 import app.skybounce.game.ParticleKind
 import app.skybounce.game.SIGHT_DEPTH
@@ -43,10 +41,6 @@ class BitsArt(
 
 // ---------------------------------------------------------------- what flies off
 
-/** The colours things are tinted with this frame, so that a burst of twenty pieces in one colour makes one filter and not twenty. */
-private val dyes = HashMap<Color, ColorFilter>()
-private fun dye(color: Color): ColorFilter { if (dyes.size > 40) dyes.clear(); return dyes.getOrPut(color) { ColorFilter.tint(color, BlendMode.Modulate) } }
-
 internal fun DrawScope.drawParticles(f: Frame) {
     val lit = f.light.on(0.05f)
     for (q in f.c.scene.particles) {
@@ -59,8 +53,8 @@ internal fun DrawScope.drawParticles(f: Frame) {
             ParticleKind.Smoke -> drawPuff(f, q, y, q.r * 4.1f, 0.38f, lit)
             ParticleKind.Star -> sparkle(q.x, y, q.r * (1.1f + 0.7f * a), q.rot, q.color, min(1f, a * 1.5f))
             // (what tumbles shows its next step as it goes round, so its light changes with it; both kinds shrink a little as they go)
-            ParticleKind.Confetti -> cell(f.art.bits.paper, 6, 2, tumble(q, 12), q.x, y, q.r * 4.4f * (0.7f + 0.3f * a), q.look * 0.9f + q.rot * 0.35f, alpha = min(1f, a * 2f), filter = dye(q.color))
-            ParticleKind.Scrap -> cell(f.art.bits.scrap, 4, 2, q.look, q.x, y, q.r * 5.6f * (0.75f + 0.25f * a), q.rot, alpha = min(1f, a * 2f), filter = dye(q.color))
+            ParticleKind.Confetti -> cell(f.art.bits.paper, 6, 2, tumble(q, 12), q.x, y, q.r * 4.4f * (0.7f + 0.3f * a), q.look * 0.9f + q.rot * 0.35f, alpha = min(1f, a * 2f), filter = tinted(q.color))
+            ParticleKind.Scrap -> cell(f.art.bits.scrap, 4, 2, q.look, q.x, y, q.r * 5.6f * (0.75f + 0.25f * a), q.rot, alpha = min(1f, a * 2f), filter = tinted(q.color))
             ParticleKind.Chip -> {
                 val stones = f.art.hail
                 sprite(stones[(q.sort * 2 + q.look % 2) % stones.size], q.x, y, q.r * (1.5f + 0.35f * (q.look % 3)), rotation = q.rot * 1.4f, scaleY = 0.72f + 0.1f * (q.look % 4), alpha = min(1f, a * 2f))
@@ -71,7 +65,7 @@ internal fun DrawScope.drawParticles(f: Frame) {
                 val dx = q.vx / max(1f, fast); val dy = q.vy / max(1f, fast)
                 streak(q.x - dx * long * 0.5f, y - dy * long * 0.5f, dx, dy, long, q.r * 0.72f, q.color, a)
                 glow(q.x, y, q.r * 1.7f, q.color, 0.3f * a)
-                glow(q.x, y, q.r * 0.62f, lerp(q.color, Color.White, 0.7f), a)
+                glow(q.x, y, q.r * 0.62f, mix(q.color, Color.White, 0.7f), a)
             }
         }
     }
@@ -106,7 +100,7 @@ internal fun DrawScope.drawMotes(f: Frame, zone: Int) {
     val m = ZONE_MOTES[zone] ?: return
     val spanX = f.fullW + 80f
     val spanY = f.h + 80f
-    val tint = lerp(Color.White, Color(0xFFAEB8E0), f.night * (1f - f.space))
+    val tint = mix(Color.White, Color(0xFFAEB8E0), f.night * (1f - f.space))
     val near = f.light.distance(0.06f, tint)
     val far = f.light.distance(0.3f, tint)
     val lit = f.light.on(0.12f)
@@ -149,7 +143,7 @@ internal fun DrawScope.drawSafetyBalloons(f: Frame, x: Float, y: Float, facing: 
             drawPath(p, Color(0xFFFFEBD2), alpha = 0.6f, style = Stroke(0.5f, cap = StrokeCap.Round))
         } else {
             // (each of the eight steps goes over into the next: at under four a second they would be seen to jump)
-            val step = rock * 8; val lit = f.light.distance(0.03f, lerp(Color.White, Color(0xFFC9CCF0), f.night * 0.6f))
+            val step = rock * 8; val lit = f.light.distance(0.03f, mix(Color.White, Color(0xFFC9CCF0), f.night * 0.6f))
             cell(f.art.bits.balloon, 4, 2, step.toInt(), bx, by, 31f, lean, filter = lit)
             cell(f.art.bits.balloon, 4, 2, step.toInt() + 1, bx, by, 31f, lean, alpha = step - step.toInt(), filter = lit)
         }

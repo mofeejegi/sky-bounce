@@ -131,13 +131,12 @@ object SkyShelf {
         return try {
             val key = SKY_KEYS[zone]
             val sky = coroutineScope {
-                val air = if (pause == 0L) async { file("${key}_air") } else null
+                val air = if (pause == 0L) async { picture("${key}_air", got) } else null
                 val text = Res.readBytes("files/skies/$key.sky").decodeToString()
-                val ahead = if (pause == 0L) picturesOf(key, text).associateWith { async { file(it) } } else emptyMap()
+                val ahead = if (pause == 0L) picturesOf(key, text).associateWith { async { picture(it, got) } } else emptyMap()
                 readSky(key, text) { name ->
                     if (pause > 0 && needed(zone) != null) throw GiveWay()
-                    val bytes = ahead[name]?.await() ?: air?.takeIf { name == "${key}_air" }?.await() ?: file(name)
-                    withContext(Dispatchers.Default) { unpacked(bytes) }.also { got += it; if (pause > 0) delay(pause) }
+                    ahead[name]?.await() ?: air?.takeIf { name == "${key}_air" }?.await() ?: picture(name, got).also { if (pause > 0) delay(pause) }
                 }
             }
             put(zone, sky)
@@ -145,13 +144,19 @@ object SkyShelf {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
-            for (img in got) img.letGo()
+            for (img in got) { Shrink.forget(img); img.letGo() }
             false
         }
     }
 
+    /** One of a sky's pictures, noted down in [got] as soon as there is one to let go of. */
     @OptIn(ExperimentalResourceApi::class)
-    private suspend fun file(name: String) = Res.readBytes("files/skies/$name.webp")
+    private suspend fun picture(name: String, got: MutableList<ImageBitmap>): ImageBitmap {
+        val file = "files/skies/$name.webp"
+        val img = Shrink.fetched(Res.getUri(file)) ?: Res.readBytes(file).let { withContext(Dispatchers.Default) { unpacked(it) } }
+        got += img
+        return img
+    }
 
     /** A sky on display that is not in yet, other than [but]: one that is only being got ready for later gives way to it. */
     private fun needed(but: Int): Int? = wanted.firstOrNull { it != but && it in missed && turn - asked[it] <= STALE }
@@ -190,19 +195,20 @@ internal fun painting(zone: Int): ImageBitmap? {
     var painting by remember(zone) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(zone) {
         try {
-            val bytes = getDrawableResourceBytes(getSystemResourceEnvironment(), PAINTINGS[zone])
-            painting = withContext(Dispatchers.Default) { unpacked(bytes) }
+            painting = Unpacked.fetch(PAINTINGS[zone])
+                ?: getDrawableResourceBytes(getSystemResourceEnvironment(), PAINTINGS[zone]).let { withContext(Dispatchers.Default) { unpacked(it) } }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
             // (its open air stays)
         }
     }
-    DisposableEffect(zone) { onDispose { painting?.letGo() } }
+    DisposableEffect(zone) { onDispose { painting?.let { Shrink.forget(it); it.letGo() } } }
     return painting
 }
 
-private val PAINTINGS = listOf(
+/** (a third of all the game's pixels, for a few seconds of a few turns: they are downloaded with the rest, but not unpacked until one is shown) */
+internal val PAINTINGS = listOf(
     Res.drawable.bg_lowlands, Res.drawable.bg_canopy, Res.drawable.bg_gardens, Res.drawable.bg_wildblue, Res.drawable.bg_aurora, Res.drawable.bg_orbit, Res.drawable.bg_moon, Res.drawable.bg_cosmos,
     Res.drawable.bg_luna1, Res.drawable.bg_luna2, Res.drawable.bg_luna3, Res.drawable.bg_mars1, Res.drawable.bg_mars2, Res.drawable.bg_mars3,
     Res.drawable.bg_storm1, Res.drawable.bg_storm2, Res.drawable.bg_storm3, Res.drawable.bg_frost1, Res.drawable.bg_frost2, Res.drawable.bg_frost3,

@@ -1,7 +1,6 @@
 package app.skybounce.platform
 
 import platform.Foundation.NSUserDefaults
-import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 
 actual fun createStore(): KeyValueStore = object : KeyValueStore {
     override fun get(key: String): String? = NSUserDefaults.standardUserDefaults.stringForKey(key)
@@ -9,8 +8,6 @@ actual fun createStore(): KeyValueStore = object : KeyValueStore {
 }
 
 actual val isTouchPlatform: Boolean = true
-
-actual fun deviceLessMotion(): Boolean = UIAccessibilityIsReduceMotionEnabled()
 
 actual val artDownloads: Boolean = false
 

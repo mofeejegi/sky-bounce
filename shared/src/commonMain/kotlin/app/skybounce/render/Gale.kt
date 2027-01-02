@@ -192,7 +192,7 @@ internal fun DrawScope.drawBreeze(f: Frame) {
     if (seen < 0.015f) return
     val right = scene.breeze > 0f
     val world = run.worldAt() % GALES.size
-    val tint = ColorFilter.tint(f.light.pale, BlendMode.Modulate)
+    val tint = tinted(f.light.pale)
     val shade = 0.42f * (1f - f.pale)
     val gap = run.cfg.gap.toFloat()
     val ground = f.sy(0f)
@@ -228,12 +228,11 @@ private val SHADES = listOf(Color(0xFF4E7C86), Color(0xFF35466E), Color(0xFF3943
 /** One sail: sagging, or round with wind; pressed in under her feet; then torn, and blown away. */
 private fun DrawScope.drawSail(f: Frame, g: Gale, s: Sail, dir: Int, look: GaleLook, t: Double, w: Float) {
     val scene = f.c.scene
-    val still = scene.reducedMotion
     val d = dir.toFloat()
     val x = (s.prevX + (s.x - s.prevX) * scene.stepAlpha).toFloat()
     if (x < f.cam0X - f.fullW / 2 - 130f || x > f.cam0X + f.fullW / 2 + 130f) return
     val seed = s.row * 2.3f + s.number * 1.9f + g.first
-    val rest = f.sy(s.y) + (if (still) 0f else GaleAir.bob(g, s, f.t))
+    val rest = f.sy(s.y) + GaleAir.bob(g, s, f.t)
     // it comes in at one end of its row and leaves at the other, out beyond the sides of the sky
     val m = g.margin.toFloat()
     val edge = smooth(0f, 45f, min(x + m, w + m - x))
@@ -258,13 +257,13 @@ private fun DrawScope.drawSail(f: Frame, g: Gale, s: Sail, dir: Int, look: GaleL
     }
     val blow = s.fill.toFloat()
     val full = ((blow - 0.1f) / 0.3f).coerceIn(0f, 1f)
-    val flutter = if (still) 0f else sin(f.t * (7f + blow * 11f) + seed) * (0.012f + 0.03f * blow)
+    val flutter = sin(f.t * (7f + blow * 11f) + seed) * (0.012f + 0.03f * blow)
     val pressed = (dent / 9f).coerceIn(0f, 1f) // her feet are on it
     // One picture comes in over another before that one goes, so that a sail is never seen through.
     val stays = 1f - smooth(0.55f, 1f, pressed)
     // (the wind lifts the slack cloth nearly flat, and then blows it up round)
     if (full < 0.6f) draw(SLACK, rest + dent, stays * (1f - smooth(0.45f, 0.6f, full)), turn = flutter, tall = 1f - 0.5f * smooth(0f, 0.6f, full))
-    if (full > 0.3f) draw(FULL, rest + 3f * full + dent, stays * smooth(0.3f, 0.45f, full), turn = flutter - d * 0.05f * full, tall = 0.5f + 0.5f * smooth(0.3f, 1f, full) + (if (still) 0f else 0.02f * sin(f.t * 23f + seed) * full))
+    if (full > 0.3f) draw(FULL, rest + 3f * full + dent, stays * smooth(0.3f, 0.45f, full), turn = flutter - d * 0.05f * full, tall = 0.5f + 0.5f * smooth(0.3f, 1f, full) + 0.02f * sin(f.t * 23f + seed) * full)
     if (pressed > 0f) draw(STRUCK, rest + dent, smooth(0f, 0.55f, pressed))
 }
 /** How long a sail holds after her feet have left it before it tears. */
@@ -276,7 +275,7 @@ private val LEAF = Path().apply { moveTo(-1f, 0f); quadraticTo(0f, -1f, 1f, 0f);
 /** What the wind carries: leaves that tumble on Earth; elsewhere, and high above Earth where there are none, streaks of dust, ice or light. */
 private fun DrawScope.drawLoose(f: Frame, g: Gale, look: GaleLook) {
     val air = f.c.scene.air
-    if (air.dark <= 0f || f.c.scene.reducedMotion) return
+    if (air.dark <= 0f) return
     val leaves = look.leaves && f.space < 0.5f
     val colors = if (look.leaves && !leaves) GALES[2].loose else look.loose
     for (i in air.x.indices) {

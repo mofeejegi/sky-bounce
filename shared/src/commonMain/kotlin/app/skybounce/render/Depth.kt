@@ -12,11 +12,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -30,11 +30,16 @@ internal class Light(val sun: Color, val sky: Color, val below: Color, val dim: 
     fun towards(o: Light, k: Float): Light = when {
         k <= 0f -> this
         k >= 1f -> o
-        else -> Light(lerp(sun, o.sun, k), lerp(sky, o.sky, k), lerp(below, o.below, k), lerp(dim, o.dim, k), lerp(air, o.air, k))
+        else -> Light(mix(sun, o.sun, k), mix(sky, o.sky, k), mix(below, o.below, k), mix(dim, o.dim, k), mix(air, o.air, k))
     }
 
+    private val on = Kept<ColorFilter>(8)
+    private val far = Kept<ColorFilter>(8)
+    private val dyed = Kept<Light>(8)
+
     /** The light as it falls on something [haze] of the way (0 to 1) to being lost in the distance, [dark] times as bright. */
-    fun on(haze: Float, dark: Float = 1f): ColorFilter {
+    fun on(haze: Float, dark: Float = 1f): ColorFilter { val key = dark.toRawBits().toLong(); return on.find(key, haze) ?: on.keep(key, haze, lit(haze, dark)) }
+    private fun lit(haze: Float, dark: Float): ColorFilter {
         val k = (1f - haze) * dark
         fun row(s: Float, u: Float, b: Float, d: Float, a: Float) = floatArrayOf(s * k, u * k, b * k, 0f, (d * k + a * haze * dark) * 255f)
         return ColorFilter.colorMatrix(
@@ -45,11 +50,18 @@ internal class Light(val sun: Color, val sky: Color, val below: Color, val dim: 
         )
     }
 
+    /** How things in the background fade into the air with distance: [haze] of the way to its colour, over whatever [tint] the hour gives them. */
+    fun distance(haze: Float, tint: Color): ColorFilter = far.find(tint, haze) ?: far.keep(tint, haze, hazed(haze, tint))
+
+    /** This light on something of the colour [c]. */
+    fun dyed(c: Color): Light = dyed.find(c) ?: dyed.keep(c, thing = Light(sun.by(c), sky.by(c), below.by(c), dim.by(c), air))
+    private fun Color.by(o: Color) = Color(red * o.red, green * o.green, blue * o.blue)
+
     /** The colour of thin white air in this light: the wind's streamers. */
-    val pale: Color get() {
+    val pale: Color by lazy(LazyThreadSafetyMode.NONE) {
         val r = dim.red + 0.62f * sun.red + 0.6f * sky.red; val g = dim.green + 0.62f * sun.green + 0.6f * sky.green; val b = dim.blue + 0.62f * sun.blue + 0.6f * sky.blue
         val most = maxOf(r, g, b)
-        return Color(r / most, g / most, b / most).let { lerp(it, Color.White, 0.45f) }
+        mix(Color(r / most, g / most, b / most), Color.White, 0.45f)
     }
 }
 
@@ -85,9 +97,13 @@ private val ZONE_LIGHT = listOf(
  * comes on as she climbs, from the light of dawn part of the way to full day.
  */
 internal fun lightAt(zone: Int, next: Int, along: Float, blend: Float): Light {
-    val here = if (zone == 0) DAWN.towards(DAY, 0.4f * smooth(0.05f, 0.95f, along)) else ZONE_LIGHT[zone]
-    return here.towards(ZONE_LIGHT[next], blend)
+    // (in steps too small to see: everything that is tinted or glows in this light is kept for as long as it stays the same)
+    val day = if (zone == 0) (smooth(0.05f, 0.95f, along) * 100f).roundToInt() else 0
+    val over = (blend * 250f).roundToInt()
+    val key = ((zone * 64L + next) * 256 + day) * 256 + over
+    return lights.find(key) ?: lights.keep(key, thing = (if (zone == 0) DAWN.towards(DAY, 0.004f * day) else ZONE_LIGHT[zone]).towards(ZONE_LIGHT[next], over / 250f))
 }
+private val lights = Kept<Light>(4)
 
 /** A piece of scenery [width] units wide standing on [foot], its left edge at [left]; [sway] turns it a little about its foot, in degrees. */
 private fun DrawScope.scenery(img: ImageBitmap, left: Float, foot: Float, width: Float, alpha: Float, filter: ColorFilter?, sway: Float = 0f) {
@@ -104,11 +120,10 @@ private fun sunk(cam: Float, rate: Float, most: Float) = most * (1f - exp(-max(0
 /** A band of lit mist from [top] to [foot], thickest at its foot. */
 private fun DrawScope.mistBand(f: Frame, top: Float, foot: Float, color: Color, alpha: Float) {
     if (alpha <= 0.01f || top > f.h) return
-    drawRect(
-        Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.75f to color.copy(alpha = alpha), 1f to color.copy(alpha = alpha * 0.9f), startY = top, endY = foot),
-        Offset(0f, top), Size(f.fullW, foot - top),
-    )
+    val brush = mists.find(color) ?: mists.keep(color, thing = Brush.verticalGradient(0f to color.copy(alpha = 0f), 0.75f to color, 1f to color.copy(alpha = 0.9f), startY = 0f, endY = 1f))
+    withTransform({ translate(0f, top); scale(1f, foot - top, Offset.Zero) }) { drawRect(brush, Offset.Zero, Size(f.fullW, 1f), alpha = alpha) }
 }
+private val mists = Kept<Brush>(6)
 
 /** The open air of a layered sky: a little taller than the view, so that it goes down behind her as she climbs ([along], 0 to 1 through the zone). */
 internal fun DrawScope.drawAir(air: ImageBitmap, f: Frame, along: Float, alpha: Float) {
@@ -143,7 +158,7 @@ internal fun DrawScope.drawScenery(sky: LayeredSky, f: Frame, climb: Float, alon
     if (alpha <= 0.003f) return
     val floor = f.h - f.bank
     val pan = f.cam0X - f.w / 2
-    val t = if (f.c.scene.reducedMotion) 0f else f.t
+    val t = f.t
     val upright = smooth(1f, 0.6f, f.fullW / f.h)
     val hidden = f.h - f.bank * 0.7f // (below this the bank of cloud hides everything)
     for ((i, l) in sky.layers.withIndex()) {
@@ -198,8 +213,7 @@ internal fun DrawScope.drawScenery(sky: LayeredSky, f: Frame, climb: Float, alon
     }
 }
 
-/** How things in the background fade into the air with distance: [haze] of the way to its colour, over whatever [tint] the hour gives them. */
-internal fun Light.distance(haze: Float, tint: Color): ColorFilter {
+private fun Light.hazed(haze: Float, tint: Color): ColorFilter {
     val k = 1f - haze
     return ColorFilter.colorMatrix(
         ColorMatrix(

@@ -9,3 +9,5 @@ actual fun ImageBitmap.settled(): ImageBitmap = apply { asSkiaBitmap().setImmuta
 actual fun ImageBitmap.letGo() = Unit
 
 actual fun unpacked(file: ByteArray): ImageBitmap = file.decodeToImageBitmap().settled()
+
+actual suspend fun fetchedAside(address: String, least: Int, most: Int): List<ImageBitmap>? = null

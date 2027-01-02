@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.font.FontWeight
 import app.skybounce.game.Palette
 import kotlin.math.PI
@@ -89,11 +91,10 @@ internal fun DrawScope.drawGates(f: Frame) {
 /** A rope with flags from ([x0], [y]) to ([x1], [y]). Each flag swings from the rope and curls at its tip; the side away from the sun is in shade. */
 private fun DrawScope.drawBunting(f: Frame, bunting: Bunting, x0: Float, x1: Float, y: Float, alpha: Float) {
     val scene = f.c.scene
-    val still = scene.reducedMotion
-    val t = if (still) 0f else f.t
-    val wind = if (still) 0f else (scene.breeze / 60f).coerceIn(-1f, 1f)
+    val t = f.t
+    val wind = (scene.breeze / 60f).coerceIn(-1f, 1f)
     fun rope(u: Float): Float = y + 34f * 4f * u * (1f - u) + sin(t * 1.1f + u * 5f) * 1.6f * sin(u * PI.toFloat())
-    val shade = lerp(f.light.dim, Color(0xFF2B2440), 0.55f)
+    val shade = mix(f.light.dim, Color(0xFF2B2440), 0.55f)
     // the rope: a dark strand with a light one along its top
     for (pass in 0..1) {
         val p = flagPath
@@ -125,15 +126,13 @@ private fun DrawScope.drawBunting(f: Frame, bunting: Bunting, x0: Float, x1: Flo
         // and light catches its other edge and its hem
         p.rewind(); p.moveTo(tx, ty); p.quadraticTo((bx + tx) / 2 - bend, (by + ty) / 2, bx, by)
         drawPath(p, Color.White, alpha = 0.45f * alpha, style = Stroke(1f, cap = StrokeCap.Round))
-        drawLine(lerp(color, Color(0xFF3A2A20), 0.35f), Offset(ax, ay + 0.8f), Offset(bx, by + 0.8f), 2.4f, StrokeCap.Round, alpha = alpha)
+        drawLine(mix(color, Color(0xFF3A2A20), 0.35f), Offset(ax, ay + 0.8f), Offset(bx, by + 0.8f), 2.4f, StrokeCap.Round, alpha = alpha)
     }
 }
 
 // ---------------------------------------------------------------- the ribbon at her best
 
-private const val RIBBON_STEPS = 38
-private val ribbonStops = Array(RIBBON_STEPS + 1) { it / RIBBON_STEPS.toFloat() to Color.Transparent }
-private val ribbonPath = Path()
+private const val RIBBON_STEPS = 26
 private val RIBBON_DEEP = Color(0xFFB9722A)
 private val RIBBON_LIT = Color(0xFFFFE9AE)
 
@@ -149,34 +148,29 @@ internal fun DrawScope.drawBestRibbon(f: Frame) {
     if (alpha <= 0f) return
     val y0 = f.sy(-best * 10f) + (if (gone < 90f) gone * gone * 60f else 0f)
     if (y0 < -40f || y0 > f.h + 40f) return
-    val t = if (f.c.scene.reducedMotion) 0f else f.t
+    val t = f.t
     fun wave(x: Float) = y0 + sin(x * 0.021f + t * 1.5f) * 5f + sin(x * 0.006f - t * 0.7f) * 3f
     /** How far it is turned toward the viewer there: it narrows where it twists. */
     fun open(x: Float) = 0.62f + 0.38f * cos(x * 0.0165f - t * 1.1f)
     fun half(x: Float) = 1.8f + 3.6f * open(x)
-    for (i in 0..RIBBON_STEPS) {
-        val x = f.w * i / RIBBON_STEPS
-        // lit where it slopes up to the right and lies open, a deep gold where it turns away
+    /** Lit where it slopes up to the right and lies open, a deep gold where it turns away. */
+    fun silk(x: Float): Color {
         val slope = cos(x * 0.021f + t * 1.5f)
         val k = (0.52f - 0.34f * slope + 0.3f * (open(x) - 0.62f) / 0.38f).coerceIn(0f, 1f)
-        ribbonStops[i] = i / RIBBON_STEPS.toFloat() to (if (k < 0.5f) lerp(RIBBON_DEEP, Palette.gold, k * 2) else lerp(Palette.gold, RIBBON_LIT, k * 2 - 1))
+        return if (k < 0.5f) mix(RIBBON_DEEP, Palette.gold, k * 2) else mix(Palette.gold, RIBBON_LIT, k * 2 - 1)
     }
-    val silk = Brush.horizontalGradient(*ribbonStops, startX = 0f, endX = f.w)
-    val p = ribbonPath
-    fun band(from: (Float) -> Float, to: (Float) -> Float) {
-        p.rewind(); p.moveTo(0f, from(0f))
-        var x = 16f
-        while (x < f.w) { p.lineTo(x, from(x)); x += 16f }
-        p.lineTo(f.w, from(f.w)); p.lineTo(f.w, to(f.w))
-        x -= 16f
-        while (x > 0f) { p.lineTo(x, to(x)); x -= 16f }
-        p.lineTo(0f, to(0f)); p.close()
+    /** A band along it between two lines, each so far below its middle. */
+    fun band(color: Color?, a: Float, from: (Float) -> Float, to: (Float) -> Float) {
+        Ribbons.open(color ?: silk(0f))
+        for (i in 0..RIBBON_STEPS) { val x = f.w * i / RIBBON_STEPS; if (color == null) Ribbons.turn(silk(x)); Ribbons.row(x, wave(x), 0f, 1f, from(x), to(x), a * alpha) }
+        Ribbons.close()
     }
     // its shade on the air behind it, the silk, a fold along it, and light along its upper edge
-    band({ wave(it) - half(it) + 3.5f }, { wave(it) + half(it) + 3.5f }); drawPath(p, Color(0xFF3B2A3E), alpha = 0.13f * alpha)
-    band({ wave(it) - half(it) }, { wave(it) + half(it) }); drawPath(p, silk, alpha = 0.97f * alpha)
-    band({ wave(it) + half(it) * 0.35f }, { wave(it) + half(it) }); drawPath(p, RIBBON_DEEP, alpha = 0.3f * alpha)
-    band({ wave(it) - half(it) }, { wave(it) - half(it) + 1.1f }); drawPath(p, Color(0xFFFFF6D8), alpha = 0.8f * alpha)
+    band(Color(0xFF3B2A3E), 0.13f, { 3.5f - half(it) }, { 3.5f + half(it) })
+    band(null, 0.97f, { -half(it) }, { half(it) })
+    band(RIBBON_DEEP, 0.3f, { half(it) * 0.35f }, { half(it) })
+    band(Color(0xFFFFF6D8), 0.8f, { -half(it) }, { 1.1f - half(it) })
+    Ribbons.draw(this)
     // a pennant at the left, and the height
     val py = wave(22f)
     fun pennant(left: Float, right: Float) = Path().apply {
@@ -193,16 +187,17 @@ internal fun DrawScope.drawBestRibbon(f: Frame) {
 
 // ---------------------------------------------------------------- the edges of the playfield, and the scale
 
+private val curtains = Kept<Brush>(3)
+
 /** The playfield's walls when the view is wider than the world: a soft curtain of light either side, with thin air climbing it. */
 internal fun DrawScope.drawSideWalls(f: Frame) {
-    val edge = lerp(lerp(f.light.pale, Color.White, 0.4f), Color(0xFFB8C4FF), f.night * 0.5f)
-    val t = if (f.c.scene.reducedMotion) 0f else f.t
+    val edge = mix(mix(f.light.pale, Color.White, 0.4f), Color(0xFFB8C4FF), f.night * 0.5f)
+    val t = f.t
+    val soft = curtains.find(edge) ?: curtains.keep(edge, thing = Brush.horizontalGradient(0f to edge.copy(alpha = 0.13f), 0.3f to edge.copy(alpha = 0.05f), 1f to edge.copy(alpha = 0f), startX = 0f, endX = 1f))
     for (side in 0..1) {
         val x = if (side == 0) 0f else f.w
         val out = if (side == 0) -1f else 1f
-        val soft = if (side == 0) Brush.horizontalGradient(0f to edge.copy(alpha = 0f), 0.7f to edge.copy(alpha = 0.05f), 1f to edge.copy(alpha = 0.13f), startX = -72f, endX = 0f)
-        else Brush.horizontalGradient(0f to edge.copy(alpha = 0.13f), 0.3f to edge.copy(alpha = 0.05f), 1f to edge.copy(alpha = 0f), startX = f.w, endX = f.w + 72f)
-        drawRect(soft, Offset(if (side == 0) -72f else f.w, 0f), Size(72f, f.h))
+        withTransform({ translate(x, 0f); scale(out * 72f, 1f, Offset.Zero) }) { drawRect(soft, Offset.Zero, Size(1f, f.h)) }
         // the edge itself glows rather than being a line, and light runs slowly up it
         drawLine(edge, Offset(x + out * 1.5f, 0f), Offset(x + out * 1.5f, f.h), 3.4f, alpha = 0.08f)
         drawLine(edge, Offset(x, 0f), Offset(x, f.h), 1.1f, alpha = 0.22f)
@@ -244,7 +239,7 @@ internal fun DrawScope.drawAltimeter(f: Frame, x: Float) {
         if (yy < 22f || yy > f.h - 22f) return
         val bx = x + 3f
         glow(bx, yy + 1.5f, r * 2f, Color(0xFF14282E), 0.22f)
-        drawCircle(lerp(color, Color(0xFF14282E), 0.32f), r, Offset(bx, yy))
+        drawCircle(mix(color, Color(0xFF14282E), 0.32f), r, Offset(bx, yy))
         drawCircle(color, r * 0.84f, Offset(bx + r * 0.1f, yy - r * 0.12f))
         drawCircle(Color.White, r * 0.3f, Offset(bx + r * 0.34f, yy - r * 0.38f), alpha = 0.8f)
         if (text != null) label(f, text, x - 10f, yy - 9f, 8f, color, align = 1, weight = FontWeight.ExtraBold)

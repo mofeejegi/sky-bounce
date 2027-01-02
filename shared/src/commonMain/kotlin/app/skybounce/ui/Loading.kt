@@ -41,6 +41,8 @@ import org.jetbrains.compose.resources.getSystemResourceEnvironment
 import skybounce.shared.generated.resources.Res
 import skybounce.shared.generated.resources.allDrawableResources
 import app.skybounce.platform.safeArea
+import app.skybounce.render.PAINTINGS
+import app.skybounce.render.Unpacked
 
 /**
  * Downloads every picture before the game is shown, where pictures are downloaded at all (the web:
@@ -71,7 +73,8 @@ class ArtDownload(private val files: List<DrawableResource> = Res.allDrawableRes
                 launch {
                     while (true) {
                         val file = queue.removeFirstOrNull() ?: break
-                        if (fetch { getDrawableResourceBytes(env, file) }) { left -= file; arrived += file }
+                        // (unpacked at the same time, beside the game, if the browser can do that; if not, when it is first drawn)
+                        if (fetch { if (file in PAINTINGS || !Unpacked.add(file)) getDrawableResourceBytes(env, file) }) { left -= file; arrived += file }
                     }
                 }
             }

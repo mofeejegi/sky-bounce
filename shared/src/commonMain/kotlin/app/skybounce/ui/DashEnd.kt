@@ -144,10 +144,10 @@ internal object DashWords {
 private const val COUNT_WAIT = 100
 private const val COUNT_MS = 550
 
-/** One player's end of the turn, and how far along its telling is: it plays, or stays at [set]. */
-private class Ending(val half: GameController, val player: Int, val score: Int, val set: Float?) {
-    val count = Animatable(set ?: 0f)
-    val cheer = Animatable(set ?: 0f)
+/** One player's end of the turn, and how far along its telling is: it plays, or stays at [held]. */
+private class Ending(val half: GameController, val player: Int, val score: Int, val held: Float?) {
+    val count = Animatable(held ?: 0f)
+    val cheer = Animatable(held ?: 0f)
     val look = OopsLook(half.racePlace, half.dashWorld, half.raceZone, half.profile.jacket, half.profile.scarf)
 }
 
@@ -160,12 +160,11 @@ private class Ending(val half: GameController, val player: Int, val score: Int, 
 @Composable
 internal fun DashCard(o: Overlay.DashOver, controller: GameController, art: GameArt, held: Float? = null) {
     controller.boardVersion // read: recompose when a turn goes on the board
-    val set = held ?: if (controller.scene.reducedMotion) 1f else null
-    val endings = remember(o, set) { o.scores.mapIndexed { i, score -> Ending(if (i == 0) controller else controller.rival ?: controller, i, score, set) } }
-    val enter = remember(o, set) { Animatable(set ?: 0f) }
-    LaunchedEffect(enter) { if (set == null) enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 520f)) }
+    val endings = remember(o, held) { o.scores.mapIndexed { i, score -> Ending(if (i == 0) controller else controller.rival ?: controller, i, score, held) } }
+    val enter = remember(o, held) { Animatable(held ?: 0f) }
+    LaunchedEffect(enter) { if (held == null) enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 520f)) }
     for (e in endings) LaunchedEffect(e) {
-        if (e.set != null) return@LaunchedEffect
+        if (e.held != null) return@LaunchedEffect
         delay(COUNT_WAIT.toLong())
         e.count.animateTo(1f, tween(COUNT_MS, easing = FastOutSlowInEasing))
         e.cheer.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
@@ -174,7 +173,7 @@ internal fun DashCard(o: Overlay.DashOver, controller: GameController, art: Game
         // (two players' scenes make one sound: the first one's)
         DashWords.sound(endings[0].look.place)?.let { (name, at) -> delay(at.toLong()); controller.sound.play(name, 0.55f) }
     }
-    val party = (set == null || held != null) && o.scores.max() >= DashWords.GREAT
+    val party = o.scores.max() >= DashWords.GREAT
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val room = maxHeight
         // (a phone on its side has the width for both halves too, and not the height for one over the other)
@@ -296,8 +295,8 @@ private fun Praise(e: Ending, size: TextUnit) = Heading(
 /** The comic scene of how it ended, in a frame of its own, with a word stuck on its corner. */
 @Composable
 private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modifier, sticker: Boolean = true) {
-    var t by remember(e) { mutableFloatStateOf(if (e.set != null) stillOf(e.look.place) else 0f) }
-    if (e.set == null) LaunchedEffect(e) {
+    var t by remember(e) { mutableFloatStateOf(if (e.held != null) stillOf(e.look.place) else 0f) }
+    if (e.held == null) LaunchedEffect(e) {
         var first = 0L
         while (true) withFrameNanos { now -> if (first == 0L) first = now; t = (now - first) / 1_000_000_000f }
     }
@@ -305,8 +304,8 @@ private fun Scene(e: Ending, art: GameArt, height: Dp, modifier: Modifier = Modi
     val text = rememberTextMeasurer()
     val ha = remember(text) { text.measure("Ha!", TextStyle(Color.White, 40.sp, FontWeight.Black, fontFamily = SkyLettering.family)) }
     val shape = RoundedCornerShape(20.dp)
-    val pop = remember(e) { Animatable(e.set ?: 0f) }
-    if (e.set == null) LaunchedEffect(e) { delay(DashWords.stickerAt(e.look.place).toLong()); pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
+    val pop = remember(e) { Animatable(e.held ?: 0f) }
+    if (e.held == null) LaunchedEffect(e) { delay(DashWords.stickerAt(e.look.place).toLong()); pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium)) }
     Box(modifier.fillMaxWidth()) {
         Canvas(Modifier.fillMaxWidth().height(height).clip(shape).clipToBounds().border(3.dp, Color.White, shape)) { drawOops(e.look, art, t, ha, sky) }
         if (sticker) Heading(

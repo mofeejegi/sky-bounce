@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import app.skybounce.core.RunStatus
 import app.skybounce.game.Palette
 import app.skybounce.game.TRAIL_SECONDS
@@ -38,7 +37,7 @@ internal fun DrawScope.sparkle(x: Float, y: Float, r: Float, rot: Float, color: 
         withTransform({ scale(r * 2.1f, r * 0.3f, Offset.Zero) }) { glow(0f, 0f, 1f, color, alpha) }
         withTransform({ scale(r * 0.26f, r * 1.5f, Offset.Zero) }) { glow(0f, 0f, 1f, color, alpha) }
     }
-    glow(x, y, r * 0.75f, lerp(color, Color.White, 0.75f), alpha)
+    glow(x, y, r * 0.75f, mix(color, Color.White, 0.75f), alpha)
 }
 
 // ---------------------------------------------------------------- stars far off
@@ -93,7 +92,7 @@ internal fun DrawScope.drawShootingStar(f: Frame) {
 /** A column of air: nothing at its foot and its top, thin in between. One unit high. */
 private val COLUMN = Brush.verticalGradient(0f to Color.Transparent, 0.14f to Color.White, 0.8f to Color.White, 1f to Color.Transparent, startY = 0f, endY = 1f)
 private const val CURRENTS = 7
-private const val BENDS = 13
+private const val BENDS = 25
 private val riseX = FloatArray(BENDS)
 private val riseY = FloatArray(BENDS)
 
@@ -107,8 +106,8 @@ internal fun DrawScope.drawRisingAir(f: Frame, bottom: Float, top: Float, first:
     val y0 = max(top, -20f)
     val y1 = min(bottom, f.h + 20f)
     if (y1 <= y0) return
-    val time = if (f.c.scene.reducedMotion) 0f else f.t
-    val pale = lerp(f.light.pale, Color.White, 0.25f)
+    val time = f.t
+    val pale = mix(f.light.pale, Color.White, 0.25f)
     withTransform({ translate(0f, top); scale(1f, height, Offset.Zero) }) { drawRect(COLUMN, Offset.Zero, Size(f.w, 1f), alpha = 0.07f) }
     fun some(n: Int, salt: Int): Float { val v = sin(n * 12.9898f + salt * 78.233f + first * 3.7f) * 43758.547f; return v - floor(v) }
     // so many to a stretch of sky, whatever the height of the column: each goes round a stretch of its own
@@ -136,9 +135,10 @@ internal fun DrawScope.drawRisingAir(f: Frame, bottom: Float, top: Float, first:
             }
         }
         way(0, 0)
-        for (layer in 0..1) drawPath(tape(riseX, riseY, BENDS, (if (near) 15f else 10f) - 6f * layer, 1f, 0.3f, 0.3f), pale, alpha = 0.085f * seen)
-        for (k in 0 until if (near) 3 else 2) { way(k, 1); drawPath(tape(riseX, riseY, BENDS, if (near) 2.3f else 1.7f, 0f, 0.5f, 0.35f), pale, alpha = (if (near) 0.72f else 0.5f) * seen) }
+        for (layer in 0..1) Ribbons.tape(riseX, riseY, BENDS, (if (near) 15f else 10f) - 6f * layer, 1f, 0.3f, pale, 0.085f * seen, point = 0.3f)
+        for (k in 0 until if (near) 3 else 2) { way(k, 1); Ribbons.tape(riseX, riseY, BENDS, if (near) 2.3f else 1.7f, 0f, 0.5f, pale, (if (near) 0.72f else 0.5f) * seen, point = 0.35f) }
     }
+    Ribbons.draw(this)
     for (i in 0 until (height / 85f).toInt()) {
         val along = wrap(i * 211f + time * (150f + (i % 5) * 32f), height)
         val y = bottom - along
@@ -171,7 +171,7 @@ internal fun DrawScope.drawTrail(f: Frame) {
     if (n < 3) return
     if (alongX.size < n) { alongX = FloatArray(n * 2); alongY = FloatArray(n * 2); threadX = FloatArray(n * 2); threadY = FloatArray(n * 2) }
     val charged = f.c.run.charged > 0
-    val color = if (charged) Color(0xFFFFCD6E) else lerp(f.light.pale, Color.White, 0.35f)
+    val color = if (charged) Color(0xFFFFCD6E) else mix(f.light.pale, Color.White, 0.35f)
     fun upTo(life: Float): Int {
         var count = 0
         while (count < n && tr[n - 1 - count].age <= life) { val t = tr[n - 1 - count]; alongX[count] = t.x; alongY[count] = f.sy(t.y); count++ }
@@ -179,8 +179,7 @@ internal fun DrawScope.drawTrail(f: Frame) {
     }
     for (layer in 0..3) {
         val count = upTo(TRAIL_SECONDS * (1f - 0.2f * layer))
-        if (count < 3) return
-        drawPath(tape(alongX, alongY, count, 17f - 4.2f * layer, 0f, 0.25f), color, alpha = 0.105f + 0.02f * layer)
+        Ribbons.tape(alongX, alongY, count, 17f - 4.2f * layer, 0f, 0.25f, color, 0.105f + 0.02f * layer)
     }
     val count = upTo(TRAIL_SECONDS * 0.94f)
     for (k in 0 until THREADS) {
@@ -196,8 +195,9 @@ internal fun DrawScope.drawTrail(f: Frame) {
             val off = sin(way * 0.028f + k * 2.1f - f.t * 5f) * (1.6f + 6.5f * old)
             threadX[i] = alongX[i] - dy * off; threadY[i] = alongY[i] + dx * off
         }
-        drawPath(tape(threadX, threadY, count, 1.9f, 0f, 0.6f), if (charged) Color(0xFFFFF0C4) else Color.White, alpha = if (k == 0) 0.5f else 0.34f)
+        Ribbons.tape(threadX, threadY, count, 1.9f, 0f, 0.6f, if (charged) Color(0xFFFFF0C4) else Color.White, if (k == 0) 0.5f else 0.34f)
     }
+    Ribbons.draw(this)
 }
 
 /** What the ghost of the best turn leaves behind it, through the places in [tail] (x and y in the world, the latest first): gold light, drawn out to nothing. */
@@ -206,16 +206,17 @@ internal fun DrawScope.drawWake(f: Frame, x: Float, y: Float, tail: FloatArray) 
     var count = 1
     for (k in 0 until tail.size / 2) if (!tail[k * 2].isNaN()) { alongX[count] = tail[k * 2]; alongY[count] = f.sy(tail[k * 2 + 1]); count++ }
     if (count < 3) return
-    for (layer in 0..2) drawPath(tape(alongX, alongY, count, 15f - 5f * layer, 0f, 0.3f), Color(0xFFFFE9A8), alpha = 0.13f + 0.03f * layer)
+    for (layer in 0..2) Ribbons.tape(alongX, alongY, count, 15f - 5f * layer, 0f, 0.3f, Color(0xFFFFE9A8), 0.13f + 0.03f * layer)
+    Ribbons.draw(this)
 }
 
 /** The air rushing by when she is very fast: soft streaks, longer and fainter the nearer they are. */
 internal fun DrawScope.drawSpeedLines(f: Frame) {
     val run = f.c.run
     val speed = hypot(run.player.vx, run.player.vy).toFloat()
-    if (speed < 680f || run.status != RunStatus.Playing || f.c.scene.reducedMotion) return
+    if (speed < 680f || run.status != RunStatus.Playing) return
     val a = min(1f, (speed - 680f) / 300f)
-    val color = lerp(f.light.pale, Color.White, 0.4f)
+    val color = mix(f.light.pale, Color.White, 0.4f)
     for (i in 0 until 16) {
         val near = i % 4 == 0
         val x = (i * 97f + f.t * 13f) % f.fullW

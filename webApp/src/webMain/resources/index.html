@@ -78,7 +78,10 @@
                         return was.apply(WebAssembly, arguments).then(function (r) {
                             try {
                                 var ex = (r.instance || r).exports;
-                                for (var k in ex) if (ex[k] instanceof WebAssembly.Memory) memories.push(ex[k]);
+                                for (var k in ex) if (ex[k] instanceof WebAssembly.Memory) {
+                                    memories.push(ex[k]);
+                                    if (ex.skia_memSetByte) window.__skyEngine = ex[k]; // (for pictures unpacked by a worker: see Aside.web.kt)
+                                }
                             } catch (e) {}
                             return r;
                         });

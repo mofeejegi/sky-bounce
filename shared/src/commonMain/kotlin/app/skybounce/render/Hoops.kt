@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -48,12 +47,11 @@ internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
     val run = f.c.run
     if (run.hoops.isEmpty()) return
     val art = f.art.hoops
-    val still = f.c.scene.reducedMotion
     val rim = (run.cfg.hoopRadius.toFloat() + 14f) * 2f
     val rearm = run.cfg.hoopRearm.toFloat()
-    val t = if (still) 0f else f.t
+    val t = f.t
     // (they carry their own light, and take only a little of the hour's)
-    val hour = f.light.distance(0.04f, lerp(Color.White, Color(0xFFC4C6EA), f.night * 0.55f))
+    val hour = f.light.distance(0.04f, mix(Color.White, Color(0xFFC4C6EA), f.night * 0.55f))
     for (hp in run.hoops) {
         var y = f.sy(hp.y)
         if (y < -70f || y > f.h + 70f) continue
@@ -79,7 +77,7 @@ internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
                 }
             }
             if (!near) {
-                glow(0f, 0f, 58f, lerp(light, Color.White, 0.4f), 0.12f + 0.05f * sin(t * 2.2f + phase) + 0.5f * flash)
+                glow(0f, 0f, 58f, mix(light, Color.White, 0.4f), 0.12f + 0.05f * sin(t * 2.2f + phase) + 0.5f * flash)
                 pennants(PENNANTS_FAR)
                 cell(art.rings[world], 1, 2, 0, 0f, RING_MIDDLE, HOOP_ACROSS, filter = hour)
             } else {
@@ -88,7 +86,7 @@ internal fun DrawScope.drawHoops(f: Frame, near: Boolean) {
                 val burn = 0.85f + 0.15f * sin(t * 4.7f + phase) * sin(t * 3.1f) + 1.2f * flash
                 glow(0f, LAMP_DROP + LAMP_TALL * 0.56f, 26f, light, 0.42f * burn)
                 withTransform({ translate(0f, LAMP_DROP); rotate(sin(t * 1.5f + phase) * 6f * max(1f, stir * 0.6f), Offset.Zero) }) { cell(art.lamps, 6, 1, world, 0f, LAMP_TALL / 2f, LAMP_WIDE) }
-                glow(0f, LAMP_DROP + LAMP_TALL * 0.56f, 9f, lerp(light, Color.White, 0.5f), 0.5f * burn)
+                glow(0f, LAMP_DROP + LAMP_TALL * 0.56f, 9f, mix(light, Color.White, 0.5f), 0.5f * burn)
             }
         }
     }

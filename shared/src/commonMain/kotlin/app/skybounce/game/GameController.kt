@@ -39,7 +39,6 @@ import app.skybounce.core.Upgrade
 import app.skybounce.core.Worlds
 import app.skybounce.platform.Tilt
 import app.skybounce.platform.debugStart
-import app.skybounce.platform.deviceLessMotion
 import app.skybounce.platform.AudioOut
 import app.skybounce.platform.BEST_KEY
 import app.skybounce.platform.KeyValueStore
@@ -147,8 +146,6 @@ class GameController(
     val event: Boolean = !guest && eventStart(),
     /** The leaderboard for the people watching, in a browser window of its own: on the web. Null everywhere else. */
     val crowd: CrowdWindow? = if (guest) null else crowdWindow(),
-    /** Whether the device itself is set to show less motion. */
-    private val deviceStill: () -> Boolean = ::deviceLessMotion,
 ) {
     /** Everything that outlives a run. Plain data: read [profileVersion] in UI that shows it. */
     val profile: Profile = Profile.decode(store.get(PROFILE_KEY)).also { p ->
@@ -389,23 +386,7 @@ class GameController(
     var rival by mutableStateOf<GameController?>(null)
         private set
 
-    /**
-     * True while there is less motion on the screen: no shaking and no flashes, and what only drifts and sways
-     * is still. It goes by the player's own choice in the settings, or by the device's setting until there is one.
-     */
-    var lessMotion by mutableStateOf(false)
-        private set
-
-    private fun readMotion() {
-        lessMotion = if (profile.lessMotion == Profile.AS_DEVICE) deviceStill() else profile.lessMotion == 1
-        scene.reducedMotion = lessMotion
-        rival?.scene?.reducedMotion = lessMotion
-    }
-
-    init {
-        readMotion()
-        preview()
-    }
+    init { preview() }
 
     /** True where the device has a motion sensor, so the tilt setting can be offered. */
     val tiltAvailable: Boolean get() = Tilt.available
@@ -559,14 +540,6 @@ class GameController(
     /** Switches the aim dots (the dotted line of where she will come down) on or off. */
     fun toggleAim() {
         profile.aim = !profile.aim
-        sound.tap()
-        save()
-    }
-
-    /** Switches less motion on or off, from however it is now. From then on it is the player's choice, whatever the device says. */
-    fun toggleLessMotion() {
-        profile.lessMotion = if (lessMotion) 0 else 1
-        readMotion()
         sound.tap()
         save()
     }
@@ -913,7 +886,6 @@ class GameController(
         if (!guest) {
             // the second player wears other colours, so the two can be told apart at a glance
             rival = if (players < 2) null else (rival ?: GameController(MemoryStore(), now, SilentAudio, guest = true).also { it.profile.jacket = 3; it.profile.scarf = 2 })
-            rival?.scene?.reducedMotion = lessMotion
             rival?.playRace(1, ribbon, world)
         }
     }
@@ -1199,7 +1171,6 @@ class GameController(
     /** Called when the app comes back to the foreground. */
     fun resumeForLifecycle() {
         sound.resume()
-        readMotion() // (the device's setting may have been changed while it was away)
     }
 
     fun clearInput() {

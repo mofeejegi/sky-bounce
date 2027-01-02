@@ -3,17 +3,16 @@ package app.skybounce.render
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.isSupported
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -22,6 +21,7 @@ import app.skybounce.game.Expression
 import app.skybounce.game.Rig
 import app.skybounce.game.RigShape
 import app.skybounce.game.Scene
+import app.skybounce.platform.settled
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -39,7 +39,21 @@ import kotlin.math.sin
  * colour of the shade there.
  */
 class HerArt(val colours: ImageBitmap, val form: ImageBitmap, val dye: ImageBitmap) {
-    val all: List<ImageBitmap> get() = listOf(colours, form, dye)
+    /**
+     * [form] again, for her shade: solid everywhere, its red and green as they are on her and black round her, its blue how
+     * much of her there is. Shade is multiplied over her. Done the usual way ([BlendMode.Multiply]) the graphics card has to
+     * stop and copy the whole screen for each of her pieces, some thirty times a frame, and that was half of all the time it
+     * took. Where there is a solid picture to multiply by it need not ([BlendMode.Modulate]).
+     */
+    val fall: ImageBitmap by lazy {
+        if (form.width <= 2) form // (on the web, a picture that is still being fetched)
+        else ImageBitmap(form.width, form.height).also { out ->
+            val canvas = Canvas(out)
+            canvas.drawRect(0f, 0f, form.width.toFloat(), form.height.toFloat(), Paint().apply { color = Color.Black })
+            canvas.drawImage(form, Offset.Zero, Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 255f, 0f, 0f, 0f, 1f, 0f))) })
+        }.settled()
+    }
+    val all: List<ImageBitmap> get() = listOf(colours, form, dye, fall)
 }
 
 private const val DEG = (180.0 / PI).toFloat()
@@ -51,9 +65,11 @@ private const val SUN_Y = -0.60f
 /** How many ways round a piece can be turned to the light, each with colour filters of its own. */
 private const val WAYS = 96
 
+/** In how many steps her shade comes and goes as one part of her fades into another ([FACE_SHADE] has to be one of them). */
+private const val DEPTHS = 25
+
 // How thick the shade and the sun are on her: for facing the sun or away from it, for being near her outline, and everywhere.
 private const val SHADE_ACROSS = 0.88f
-private const val SHADE_EDGE = 0.04f
 private const val SUN_ACROSS = 1.12f
 private const val SUN_EDGE = 0.62f
 private const val SUN_ALL = -0.54f
@@ -61,7 +77,7 @@ private const val SUN_ALL = -0.54f
 /** The light on her. Its colour filters are kept from frame to frame, and made again only when the sky's light has changed enough to see. */
 private object HerLight {
     private var light: Light? = null
-    private val shades = arrayOfNulls<ColorFilter>(WAYS * 2)
+    private val shades = arrayOfNulls<ColorFilter>(WAYS * 2 * (DEPTHS + 1))
     private val suns = arrayOfNulls<ColorFilter>(WAYS * 2)
     private var shade = Color.Black
     private var sun = Color.White
@@ -85,11 +101,20 @@ private object HerLight {
     /** Which of the [WAYS] a piece is turned: ([x], [y]) is the way to the sun as the piece sees it. */
     fun way(x: Float, y: Float): Int = ((atan2(y, x) / (2 * PI.toFloat()) + 1f) * WAYS).roundToInt() % WAYS
 
-    /** The shade on a piece of the [far] side of her or the near one: deepest where it faces away from the sun. To be multiplied over the piece. */
-    fun shade(way: Int, far: Boolean): ColorFilter = shades[way + if (far) WAYS else 0] ?: run {
-        val all = 0.16f + 0.26f * (1f - day) + if (far) 0.22f else 0f
-        falls(way, -SHADE_ACROSS, SHADE_EDGE, all) { deep, row -> val c = channel(shade, row); floatArrayOf((c - 1f) * deep[0], (c - 1f) * deep[1], (c - 1f) * deep[2], 0f, (1f + (c - 1f) * deep[3]) * 255f) }
-            .also { shades[way + if (far) WAYS else 0] = it }
+    /**
+     * The shade on a piece of the [far] side of her or the near one: deepest where it faces away from the sun, and [deep] of
+     * it in all (0 to 1). For [HerArt.fall], to be multiplied over the piece: white, which changes nothing, where there is none.
+     */
+    fun shade(way: Int, far: Boolean, deep: Float): ColorFilter {
+        val depth = (deep * DEPTHS).roundToInt()
+        val at = (depth * 2 + if (far) 1 else 0) * WAYS + way
+        return shades[at] ?: run {
+            val all = 0.18f + 0.26f * (1f - day) + if (far) 0.22f else 0f
+            falls(way, -SHADE_ACROSS, 0f, all) { thick, row ->
+                val c = (channel(shade, row) - 1f) * depth / DEPTHS
+                floatArrayOf(c * thick[0], c * thick[1], c * thick[3], 0f, 255f)
+            }.also { shades[at] = it }
+        }
     }
 
     /** The sun on it: on what faces it, and most of all along her outline there. To be laid over the piece as light is ([BlendMode.Screen]). */
@@ -123,9 +148,6 @@ private val PLAIN_WHITE = ColorFilter.tint(Color.White, BlendMode.SrcIn)
 
 private val SCARF_TINT = Catalog.scarves.map { ColorFilter.tint(lerp(it.front, Color.White, 0.06f), BlendMode.Modulate) }
 
-/** Whether shade can be multiplied over what is drawn already: not on Android before version 10, where she is left in the even light she is painted in, with the sun on her. */
-private val SHADES = BlendMode.Multiply.isSupported()
-
 /** What her pieces are drawn with for one frame. */
 private class Brushwork(val art: HerArt, val white: Boolean, jacket: Int, scarf: Int, val sunX: Float, val sunY: Float) {
     val jacket = if (jacket > 0 && !white) JACKET_TINT.getOrNull(jacket) else null
@@ -154,7 +176,7 @@ private class Brushwork(val art: HerArt, val white: Boolean, jacket: Int, scarf:
         if (white) return
         val c = cos(turn / DEG); val s = sin(turn / DEG)
         val way = HerLight.way(sunX * c + sunY * s, sunY * c - sunX * s)
-        if (SHADES) lay(art.form, p, alpha * deep, HerLight.shade(way, far), BlendMode.Multiply)
+        if (alpha * deep > 0.5f / DEPTHS) lay(art.fall, p, 1f, HerLight.shade(way, far, alpha * deep), BlendMode.Modulate)
         lay(art.form, p, alpha, HerLight.sun(way, far), BlendMode.Screen)
     }
 
@@ -339,31 +361,28 @@ private fun DrawScope.figure(
 // ---- her scarf's loose ends ----
 
 /** How many steps a scarf's end is drawn in: it is simulated in fewer, and smoothed between them. */
-private const val WEAVE = 30
+private const val WEAVE = 24
 private val ribX = FloatArray(WEAVE)
 private val ribY = FloatArray(WEAVE)
+/** Which way is across the cloth at each step, toward its left edge, and how far that edge is. */
 private val offX = FloatArray(WEAVE)
 private val offY = FloatArray(WEAVE)
+private val half = FloatArray(WEAVE)
 /** How much the left side of the cloth faces the sun at each step, -1 to 1. */
 private val lit = FloatArray(WEAVE)
-private val foldPath = Path()
 
 /** A stripe of the cloth, from [from] to [to] of the way from its middle to its left edge (negative: to its right one) at each step. */
-private inline fun DrawScope.stripe(color: Color, alpha: Float, from: (Int) -> Float, to: (Int) -> Float) {
-    val p = foldPath
-    p.rewind()
-    p.moveTo(ribX[0] + offX[0] * from(0), ribY[0] + offY[0] * from(0))
-    for (i in 1 until WEAVE) { val k = from(i); p.lineTo(ribX[i] + offX[i] * k, ribY[i] + offY[i] * k) }
-    for (i in WEAVE - 1 downTo 0) { val k = to(i); p.lineTo(ribX[i] + offX[i] * k, ribY[i] + offY[i] * k) }
-    p.close()
-    drawPath(p, color, alpha)
+private inline fun stripe(color: Color, alpha: Float, from: (Int) -> Float, to: (Int) -> Float) {
+    Ribbons.open(color)
+    for (i in 0 until WEAVE) Ribbons.row(ribX[i], ribY[i], offX[i], offY[i], half[i] * from(i), half[i] * to(i), alpha)
+    Ribbons.close()
 }
 
 /**
  * One loose end of her scarf through the [count] points of [xs] and [ys]: cloth that swells and narrows as it turns in
- * the wind, light along the side that faces the sun, in shade along the other, with folds running down it.
+ * the wind, light along the side that faces the sun, in shade along the other, with folds running down it. Noted in [Ribbons].
  */
-internal fun DrawScope.cloth(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, color: Color, time: Float, phase: Float) {
+private fun cloth(xs: FloatArray, ys: FloatArray, count: Int, rootWidth: Float, tipWidth: Float, color: Color, time: Float, phase: Float) {
     for (i in 0 until WEAVE) {
         // (a smooth curve through the points)
         val at = i * (count - 1f) / (WEAVE - 1); val k = min(count - 2, at.toInt()); val t = at - k
@@ -377,7 +396,7 @@ internal fun DrawScope.cloth(xs: FloatArray, ys: FloatArray, count: Int, rootWid
         val s = i / (WEAVE - 1f)
         val turn = 1f - 0.20f * (1f + sin(time * 3.1f - s * 6.5f + phase)) * smooth(0f, 0.35f, s)
         val w = (rootWidth + (tipWidth - rootWidth) * s) / 2f * (0.86f + 0.42f * sin(s * PI.toFloat())) * turn
-        offX[i] = -dy / len * w; offY[i] = dx / len * w
+        offX[i] = -dy / len; offY[i] = dx / len; half[i] = w
         lit[i] = -dy / len * SUN_X + dx / len * SUN_Y
     }
     stripe(HerLight.on(color, 0f), 1f, { -1f }, { 1f })
@@ -391,7 +410,7 @@ internal fun DrawScope.cloth(xs: FloatArray, ys: FloatArray, count: Int, rootWid
     stripe(bright, 0.60f, { side(it) }, { side(it) * (1f - 0.24f * much(it)) })
     // two folds that wander across it
     for (fold in 0..1) {
-        fun mid(i: Int) = (if (fold == 0) -0.22f else 0.34f) + 0.26f * sin(i * 0.23f - time * 1.9f + phase + fold * 2.2f)
+        fun mid(i: Int) = (if (fold == 0) -0.22f else 0.34f) + 0.26f * sin(i * 6.7f / (WEAVE - 1) - time * 1.9f + phase + fold * 2.2f)
         fun thick(i: Int): Float { val s = i / (WEAVE - 1f); return 0.13f * smooth(0f, 0.12f, s) * smooth(1f, 0.55f, s) }
         stripe(dark, 0.55f, { mid(it) - thick(it) }, { mid(it) + thick(it) * 0.4f })
         stripe(bright, 0.35f, { mid(it) + thick(it) * 0.6f }, { mid(it) + thick(it) * 1.8f })
@@ -406,9 +425,10 @@ internal fun DrawScope.drawScarf(f: Frame, scene: Scene) {
     for (t in tails.indices.reversed()) { // back tail first
         val tail = tails[t]
         for (i in 0 until tail.count) { tailX[i] = tail.x[i]; tailY[i] = f.sy(tail.y[i]) }
-        if (scene.white) drawPath(tape(tailX, tailY, tail.count, tail.rootWidth, tail.tipWidth, 0.5f), Color.White)
+        if (scene.white) Ribbons.tape(tailX, tailY, tail.count, tail.rootWidth, tail.tipWidth, 0.5f, Color.White, 1f)
         else cloth(tailX, tailY, tail.count, tail.rootWidth, tail.tipWidth, if (t == 0) colors.front else colors.back, f.t, t * 2.4f)
     }
+    Ribbons.draw(this)
 }
 private val tailX = FloatArray(16)
 private val tailY = FloatArray(16)

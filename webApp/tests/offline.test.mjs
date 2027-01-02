@@ -132,14 +132,22 @@ class Page {
     page.target = targetId;
     page.session = (await chrome.send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
     page.files = new Map(); page.failed = []; const names = new Map();
+    // (the workers that fetch and unpack the pictures, Aside.web.kt, each have a session of their own)
+    const sessions = new Set([page.session]);
     page.hear = ({ method, params, sessionId }) => {
-      if (sessionId !== page.session) return;
+      if (!sessions.has(sessionId)) return;
+      if (method === 'Target.attachedToTarget') {
+        const ours = params.targetInfo.type === 'worker'; // (and not the one that keeps the game, whose own requests may fail)
+        if (ours) sessions.add(params.sessionId);
+        for (const call of ours ? ['Network.enable', 'Runtime.runIfWaitingForDebugger'] : ['Runtime.runIfWaitingForDebugger']) chrome.send(call, {}, params.sessionId).catch(() => {});
+      }
       if (method === 'Network.requestWillBeSent') { names.set(params.requestId, params.request.url); page.last = Date.now(); }
       if (method === 'Network.responseReceived' && params.response.url.startsWith('http')) page.files.set(params.response.url, { kept: params.response.fromServiceWorker, status: params.response.status });
       if (method === 'Network.loadingFailed' && !params.canceled && !names.get(params.requestId)?.endsWith('/favicon.ico')) page.failed.push(names.get(params.requestId));
     };
     chrome.listeners.add(page.hear);
     for (const part of ['Page', 'Network', 'Runtime']) await page.send(`${part}.enable`);
+    await page.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       window.__sounds = []; window.__dash = null;
       const start = AudioBufferSourceNode.prototype.start;
@@ -167,6 +175,7 @@ class Page {
   async gameIsUp() {
     await this.until('the page gives way to the game', "!!window.__skyArt && !document.querySelector('.boot')", 60);
     for (const end = Date.now() + 60_000; this.files.size < 250 || Date.now() - this.last < 1000; await wait(100)) assert.ok(Date.now() < end, `the game asked for ${this.files.size} files only`);
+    assert.equal(await this.run('!!window.__skyEngine && !!window.__skyAside && !window.__skyAside.over'), true, 'the pictures were not unpacked beside the game');
   }
   isKept() { return this.until('the game is kept', "window.__skyOffline === 'ready'", 90); }
   /**

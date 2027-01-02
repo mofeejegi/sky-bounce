@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -44,10 +43,9 @@ internal fun DrawScope.drawOddments(text: TextMeasurer, art: GameArt, tick: Int)
     for (turn in listOf(0f, 0.05f)) for (alpha in listOf(1f, 0.6f)) { sprite(art.star, 70f, 70f, 40f, rotation = turn, alpha = alpha); apart() }
     // a bird, whose wings are strips of a picture, with the haze over it
     for (dusk in listOf(0f, 1f)) { drawBird(art.birds[2], HAWK, 70f, 70f, 62f, 1f, 1f, filter = haze(dusk)); apart() }
-    // the ribbon at the best height, as wide as it is in play (a small one is drawn in another way), and a flash over everything
-    val w = size.width.toInt()
-    val wave = Path().apply { moveTo(0f, size.height); for (x in 0..w step 12) lineTo(x.toFloat(), 80f + sin(x * 0.03f) * 4f); lineTo(size.width, size.height); close() }
-    fillRough(wave, Brush.horizontalGradient(0f to Color.Transparent, 0.3f to Color.White, 0.72f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 140f), 0.5f); apart()
+    // everything that is a ribbon: her trail, her scarf, rising air, the one at the best height
+    Ribbons.tape(FloatArray(8) { 30f + it * 12f }, FloatArray(8) { 70f + sin(it * 0.9f) * 9f }, 8, 12f, 1f, 0.3f, Color.White, 0.5f); Ribbons.draw(this); apart()
+    // the red at the edges of a fall, and the curtains at the sides of a wide view
     for (alpha in listOf(1f, 0.6f)) {
         drawRect(Brush.radialGradient(0.38f to Color.Transparent, 1f to Color.Red.copy(alpha = 0.3f), center = at, radius = 80f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()
         drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.White, 1f to Color.Transparent, startX = 20f, endX = 120f), Offset(20.3f, 20.3f), Size(100.4f, 100.4f), alpha); apart()

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import app.skybounce.platform.fetchedAside
 import app.skybounce.platform.letGo
 import app.skybounce.platform.settled
 
@@ -40,6 +41,13 @@ internal object Shrink {
             while (from.width >= SMALLEST * 2 && from.height >= 4) { from = half(from); made += from }
             made
         }
+    }
+
+    /** The picture at [address] and its copies, made beside the game where that can be done (see [fetchedAside]), or null. */
+    suspend fun fetched(address: String): ImageBitmap? {
+        val made = fetchedAside(address, SMALLEST, LARGEST) ?: return null
+        copies[made[0]] = made.drop(1)
+        return made[0]
     }
 
     /** Lets go of the copies of a picture that is not wanted any more. */

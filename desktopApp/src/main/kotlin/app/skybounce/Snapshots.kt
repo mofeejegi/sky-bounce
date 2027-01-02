@@ -888,12 +888,12 @@ private fun galeShots(out: File, only: List<String>?) {
         println("gale hardest: level ${run.gales.first().hard}, she is at ${run.topLevel}")
         close()
     }
-    // the later ones of a run from Earth, at dusk and up among the stars, and the first with motion reduced
-    if (want("high")) for ((name, from, still) in listOf(Triple("dusk", 656, false), Triple("stars", 1091, false), Triple("still", 308, true))) Shot(out, 1280, 720, touch = false).apply {
+    // the later ones of a run from Earth, at dusk and up among the stars
+    if (want("high")) for ((name, from) in listOf("dusk" to 656, "stars" to 1091)) Shot(out, 1280, 720, touch = false).apply {
         controller.play(false)
         val run = controller.run
         run.configure(run.cfg.copy(startLevel = from)); run.start()
-        skip(3000, until = { run.balloon = 1; controller.scene.reducedMotion = still; controller.scene.air.front > 0.6f && run.topLevel > from + 3 }); save("gale_high_$name")
+        skip(3000, until = { run.balloon = 1; controller.scene.air.front > 0.6f && run.topLevel > from + 3 }); save("gale_high_$name")
         println("gale $name: ${run.gales.map { "${it.first}-${it.last} level ${it.hard}" }}, she is at ${run.topLevel}")
         close()
     }

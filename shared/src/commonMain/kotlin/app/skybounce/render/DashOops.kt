@@ -61,7 +61,7 @@ class OopsArt internal constructor(
 /** Whose turn it was and where: what a scene is dressed in. [zone] is the sky behind it. */
 class OopsLook(val place: DashPlace, val world: Int, val zone: Int, val jacket: Int, val scarf: Int)
 
-/** The moment of each scene that is shown when motion is reduced: the one that tells it best. */
+/** The moment of each scene that tells it best, for where it is drawn without playing (the rehearsal). */
 internal fun stillOf(place: DashPlace): Float = when (place) {
     DashPlace.Seesaw -> 2.2f
     DashPlace.Launchers -> 1.9f

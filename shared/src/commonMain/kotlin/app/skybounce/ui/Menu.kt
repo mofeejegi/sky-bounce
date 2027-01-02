@@ -546,8 +546,8 @@ private fun PriceButton(price: String, affordable: Boolean, art: GameArt, onClic
 // ---------------------------------------------------------------- settings
 
 /**
- * The settings, each a switch for the runs that follow: sound, music, the aim dots, (where the device
- * has a motion sensor) steering by tilt, and less motion. They are kept with the save. Under them, the controls.
+ * The settings, each a switch for the runs that follow: sound, music, the aim dots, and (where the device
+ * has a motion sensor) steering by tilt. They are kept with the save. Under them, the controls.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -567,8 +567,6 @@ fun SettingsScreen(controller: GameController, art: GameArt, touch: Boolean) {
                 Rule()
                 Setting("Tilt to steer", "Lean the device left and right", profile.tilt) { controller.toggleTilt() }
             }
-            Rule()
-            Setting("Reduce motion", "No shaking or flashes, and a stiller sky", controller.lessMotion) { controller.toggleLessMotion() }
         }
         Section("Controls")
         if (touch) Body(

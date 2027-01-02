@@ -25,7 +25,7 @@ class ScarfTail(
     }
 
     /** One fixed step of [h] seconds with the root pinned at ([ax], [ay]). */
-    fun step(h: Float, ax: Float, ay: Float, wind: Float, time: Float, flutter: Float) {
+    fun step(h: Float, ax: Float, ay: Float, wind: Float, time: Float) {
         val h2 = h * h
         for (i in 1 until count) {
             val along = i.toFloat() / (count - 1)
@@ -34,8 +34,8 @@ class ScarfTail(
             px[i] = x[i]; py[i] = y[i]
             // light fabric: a little gravity, the crosswind, and a wave that travels down the ribbon
             val wave = time * 8.5f - i * 0.85f + phase
-            x[i] += vx + (wind * 3.2f + sin(wave) * 300f * along * flutter) * h2
-            y[i] += vy + (GRAVITY + cos(wave * 0.8f) * 140f * along * flutter) * h2
+            x[i] += vx + (wind * 3.2f + sin(wave) * 300f * along) * h2
+            y[i] += vy + (GRAVITY + cos(wave * 0.8f) * 140f * along) * h2
         }
         repeat(3) {
             x[0] = ax + rootDx; y[0] = ay + rootDy
@@ -83,7 +83,7 @@ class Scarf {
         lastX = ax; lastY = ay; acc = 0f; started = true
     }
 
-    fun update(dt: Float, ax: Float, ay: Float, wind: Float, time: Float, flutter: Float) {
+    fun update(dt: Float, ax: Float, ay: Float, wind: Float, time: Float) {
         if (!started) reset(ax, ay)
         acc += min(dt, 0.1f)
         val steps = min((acc / STEP).toInt(), 12)
@@ -91,7 +91,7 @@ class Scarf {
             val t = i.toFloat() / steps
             val sx = lastX + (ax - lastX) * t
             val sy = lastY + (ay - lastY) * t
-            for (tail in tails) tail.step(STEP, sx, sy, wind, time, flutter)
+            for (tail in tails) tail.step(STEP, sx, sy, wind, time)
         }
         if (steps > 0) { acc -= steps * STEP; lastX = ax; lastY = ay }
         if (acc > STEP * 2) acc = 0f

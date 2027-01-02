@@ -30,12 +30,6 @@ class AirArt(
     val all: List<ImageBitmap> get() = listOf(puffs, ring, launcherBase, launcherPlate, launcherSpring, launcherGold, seesawWood, seesawCushions, seesawRock, jet) + tails
 }
 
-/** This light on something of the colour [c]. */
-internal fun Light.dyed(c: Color): Light {
-    fun Color.by(o: Color) = Color(red * o.red, green * o.green, blue * o.blue)
-    return Light(sun.by(c), sky.by(c), below.by(c), dim.by(c), air)
-}
-
 /**
  * A puff of dust or smoke: it bursts out, opens and thins away, in the light of the hour. No two together look alike: each has
  * a tilt and a flatness of its own, and is somewhere else in its life. Low along a mat it lies [flat].

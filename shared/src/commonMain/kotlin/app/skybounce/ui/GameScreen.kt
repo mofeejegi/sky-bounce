@@ -58,9 +58,11 @@ import app.skybounce.platform.createAudioOut
 import app.skybounce.platform.createStore
 import app.skybounce.platform.isTouchPlatform
 import app.skybounce.render.GameArt
+import app.skybounce.render.PAINTINGS
 import app.skybounce.render.RenderDebug
 import app.skybounce.render.SkyLettering
 import app.skybounce.render.Textures
+import app.skybounce.render.Unpacked
 import app.skybounce.render.drawGame
 import app.skybounce.render.drawingSelfTest
 import app.skybounce.render.SkyShelf
@@ -93,7 +95,7 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
         LaunchedEffect(round) { download.run() }
         if (!download.finished) {
             // each picture is decoded as it arrives, while the others are still on their way
-            for (file in download.arrived) key(file) { imageResource(file) }
+            for (file in download.arrived) if (Unpacked[file] == null && file !in PAINTINGS) key(file) { imageResource(file) }
             // the last tenth of the bar is what follows: the last few decoded, and the graphics card made ready
             LoadingScreen(0.9f * download.done / download.total.coerceAtLeast(1), download.failed) { round++ }
             return
@@ -103,7 +105,7 @@ private fun Staged(controller: GameController, touchControls: Boolean, staged: B
     // a second or two of work for all of them: done in one go it is a frozen, empty window. Here they
     // are decoded a few to a frame behind the same loading screen, and the game then finds them ready.
     if (!artDownloads && staged) {
-        val files = remember { Res.allDrawableResources.values.toList() }
+        val files = remember { Res.allDrawableResources.values - PAINTINGS.toSet() }
         var decoded by remember { mutableStateOf(0) }
         if (decoded < files.size) {
             for (i in 0 until decoded) key(i) { imageResource(files[i]) }

@@ -84,9 +84,6 @@ class Scene {
 
     /** World x shown at the horizontal centre of the view. */
     var camX = 380f
-    var shake = 0f
-    var flash = 0f
-    var flashColor = Color.White
     val particles = ArrayList<Particle>()
     val popups = ArrayList<Popup>()
     val ghosts = ArrayList<Ghost>()
@@ -357,12 +354,11 @@ class Scene {
     private var landT = 99f
     private var dashT = 99f
     private var ghostTimer = 0f
-    var reducedMotion = false
 
     fun reset() {
         particles.clear(); popups.clear(); ghosts.clear(); trail.clear(); gives.forEach { it.clear() }; balloonHits.clear(); balloonSide.clear()
         footKind = null; footHold = 0f; lift = 0f; liftFrom = 0f; sprung = false; stretch = 0f; trailingVx = 0f; swingRot = 0f; swingBlend = 0f; slungT = 99f
-        flash = 0f; shake = 0f; squash = 0f; squashAmp = 0f; squashT = 99f
+        squash = 0f; squashAmp = 0f; squashT = 99f
         flip = 0f; flipDir = 0f; flipT = 0f; landT = 99f; dashT = 99f; bestT = 99f
         scarfNeedsReset = true; lean = 0f; rig.reset()
         sights.clear(); sightWait = 2.5f; sightSpotted = -1; air.reset(); breeze = 0f; breezeWay = 0f
@@ -466,7 +462,7 @@ class Scene {
                     val strong = e.wind.toFloat()
                     sparks(x, y, Palette.gold, 6 + (strong * 12).toInt(), 160f + 160f * strong, ParticleKind.Star)
                     ring(x, y, Palette.gold, 0f, 1f, 50f + 50f * strong, 3f)
-                    if (strong > 0.95f) { shake = max(shake, 3f); gritT = 0f }
+                    if (strong > 0.95f) gritT = 0f
                 }
             }
             is GameEvent.SailBounce -> {
@@ -476,7 +472,6 @@ class Scene {
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
                 dust(x, footY, if (e.full) 8 else 4)
                 ring(x, footY, Color.White, 0f, 0.32f, if (e.full) 105f else 70f)
-                if (e.full) shake = max(shake, 2f)
                 if (e.ride > 1) popup(x.coerceIn(90f, run.cfg.worldWidth.toFloat() - 90f), footY - 58, "${e.ride} IN A ROW", Palette.amber)
             }
             is GameEvent.RockBounce -> {
@@ -490,7 +485,7 @@ class Scene {
                 bounced(run, Under.Plank, e.level, e.x, e.y)
                 val x = e.x.toFloat(); val footY = e.y.toFloat()
                 dust(x, footY, if (e.rode) 8 else 4)
-                if (e.rode) { ring(x, footY, Color.White, 0f, 0.3f, 90f); shake = max(shake, 1.5f) }
+                if (e.rode) ring(x, footY, Color.White, 0f, 0.3f, 90f)
                 if (e.tossed) run.seesaws.firstOrNull { it.level == e.level }?.let { s ->
                     // the rock leaves its end
                     val rx = (s.x + s.rockSide * run.cfg.seesawRockAt * run.cfg.seesawHalf).toFloat()
@@ -503,7 +498,6 @@ class Scene {
                 val x = e.x.toFloat(); val y = e.y.toFloat()
                 puff(x, y, Color.White, if (e.swung) 12 else 7, 1.4f)
                 ring(x, y, Color.White, 0f, 0.3f, if (e.swung) 120f else 80f, 3f)
-                shake = max(shake, if (e.swung) 3.5f else 2f)
             }
             is GameEvent.SeesawThrown -> {
                 bounced(run, Under.Plank, e.level, e.x, e.y)
@@ -513,14 +507,12 @@ class Scene {
                 ring(x, footY, if (clean) Palette.gold else Color.White, 0f, 0.3f, if (clean) 150f else 100f, if (clean) 5f else 3f)
                 sparks(x, footY, Palette.gold, if (clean) 22 else 6, 300f, ParticleKind.Star)
                 popup(x, footY - 58, if (clean) "DOUBLE BOUNCE!" else "A WEAK THROW", if (clean) Palette.amber else Color.White)
-                if (clean) { flash = max(flash, 0.14f); flashColor = Color(0xFFFFF1C4); rig.cues.cheerT = 0f; joyT = 0f }
-                shake = max(shake, if (clean) 4f else 2f)
+                if (clean) { rig.cues.cheerT = 0f; joyT = 0f }
             }
             is GameEvent.SeesawCrushed -> {
                 crushed = true
                 squashAmp = 0.6f; squashT = 0f
                 puff(e.x.toFloat(), e.y.toFloat(), Color.White, 14, 1.6f)
-                shake = max(shake, 7f)
             }
             is GameEvent.HailWarned -> hailT = 0f
             is GameEvent.HailBroken -> if (e.away < HAIL_SEEN) {
@@ -531,7 +523,6 @@ class Scene {
                         sparks(x, y, Color.White, 14, 330f, ParticleKind.Chip, stone)
                         sparks(x, y, Color.White, 8, 260f)
                         ring(x, y, Color.White, 0f, 1f, 70f, 4f)
-                        shake = max(shake, 3f)
                         popup(x, y - 30, "SMASH!", Palette.teal)
                     }
                     HailBreak.Mist -> {
@@ -548,7 +539,7 @@ class Scene {
                 sparks(e.x.toFloat(), e.y.toFloat(), Color.White, 12, 280f, ParticleKind.Chip, stone)
                 vapour(e.x.toFloat(), e.y.toFloat(), 7)
                 knockT = 0f; stunT = 0f; blink = -0.4f; knockSide = if (run.player.x >= e.x) 1f else -1f
-                shake = max(shake, 6f); scareT = 0f
+                scareT = 0f
             }
             is GameEvent.LiftPad -> {
                 bounced(run, Under.Pad, liftKey(e.level, e.k), run.player.x, e.y)
@@ -564,7 +555,6 @@ class Scene {
                         sparks(lx, ly - 20f, Palette.gold, 10, 260f, ParticleKind.Star)
                         ring(lx, ly, Color.White, 0f, 0.3f, 110f, 3f)
                     }
-                    shake = max(shake, 2.5f)
                 }
             }
             is GameEvent.LiftBounce -> {
@@ -579,11 +569,10 @@ class Scene {
                     sparks(x, footY, Palette.gold, 10 + e.combo * 3, 240f, ParticleKind.Star)
                     popup(x, e.y.toFloat() - 58, if (e.combo > 1) "PERFECT ×${e.combo}" else "PERFECT", Palette.amber)
                     if (e.stars > 0) popup(x + 34, e.y.toFloat() - 38, "+${e.stars}", Palette.gold)
-                    if (e.combo >= 3 && !reducedMotion) { flipDir = if (run.player.vx < 0) -1f else 1f; flipT = -FLIP_WAIT / FLIP_SECONDS }
+                    if (e.combo >= 3) { flipDir = if (run.player.vx < 0) -1f else 1f; flipT = -FLIP_WAIT / FLIP_SECONDS }
                 }
                 if (e.charged) {
                     sparks(x, footY, Palette.gold, 22, 380f)
-                    shake = max(shake, 7f); flash = max(flash, 0.2f); flashColor = Color(0xFFFFF1C4)
                     popup(x, e.y.toFloat() - 80, "CHARGED!", Palette.amber)
                     gritT = 0f
                 }
@@ -593,7 +582,6 @@ class Scene {
                 sparks(x, y, Color.White, 22, 280f, ParticleKind.Star)
                 sparks(x, y, Palette.gold, 18, 220f, ParticleKind.Confetti)
                 ring(x, y, Palette.gold, 0f, 1f, 110f, 5f)
-                flash = max(flash, 0.2f); flashColor = Color(0xFFFFF1C4)
                 popup(x, y - 44, "KEEPSAKE FOUND", Palette.amber)
                 rig.cues.cheerT = 0f; joyT = 0f
             }
@@ -603,7 +591,6 @@ class Scene {
                 sparks(x, y, Palette.gold, 30, 340f, ParticleKind.Confetti)
                 sparks(x, y, Color.White, 16, 260f, ParticleKind.Star)
                 ring(x, y, Palette.gold, 0f, 1f, 150f, 5f)
-                flash = max(flash, 0.18f); flashColor = Color(0xFFFFF1C4)
                 popup(x, y - 52, "NEW BEST!", Palette.amber)
                 rig.cues.cheerT = 0f; joyT = 0f
             }
@@ -622,7 +609,7 @@ class Scene {
                     popup(x, e.y.toFloat() - 46, if (e.combo > 1) "PERFECT ×${e.combo}" else "PERFECT", Palette.amber)
                     if (e.stars > 0) popup(x + 34, e.y.toFloat() - 26, "+${e.stars}", Palette.gold)
                     // three in a row: a somersault on the way up, starting as she leaves the mat
-                    if (e.combo >= 3 && !reducedMotion) { flipDir = if (run.player.vx < 0) -1f else 1f; flipT = -FLIP_WAIT / FLIP_SECONDS }
+                    if (e.combo >= 3) { flipDir = if (run.player.vx < 0) -1f else 1f; flipT = -FLIP_WAIT / FLIP_SECONDS }
                 }
                 if (e.bedType == BedType.Crumble) {
                     // it gives way under her: dust, and a few crumbs dropping with the pieces
@@ -633,18 +620,15 @@ class Scene {
                 } else if (e.bedType == BedType.Bumper && e.perfect && !e.charged) {
                     sparks(x, footY, Color(0xFFFFA86B), 18, 340f)
                     ring(x, footY, Color(0xFFFFA86B), angle, 0.3f, 130f, 4f)
-                    shake = max(shake, 4f)
                     popup(x, e.y.toFloat() - 68, "BUMPER!", Color(0xFFE2703A))
                     gritT = 0f
                 }
                 if (e.charged) {
                     sparks(x, footY, Palette.gold, 22, 380f)
-                    shake = max(shake, 7f); flash = max(flash, 0.2f); flashColor = Color(0xFFFFF1C4)
                     popup(x, e.y.toFloat() - 68, "CHARGED!", Palette.amber)
                     gritT = 0f
                 } else if (e.bedType == BedType.Power) {
                     sparks(x, footY, Palette.gold, 10, 220f)
-                    shake = max(shake, 3f)
                 }
             }
             is GameEvent.Pickup -> {
@@ -653,7 +637,6 @@ class Scene {
                 sparks(x, y, Color.White, 12, 260f, ParticleKind.Star)
                 sparks(x, y, c, 14, 200f)
                 ring(x, y, c, 0f, 1f, 70f, 4f)
-                flash = max(flash, 0.12f); flashColor = c
                 popup(x, y - 48, if (e.kind == PickupKind.Balloon && e.converted) "+1 CHARGE · BOOST" else Palette.pickupName(e.kind), c)
             }
             is GameEvent.Rescue -> {
@@ -667,12 +650,11 @@ class Scene {
             is GameEvent.Dash -> {
                 if (e.dir != face) turnTo(e.dir) // a dash the other way turns her with it
                 dashT = 0f; rig.cues.dashT = 0f; gritT = 0f
-                sparks(e.x.toFloat(), e.y.toFloat(), Palette.teal, 14, 200f); shake = max(shake, 3f)
+                sparks(e.x.toFloat(), e.y.toFloat(), Palette.teal, 14, 200f)
             }
             is GameEvent.BalloonSaved -> {
                 sparks(e.x.toFloat(), e.y.toFloat(), Palette.coral, 26, 320f, ParticleKind.Scrap)
                 ring(e.x.toFloat(), e.y.toFloat(), Palette.coral, 0f, 1f, 120f, 5f)
-                flash = max(flash, 0.22f); flashColor = Color(0xFFFFE3E0); shake = max(shake, 6f)
                 popup(e.x.toFloat(), e.y.toFloat() - 54, "BALLOON SAVE!", Palette.coral)
                 rig.cues.hangT = 0f; scareT = 0f
             }
@@ -683,17 +665,17 @@ class Scene {
                 bannerT = 0f
                 val x = run.player.x.toFloat(); val y = run.player.y.toFloat()
                 sparks(x, y, Color.White, if (e.newWorld) 34 else 18, 260f, ParticleKind.Confetti)
-                if (e.newWorld) { sparks(x, y, Palette.gold, 24, 320f, ParticleKind.Star); flash = max(flash, 0.25f); flashColor = Color.White }
+                if (e.newWorld) sparks(x, y, Palette.gold, 24, 320f, ParticleKind.Star)
                 popup(x, y - 60, "GATE +${e.stars}", Palette.amber)
                 rig.cues.cheerT = 0f; joyT = 0f
             }
-            is GameEvent.RunEnded -> shake = max(shake, 5f)
+            is GameEvent.RunEnded -> Unit
             is GameEvent.ChaseStarted -> {
                 bannerKicker = "THE KEEPER IS AFTER YOU"; bannerText = "REACH THE CLOUD"; bannerT = 0f
                 fiendMode = FiendMode.Chase; fiendT = 0f; fiendLive = 0f; fiendTilt = 0f; settleFiend()
                 keeper.reset(); netBag.reset(); sack.reset(); capture = 0f; netTurn = 0f
                 fiendX = run.chaseX.toFloat(); fiendY = run.chaseY.toFloat()
-                shake = max(shake, 4f); scareT = 0f
+                scareT = 0f
             }
             is GameEvent.ChaseBound -> {
                 // he has just bounced: the mat or the cloud gives under him as it does under her
@@ -725,14 +707,13 @@ class Scene {
                     sparks(x, y, Palette.coral, 26, 320f, ParticleKind.Scrap)
                     sparks(fiendX, fiendY - 30f, Palette.gold, 10, 200f, ParticleKind.Star)
                     ring(x, y, Palette.coral, 0f, 1f, 120f, 5f)
-                    flash = max(flash, 0.22f); flashColor = Color(0xFFFFE3E0); shake = max(shake, 7f)
                     popup(x, y - 54, "POP! HE MISSED", Palette.coral)
                     rig.cues.hangT = 0f; scareT = 0f
                 } else {
                     fiendMode = FiendMode.Caught; fiendT = 0f; sack.reset()
                     ring(x, y, Color.White, 0f, 1f, 90f, 4f)
                     puff(x, y, Color.White, 10, 1.3f)
-                    shake = max(shake, 8f); scareT = 0f
+                    scareT = 0f
                     popup(x, y - 60, "CAUGHT!", Palette.coral)
                 }
             }
@@ -834,7 +815,7 @@ class Scene {
             for (s in row) {
                 val x = (s.prevX + (s.x - s.prevX) * stepAlpha).toFloat()
                 val half = g.level.half.toFloat()
-                if ((held || s.tornAt < 0) && abs(px - x) < half + edge) see(Under.Sail, GaleAir.key(g, s), x, half, s.y.toFloat() + if (reducedMotion) 0f else GaleAir.bob(g, s, time))
+                if ((held || s.tornAt < 0) && abs(px - x) < half + edge) see(Under.Sail, GaleAir.key(g, s), x, half, s.y.toFloat() + GaleAir.bob(g, s, time))
             }
         }
         val reach = (cfg.balloonRadius + cfg.playerRadius).toFloat()
@@ -1045,7 +1026,7 @@ class Scene {
         netBag.update(dt, hoopX, hoopY, fiendClock)
         if (fiendMode == FiendMode.Caught) {
             // she is in the middle of the sack, which swings from the hoop; and she writhes in it
-            sack.update(dt, hoopX, capture > 0.95f && !reducedMotion)
+            sack.update(dt, hoopX, capture > 0.95f)
             val swing = sack.turn * (PI.toFloat() / 180f)
             netX = hoopX - Sack.DROP * sin(swing)
             netY = hoopY + Sack.DROP * cos(swing)
@@ -1192,15 +1173,11 @@ class Scene {
         camX += (targetX - camX) * min(1f, dt * 4.5f)
         if (viewW >= worldW) camX = worldW / 2
 
-        val motion = if (reducedMotion) 0f else 1f
-        shake = max(0f, shake - dt * 18) * motion
         if (run.status != RunStatus.Paused) air.update(run, sdt, run.time - (1f - stepAlpha) * run.cfg.fixedStep * run.timeScale, px, py, camX, viewW, cam - focusY, cam - focusY + viewH)
         if (run.status != RunStatus.Paused) {
             if (run.galeAt(py.toDouble()) == null) breeze += (run.wind.toFloat() - breeze) * min(1f, sdt * 3f)
             breezeWay += breeze * BREEZE_PACE * sdt
         }
-        if (playing) shake = max(shake, air.blow * 2.6f * motion)
-        flash = max(0f, flash - dt * 1.6f) * motion
         bannerT += dt
         hailT += dt
         bestT += dt
@@ -1230,14 +1207,11 @@ class Scene {
         val swinging = orbit != null && playing
         slungT += dt
         swingBlend += ((if (swinging) 1f else 0f) - swingBlend) * min(1f, dt * 9f)
-        if (reducedMotion) swingRot = 0f
-        else {
-            val full = 2 * PI.toFloat()
-            val want = if (swinging) run.orbitAngle.toFloat() - PI.toFloat() / 2 else 0f
-            val nearest = want + kotlin.math.round((swingRot - want) / full) * full
-            swingRot += (nearest - swingRot) * min(1f, dt * (if (swinging) 12f else 7f))
-            if (!swinging && abs(swingRot - nearest) < 0.002f) swingRot = 0f
-        }
+        val full = 2 * PI.toFloat()
+        val want = if (swinging) run.orbitAngle.toFloat() - PI.toFloat() / 2 else 0f
+        val nearest = want + kotlin.math.round((swingRot - want) / full) * full
+        swingRot += (nearest - swingRot) * min(1f, dt * (if (swinging) 12f else 7f))
+        if (!swinging && abs(swingRot - nearest) < 0.002f) swingRot = 0f
 
         // Character: closed-form squash wobble (stable at any frame time), flips, pose selection.
         squashT += dt
@@ -1248,11 +1222,11 @@ class Scene {
             else { val t = flipT.coerceAtLeast(0f); flip = flipDir * 2 * PI.toFloat() * (t * t * (3 - 2 * t)) }
         }
         knockT += dt; stunT += dt
-        knock = if (reducedMotion || knockT > 1.6f) 0f else knockSide * 0.6f * exp(-3.2f * knockT) * sin(13f * knockT)
+        knock = if (knockT > 1.6f) 0f else knockSide * 0.6f * exp(-3.2f * knockT) * sin(13f * knockT)
         // (she blinks faster when it is nearly over)
         val stunLeft = (run.stunned * run.cfg.hail.hailStun).toFloat()
         white = playing && stunLeft > 0f && (blink < 0f || blink % 1f < 0.5f)
-        blink += dt * (if (reducedMotion) 1.5f else if (stunLeft < 0.9f) 8f else 5f)
+        blink += dt * (if (stunLeft < 0.9f) 8f else 5f)
         mist += ((if (playing && run.inMist(run.player.y)) 1f else 0f) - mist) * min(1f, dt * 5f)
         // Facing follows the player's hand, at once: the moment they steer the other way she starts to
         // turn, even while she is still carried the old way, so she never seems to travel backwards.
@@ -1371,7 +1345,7 @@ class Scene {
         val ax = displayX + neckX * cos(rot) - neckY * sin(rot)
         val ay = displayY + neckX * sin(rot) + neckY * cos(rot)
         if (scarfNeedsReset) { scarf.reset(ax, ay); scarfNeedsReset = false }
-        scarf.update(dt, ax, ay, if (air.dark > 0.5f) air.wind else run.wind.toFloat(), time, motion)
+        scarf.update(dt, ax, ay, if (air.dark > 0.5f) air.wind else run.wind.toFloat(), time)
 
         if (dashT < 0.35f) {
             ghostTimer -= dt
@@ -1383,6 +1357,8 @@ class Scene {
         if (playing) {
             for (t in trail) t.age += sdt
             while (trail.isNotEmpty() && trail.first().age > TRAIL_SECONDS) trail.removeFirst()
+            // (sixty places a second are enough, on a faster screen too: until the last is that far from the one before it, it goes along with her)
+            if (trail.size > 1 && trail[trail.size - 2].age - trail.last().age < 0.0158f) trail.removeLast()
             trail.addLast(TrailPoint(displayX, displayY))
         }
 
